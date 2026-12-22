@@ -2,9 +2,9 @@
 
 # IngUn Explorer
 
-โปรแกรมจัดการไฟล์สำหรับ Windows และ Android ที่เน้นความเร็ว หน้าตาสะอาด และโอนไฟล์ได้ทุกช่องทาง
+โปรแกรมจัดการไฟล์สำหรับ Windows, Mac และ Android ที่เน้นความเร็ว หน้าตาสะอาด และโอนไฟล์ได้ทุกช่องทาง
 
-A fast, clean file manager for Windows 10/11 and Android 7+, built from one Flutter codebase.
+A fast, clean file manager for Windows 10/11, macOS 12+ and Android 7+, built from one Flutter codebase.
 
 [**Download the latest release**](../../releases/latest)
 
@@ -23,14 +23,15 @@ A fast, clean file manager for Windows 10/11 and Android 7+, built from one Flut
 
 ## How bulk transfers stay light
 
-Transfers run outside the interface. Files are found while earlier ones already copy, with at most 2,000 waiting in memory, so a million files need no more memory than a thousand. Contents stream in small pieces, small files go several at a time, and Windows uses the system's own `CopyFileEx`. Every file is written under a temporary name and renamed when complete; interrupted network copies continue where they stopped (except SMB, which restarts the file).
+Transfers run outside the interface. Files are found while earlier ones already copy, with at most 2,000 waiting in memory, so a million files need no more memory than a thousand. Contents stream in small pieces, small files go several at a time, Windows uses the system's own `CopyFileEx`, and a Mac clones files within an APFS drive at once. Every file is written under a temporary name and renamed when complete; interrupted network copies continue where they stopped (except SMB, which restarts the file).
 
 The approach was inspired by [Arke](https://github.com/Koimsurai/Arke). No Arke code is used.
 
 ## Good to know
 
 - SMB works up to version 2.1. Servers that demand SMB 3 encryption are not reachable through a connection; on Windows, type `\\server\share` in the path bar instead, which uses Windows' own SMB.
-- Deleting on a server is permanent. Local files go to the Recycle Bin (Windows) or the app's own trash (Android).
+- Deleting on a server is permanent. Local files go to the Recycle Bin (Windows), the Trash (Mac) or the app's own trash (Android).
+- On a Mac, macOS asks before the app may read Documents, Desktop, Downloads or other drives. Seeing every folder, and putting some files back from the Trash, needs Full Disk Access in System Settings > Privacy & Security.
 - IP transfer checks a pairing code but does not encrypt file contents. Use a network you trust, or a VPN.
 - "VPN" means sending through a VPN that is already connected; the app does not contain a VPN service.
 - Some FTPS servers wait for a TLS closing message that Dart does not send. Uploads are then confirmed by comparing file sizes, which can add a few seconds to a transfer.
@@ -50,6 +51,8 @@ The approach was inspired by [Arke](https://github.com/Koimsurai/Arke). No Arke 
 | Alt+P | Preview pane |
 | Ctrl+plus, Ctrl+minus | Text size |
 
+On a Mac, use Command in place of Ctrl, and Option in place of Alt.
+
 ## Build
 
 Needs Flutter 3.50.
@@ -57,6 +60,7 @@ Needs Flutter 3.50.
 ```
 flutter pub get
 flutter build windows --release
+flutter build macos --release && bash installer/mac/build.sh   # makes dist/IngUn-Explorer.pkg
 flutter build apk --release
 flutter test test/core_test.dart
 sudo bash tool/servers/start.sh && flutter test test/network_test.dart   # Linux

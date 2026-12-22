@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math';
 
 import 'package:path/path.dart' as p;
 
@@ -90,7 +91,9 @@ class TransferJob {
           final dt = now.difference(_lastAt).inMilliseconds;
           if (dt > 200) {
             final v = (pr.bytes - _lastBytes) * 1000 / dt;
-            speed = speed == 0 ? v : speed * 0.7 + v * 0.3;
+            // Weighed by time, so one short burst does not count as much as a long wait.
+            final old = speed == 0 ? 0.0 : exp(-dt / 2000);
+            speed = speed * old + v * (1 - old);
             _lastBytes = pr.bytes;
             _lastAt = now;
           }
