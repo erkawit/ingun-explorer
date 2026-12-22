@@ -135,6 +135,29 @@ class Native {
   /// Picture of a file (video frame, PDF page, whatever the system can draw).
   static Future<Uint8List?> thumbnail(String path, int size) => _call<Uint8List>('thumb', {'path': path, 'size': size});
 
+  /// The size of each page of a PDF in points; null if it cannot be read.
+  static Future<List<Size>?> pdfPages(String path) async {
+    final l = Platform.isLinux ? await _linuxPdf(path) : await _call<List<dynamic>>('pdfPages', {'path': path});
+    if (l == null || l.length < 2) return null;
+    return [for (var i = 0; i + 1 < l.length; i += 2) Size((l[i] as num).toDouble(), (l[i + 1] as num).toDouble())];
+  }
+
+  /// A page as a picture, [width] pixels wide.
+  static Future<Uint8List?> pdfPage(String path, int index, int width) async {
+    if (Platform.isLinux) {
+      final r = await Process.run('pdftoppm', ['-png', '-f', '${index + 1}', '-l', '${index + 1}', '-scale-to-x', '$width', '-scale-to-y', '-1', path], stdoutEncoding: null);
+      return r.exitCode == 0 ? Uint8List.fromList(r.stdout as List<int>) : null;
+    }
+    return _call<Uint8List>('pdfPage', {'path': path, 'page': index, 'width': width});
+  }
+
+  /// Development runs on Linux, which has no PDF reader of its own.
+  static Future<List<num>?> _linuxPdf(String path) async {
+    final r = await Process.run('pdfinfo', ['-l', '9999', path]);
+    final sizes = RegExp(r'^Page\s+\d+ size:\s+([\d.]+) x ([\d.]+)', multiLine: true).allMatches('${r.stdout}');
+    return [for (final m in sizes) ...[num.parse(m[1]!), num.parse(m[2]!)]];
+  }
+
   /// Hands files to the system so they can be dropped into other apps.
   static Future<void> startDrag(List<String> paths) => _call('startDrag', {'paths': paths});
   static Future<bool> inSplitScreen() async => await _call<bool>('inMultiWindow') ?? false;

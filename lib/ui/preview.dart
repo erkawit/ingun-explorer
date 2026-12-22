@@ -9,9 +9,12 @@ import 'package:material_ui/material_ui.dart';
 import '../core/local_fs.dart';
 import '../core/native.dart';
 import '../core/natural.dart';
+import '../core/office.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
+import 'office_view.dart';
+import 'pdf_view.dart';
 import 'theme.dart';
 
 /// Reads text whatever its encoding: UTF-8, UTF-16 with a mark, or Thai
@@ -59,6 +62,8 @@ class _PreviewBodyState extends State<PreviewBody> {
   void didUpdateWidget(PreviewBody old) {
     super.didUpdateWidget(old);
     if (old.entry.path != widget.entry.path || old.entry.modified != widget.entry.modified || old.conn?.id != widget.conn?.id) {
+      _drop(_temporary);
+      _temporary = null;
       _body = _load();
     }
   }
@@ -95,6 +100,22 @@ class _PreviewBodyState extends State<PreviewBody> {
             errorBuilder: (_, _, _) => _icon(e)),
       );
     }
+    if (e.ext == 'pdf') {
+      final path = conn == null ? e.path : await _fetch(e);
+      final pages = path == null ? null : await Native.pdfPages(path);
+      if (pages != null) return PdfView(path: path!, pages: pages);
+    }
+    if (officeExt.contains(e.ext) && e.size < _mostDocument) {
+      try {
+        final b = await _head(e, _mostDocument);
+        final ext = e.ext;
+        final d = await Isolate.run(() => readOffice(b, ext, decodeText));
+        return OfficeView(key: ValueKey(e.path), office: d);
+      } catch (x) {
+        // Damaged, protected or not what its name says; the system may know more.
+        debugPrint('preview ${e.ext}: $x');
+      }
+    }
     if (textExt.contains(e.ext) || (e.ext.isEmpty && e.size < 65536)) {
       final b = await _head(e, 128 * 1024);
       if (!b.take(2000).contains(0) || (b.length > 1 && b[0] >= 0xFE)) {
@@ -117,6 +138,36 @@ class _PreviewBodyState extends State<PreviewBody> {
       const SizedBox(height: 8),
       Text(tr('noPreview'), style: TextStyle(color: mounted ? Theme.of(context).colorScheme.onSurfaceVariant : null)),
     ]);
+  }
+
+  static const _mostDocument = 60 << 20;
+  File? _temporary;
+
+  /// The system reads PDFs from files only, so one on a server is brought here.
+  Future<String?> _fetch(Entry e) async {
+    if (e.size > _mostDocument) return null;
+    final f = File('${Directory.systemTemp.createTempSync('ingun').path}/preview.pdf');
+    await f.writeAsBytes(await _head(e, _mostDocument));
+    if (!mounted) {
+      _drop(f);
+      return null;
+    }
+    _temporary = f;
+    return f.path;
+  }
+
+  static void _drop(File? f) {
+    try {
+      f?.parent.deleteSync(recursive: true);
+    } on FileSystemException {
+      // Still open somewhere; the system clears its temporary folder.
+    }
+  }
+
+  @override
+  void dispose() {
+    _drop(_temporary);
+    super.dispose();
   }
 
   Future<Uint8List> _head(Entry e, int max) async {

@@ -277,6 +277,8 @@ class AppState extends ChangeNotifier {
   bool bold = false;
   String? language;
   bool showHidden = false, grid = false, preview = false, sidebar = true;
+  /// Part of the window the preview takes.
+  double previewPart = 0.24;
   SortKey sort = SortKey.name;
   bool sortDesc = false;
 
@@ -369,7 +371,7 @@ class AppState extends ChangeNotifier {
     Map<String, Object?> pane(Pane x) => {'c': x.conn?.id, 'p': x.path};
     final j = {
       'theme': theme.name, 'textScale': textScale, 'bold': bold, 'language': language, 'hidden': showHidden,
-      'grid': grid, 'preview': preview, 'sidebar': sidebar, 'sort': sort.name, 'desc': sortDesc,
+      'grid': grid, 'preview': preview, 'previewPart': previewPart, 'sidebar': sidebar, 'sort': sort.name, 'desc': sortDesc,
       'share': {'folder': shareFolder, 'readOnly': shareReadOnly, 'port': sharePort},
       'connections': [
         for (final c in connections) {...c.toJson(), 'secret': _secrets[c.id]?.$1 ?? '', 'proxySecret': _secrets[c.id]?.$2 ?? ''}
@@ -407,6 +409,7 @@ class AppState extends ChangeNotifier {
       showHidden = j['hidden'] as bool;
       grid = j['grid'] as bool;
       preview = j['preview'] as bool;
+      previewPart = (j['previewPart'] as num? ?? 0.24).toDouble();
       sidebar = j['sidebar'] as bool;
       sort = SortKey.values.byName(j['sort'] as String);
       sortDesc = j['desc'] as bool;
