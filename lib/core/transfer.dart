@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import 'local_fs.dart';
 import 'mac_copy.dart';
+import 'rename.dart';
 import 'vfs.dart';
 import 'win_copy.dart';
 
@@ -295,8 +296,8 @@ class CopyEngine {
       await _gate();
       final e = spec.sources[i];
       var name = spec.names?[i] ?? e.name;
-      var target = dst.join(spec.destDir, name);
       try {
+        var target = _place(dst, spec.destDir, name);
         final same = sameFs && _samePath(e.path, target);
         if (sameFs && e.isDir && _inside(e.path, spec.destDir)) {
           throw VfsException('A folder cannot be placed inside itself', permanent: true);
@@ -306,7 +307,7 @@ class CopyEngine {
         if (existing != null) {
           if (same || spec.conflict == Conflict.keepBoth) {
             name = await _free(dst, spec.destDir, name, e.isDir, taken);
-            target = dst.join(spec.destDir, name);
+            target = _place(dst, spec.destDir, name);
           } else {
             _clean = false;
             if (existing.isDir != e.isDir) {
@@ -346,6 +347,18 @@ class CopyEngine {
     }
   }
 
+  /// Where [name] goes inside [dir]. The other device chose the name, so one
+  /// that could lead out of the folder is refused.
+  String _place(Vfs dst, String dir, String name) {
+    final local = spec.to == null, foreign = spec.from != null;
+    final target = dst.join(dir, name);
+    final ok = foreign
+        ? validName(name) && !(name.contains(r'\') && (!local || Platform.isWindows)) && !(!local && RegExp(r'[\x00-\x1f]').hasMatch(name))
+        : validName(name, windows: false);
+    if (!ok || (local && !p.isWithin(dir, target))) throw VfsException('This name cannot be used here', permanent: true);
+    return target;
+  }
+
   static bool _samePath(String a, String b) =>
       caseless ? a == b || a.toLowerCase() == b.toLowerCase() || p.equals(a, b) : a == b;
   static bool _inside(String dir, String path) =>
@@ -366,13 +379,21 @@ class CopyEngine {
     kids.removeWhere((k) => _isLink(k) && links.add(k));
     for (final k in links) {
       try {
-        await _copyLink(k, dst.join(target, k.name));
+        await _copyLink(k, _place(dst, target, k.name));
       } catch (e) {
         _error(root, k.path, e);
       }
     }
     for (final k in kids) {
-      if (!k.isDir) await _add(_File(k, dst.join(target, k.name), root));
+      if (k.isDir) continue;
+      final String to;
+      try {
+        to = _place(dst, target, k.name);
+      } catch (e) {
+        _error(root, k.path, e);
+        continue;
+      }
+      await _add(_File(k, to, root));
     }
     for (final k in kids) {
       if (!k.isDir) continue;
@@ -381,7 +402,7 @@ class CopyEngine {
         continue;
       }
       try {
-        await _walk(src, dst, k, dst.join(target, k.name), root, dirs);
+        await _walk(src, dst, k, _place(dst, target, k.name), root, dirs);
       } on _Cancelled {
         rethrow;
       } catch (e) {

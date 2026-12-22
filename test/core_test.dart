@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -286,5 +287,47 @@ void main() {
     expect(decodeText(Uint8List.fromList([0xFF, 0xFE, 0x01, 0x0E])), 'ก');
     expect(decodeText(Uint8List.fromList([0xA1, 0x41])), 'กA');
     expect(decodeText(Uint8List.fromList([0xE0, 0xB8, 0x81, 0xE0, 0xB8])), 'ก');
+  });
+
+  test('names from another device stay inside the chosen folder', () async {
+    final overrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = overrides);
+    final dir = await Directory.systemTemp.createTemp('ingun');
+    addTearDown(() => dir.delete(recursive: true));
+    final into = await Directory(p.join(dir.path, 'a', 'into')).create(recursive: true);
+    final victim = await File(p.join(dir.path, 'victim.txt')).writeAsString('mine');
+    final bad = [
+      '../up.txt', '../../victim.txt', victim.path, '..', '.', '', 'x/y.txt', 'nul\u0000.txt',
+      if (Platform.isWindows) ...[r'..\up.txt', r'..\..\victim.txt', r'C:\up.txt', 'C:up.txt', 'a.txt:stream', 'con', 'nul.txt'],
+    ];
+    final server = await HttpServer.bind('127.0.0.1', 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((r) async {
+      final at = r.uri.queryParameters['path'] ?? '/';
+      r.response.write(r.uri.path != '/list'
+          ? 'evil'
+          : jsonEncode(at == '/top'
+              ? [
+                  for (final b in bad) ...[[b, 0, 4, 0, 0], [b, 1, 0, 0, 0]],
+                  ['good.txt', 0, 4, 0, 0],
+                ]
+              : []));
+      await r.response.close();
+    });
+    final from = ConnSpec(id: 'x', kind: ConnKind.peer, host: '127.0.0.1', port: server.port, password: 'ABCD2345');
+    Future<JobResult> go(List<Entry> e, {List<String>? names}) =>
+        CopyEngine(JobSpec(sources: e, from: from, to: null, destDir: into.path, move: false, conflict: Conflict.replace, names: names), (_) {}).run();
+
+    var r = await go([const Entry('/top', 'top', true, 0, 0)]);
+    expect(r.errors.length, bad.length * 2);
+    r = await go([for (final b in bad) Entry('/f', b, false, 4, 0), for (final b in bad) Entry('/d', b, true, 0, 0)]);
+    expect(r.errors.length, bad.length * 2);
+    r = await go([const Entry('/f', 'f', false, 4, 0)], names: ['../up.txt']);
+    expect(r.errors, hasLength(1));
+
+    expect(await victim.readAsString(), 'mine');
+    final all = dir.listSync(recursive: true).whereType<File>().map((f) => p.relative(f.path, from: dir.path)).toSet();
+    expect(all, {'victim.txt', p.join('a', 'into', 'top', 'good.txt')});
   });
 }
