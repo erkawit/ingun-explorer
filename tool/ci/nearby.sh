@@ -17,6 +17,8 @@ for i in $(seq 90); do [ "$(adb -s $B shell getprop sys.boot_completed | tr -d '
 for s in $A $B; do
   adb -s $s shell settings put global hide_error_dialogs 1
   adb -s $s install test.apk
+  # Two phones are much for the runner, and a home screen that stops answering covers the app.
+  adb -s $s shell pm disable-user --user 0 com.google.android.apps.nexuslauncher
   for i in $(seq 30); do adb -s $s shell "mkdir -p $D && touch $D/.ready && rm $D/.ready" && break; sleep 2; done
   adb -s $s shell appops set $P MANAGE_EXTERNAL_STORAGE allow
   for x in POST_NOTIFICATIONS BLUETOOTH_SCAN BLUETOOTH_ADVERTISE BLUETOOTH_CONNECT NEARBY_WIFI_DEVICES; do adb -s $s shell pm grant $P android.permission.$x; done
@@ -27,6 +29,7 @@ adb -s $A shell settings put global device_name Ann
 adb -s $B shell settings put global device_name Bob
 head -c 3000000 /dev/urandom > photo.bin
 adb -s $A push photo.bin $D/
+sleep 40
 for s in $A $B; do
   adb -s $s shell am start -W -n $P/.MainActivity; sleep 8
   tap $s More; tap $s CloudShare; sleep 4
