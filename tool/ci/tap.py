@@ -15,10 +15,10 @@ def adb(*a):
 
 def find(want):
     """The middle of the first thing whose text contains `want`."""
-    seen = ""
+    seen = said = ""
     # The first reading only wakes the app's accessibility tree.
     for _ in range(8):
-        adb("shell", "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+        said = adb("shell", "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml 2>&1")
         seen = adb("exec-out", "cat", "/sdcard/ui.xml") or seen
         for node in re.findall(r"<node[^>]*>", seen):
             text = " ".join(re.findall(r'(?:text|content-desc)="([^"]*)"', node))
@@ -28,7 +28,7 @@ def find(want):
                 return str((l + r) // 2), str((t + b) // 2)
         time.sleep(1)
     labels = re.findall(r'(?:text|content-desc)="([^"]+)"', seen)
-    sys.exit(f"Not on the screen: {want}\nThere is: {labels}")
+    sys.exit(f"Not on the screen: {want}\nThere is: {labels}\nThe last reading said: {said}")
 
 
 how, *names = sys.argv[1:] if sys.argv[1].startswith("--") else ["", *sys.argv[1:]]
