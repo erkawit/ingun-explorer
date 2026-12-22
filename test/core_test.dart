@@ -98,7 +98,8 @@ void main() {
     expect(File(a.path).existsSync(), isTrue);
   });
 
-  for (var n = 0; n < 150; n++) test('copy, move and delete can be undone $n', () async {
+  for (var n = 0; n < 150; n++) {
+  test('copy, move and delete can be undone $n', () async {
     await make('src/sub/f.txt', 'hello');
     await Directory(at('dst')).create();
     final d = (await LocalVfs().stat(at('src')))!;
@@ -125,6 +126,7 @@ void main() {
     await app.redo();
     expect(Directory(at('src')).existsSync(), isFalse);
   });
+  }
 
   test('conflicts: skip keeps, replace overwrites, keep both numbers', () async {
     final s = await make('s/a.txt', 'new');
