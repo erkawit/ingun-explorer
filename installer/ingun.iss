@@ -48,6 +48,11 @@ Name: "{autodesktop}\IngUn Explorer"; Filename: "{app}\IngUnExplorer.exe"; Tasks
 
 [Run]
 Filename: "{app}\IngUnExplorer.exe"; Description: "{cm:LaunchProgram,IngUn Explorer}"; Flags: nowait postinstall skipifsilent
+; Lets other devices reach CloudShare. Without administrator rights Windows asks the person instead.
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""IngUn Explorer"" dir=in action=allow program=""{app}\IngUnExplorer.exe"" enable=yes"; Flags: runhidden; Check: IsAdminInstallMode
+
+[UninstallRun]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""IngUn Explorer"" program=""{app}\IngUnExplorer.exe"""; Flags: runhidden; RunOnceId: "Firewall"; Check: IsAdminInstallMode
 
 [Code]
 const
