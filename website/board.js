@@ -1,5 +1,5 @@
 {
-const API = "https://PROJECT.supabase.co/rest/v1/rpc/board_", APIKEY = "PUBLISHABLE_KEY"; // public by design: the database only answers the board_* functions
+const API = "https://daflasetwiuabuqmjprn.supabase.co/rest/v1/rpc/board_", APIKEY = "sb_publishable_52kgVYKLmhk_bJwV7hZspQ_DzjDO6mC"; // public by design: the database only answers the board_* functions
 const $ = id => document.getElementById(id), root = document.documentElement;
 const EN = {
   skip:"Skip to the posts", n1:"Download", n2:"User guide", n3:"Community board",
