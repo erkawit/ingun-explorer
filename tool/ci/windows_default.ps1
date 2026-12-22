@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $dir = "$env:LOCALAPPDATA\Programs\IngUn Explorer"
 $exe = "$dir\IngUnExplorer.exe"
 function Running { @(Get-Process IngUnExplorer -ErrorAction SilentlyContinue).Count }
-function Shells { foreach ($k in 'Directory', 'Drive') { (Get-ItemProperty "HKCU:\Software\Classes\$k\shell" -ErrorAction SilentlyContinue).'(default)' } }
+function Shells { foreach ($k in 'Directory', 'Drive') { (Get-ItemProperty "HKCU:\Software\Classes\$k\shell" -ErrorAction SilentlyContinue).'(default)' | Where-Object { $_ } } }
 function Fail($why) { Shot 'error'; throw $why }
 function Switch-Default($how) { if ((Start-Process $exe "--default-$how" -Wait -PassThru).ExitCode) { Fail "Could not switch $how" } }
 
