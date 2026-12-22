@@ -7,7 +7,7 @@ Set-Content C:\Demo\notes.md "# IngUn Explorer`n- FTP, SMB, IP transfer`n- Two p
 $b = New-Object Drawing.Bitmap 900, 600
 $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::SteelBlue); $g.FillEllipse([Drawing.Brushes]::Gold, 300, 150, 300, 300)
 $b.Save('C:\Demo\cover.jpg', [Drawing.Imaging.ImageFormat]::Jpeg)
-foreach ($e in 'pdf', 'docx', 'xlsx', 'pptx') { Copy-Item test\data\a.$e C:\Demo\sample.$e }
+foreach ($e in 'pdf', 'docx', 'xlsx', 'pptx') { Copy-Item test\data\a.$e C:\Demo\$e-sample.$e }
 . $PSScriptRoot\ui.ps1
 $p = Start-Process build\windows\x64\runner\Release\IngUnExplorer.exe 'C:\Demo' -PassThru
 Start-Sleep 12
@@ -33,7 +33,7 @@ if (-not (Test-Path 'C:\Demo\cover (2).jpg')) { Shot 'error'; throw 'Paste made 
 Keys '^z' 4
 if (Test-Path 'C:\Demo\cover (2).jpg') { Shot 'error'; throw 'Undo left the copy' }
 Keys '^f'; Keys 'cover' 4; Shot '3-search'; Keys '{ESC}'
-foreach ($e in 'pdf', 'docx', 'xlsx', 'pptx') { Keys "sample.$e" 1; Keys ' ' 4; Shot "5-$e"; Keys '{ESC}' 1 }
+foreach ($e in 'pdf', 'docx', 'xlsx', 'pptx') { Keys $e 1; Keys ' ' 4; Shot "5-$e"; Keys '{ESC}' 1 }
 # The buttons under the preview: "Compress", then "Other apps".
 [Ui]::Click(320, 272); [Ui]::Click(953, 655); Start-Sleep 3
 if (-not (Test-Path 'C:\Demo\cover.zip')) { Shot 'error'; throw 'Compress made no archive' }

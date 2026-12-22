@@ -5,6 +5,7 @@ window.RELEASE = {
   published: true,
   repo: "https://github.com/erkawit/ingun-explorer",
   version: "1.0.1",
+  sums: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/SHA256SUMS.txt",
   windows: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/IngUn-Explorer-Setup.exe", portable: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/IngUn-Explorer-Portable.zip", size: "12.4 MB", requires: "Windows 10 (1809)+ 64-bit" },
   mac: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/IngUn-Explorer.dmg", pkg: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/IngUn-Explorer.pkg", size: "21.9 MB", requires: "macOS 12+, Apple silicon / Intel" },
   android: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/IngUn-Explorer.apk", size: "62.1 MB", requires: "Android 7+" },

@@ -521,6 +521,8 @@ class _ConnectTelegramState extends State<_ConnectTelegram> {
       TextField(
         controller: _token,
         enabled: !_busy && _bot == null,
+        // Whoever sees the token can use the bot.
+        obscureText: true,
         autocorrect: false,
         enableSuggestions: false,
         decoration: InputDecoration(labelText: ts('botToken'), hintText: '123456789:AA…',
