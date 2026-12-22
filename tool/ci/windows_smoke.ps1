@@ -35,6 +35,8 @@ if (Test-Path 'C:\Demo\cover (2).jpg') { Shot 'error'; throw 'Undo left the copy
 Keys '^f'; Keys 'cover' 4; Shot '3-search'; Keys '{ESC}'
 foreach ($e in 'pdf', 'docx', 'xlsx', 'pptx') { Keys $e 1; Keys ' ' 4; Shot "5-$e"; Keys '{ESC}' 1 }
 # The buttons under the preview: "Compress", then "Other apps".
+# The share window says "Try that again" on this server for every program but File
+# Explorer, a bare test window included, so its list of apps has to be seen on a PC.
 [Ui]::Click(320, 272); [Ui]::Click(953, 655); Start-Sleep 3
 if (-not (Test-Path 'C:\Demo\cover.zip')) { Shot 'error'; throw 'Compress made no archive' }
 Expand-Archive C:\Demo\cover.zip C:\Unpacked
