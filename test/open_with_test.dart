@@ -46,7 +46,13 @@ void main() {
     app.language = 'en';
     app.workspaces.add(Workspace('t', [app.freshTab()]));
   });
-  tearDown(() => tmp.deleteSync(recursive: true));
+  tearDown(() {
+    try {
+      tmp.deleteSync(recursive: true);
+    } on FileSystemException {
+      // Windows keeps the settings file while a widget test still saves it.
+    }
+  });
 
   test('programs that run by themselves are left alone', () {
     expect(opensInApp(f('a.pdf'), windows: true), isTrue);
