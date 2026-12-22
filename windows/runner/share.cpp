@@ -37,19 +37,20 @@ long ShellShare(HWND window, const std::vector<std::wstring>& paths) {
   for (auto id : ids) CoTaskMemFree(id);
   if (SUCCEEDED(hr)) hr = items->BindToHandler(nullptr, BHID_SFUIObject, IID_PPV_ARGS(menu.put()));
   if (FAILED(hr)) return hr;
+  UINT share = 0;
   HMENU popup = CreatePopupMenu();
   hr = menu->QueryContextMenu(popup, 0, 1, 0x7fff, CMF_NORMAL);
   for (int i = 0; i < GetMenuItemCount(popup); i++) {
     const UINT id = GetMenuItemID(popup, i);
     char verb[200] = "";
     if (id != 0 && id != UINT(-1)) menu->GetCommandString(id - 1, GCS_VERBA, nullptr, verb, 200);
-    Log(verb, id);
+    if (strcmp(verb, "Windows.ModernShare") == 0) share = id - 1;
   }
   CMINVOKECOMMANDINFOEX info{sizeof(info)};
   info.fMask = CMIC_MASK_UNICODE;
   info.hwnd = window;
-  info.lpVerb = "Windows.ModernShare";
-  info.lpVerbW = L"Windows.ModernShare";
+  info.lpVerb = MAKEINTRESOURCEA(share);
+  info.lpVerbW = MAKEINTRESOURCEW(share);
   info.nShow = SW_SHOWNORMAL;
   hr = menu->InvokeCommand(reinterpret_cast<CMINVOKECOMMANDINFO*>(&info));
   DestroyMenu(popup);
