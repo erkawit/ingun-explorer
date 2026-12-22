@@ -24,7 +24,8 @@ apply_standard_settings(${BINARY_NAME})
 # CloudShare's Bluetooth and Wi-Fi. C++/WinRT reports trouble with exceptions,
 # which the standard settings switch off, so this part is built on its own.
 add_library(radio STATIC "radio.cpp")
-target_compile_features(radio PUBLIC cxx_std_17)
+# C++/WinRT needs C++20 for its coroutines.
+target_compile_features(radio PRIVATE cxx_std_20)
 target_compile_options(radio PRIVATE /W4 /wd4100 /EHsc /permissive- /bigobj)
 target_compile_definitions(radio PRIVATE "NOMINMAX" "WIN32_LEAN_AND_MEAN")
 target_link_libraries(radio PUBLIC windowsapp wlanapi)
