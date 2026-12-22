@@ -1,0 +1,19 @@
+# Supabase pauses free projects after a week with little database use, so read the board a few times a day.
+name: Keep the board awake
+
+on:
+  schedule:
+    - cron: '17 1,7,13,19 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          js=$(curl -fsS https://ingun-explorer.vercel.app/board.js)
+          api=$(grep -oE 'https://[a-z0-9]+\.supabase\.co/rest/v1/rpc/board_' <<<"$js" | head -1)
+          key=$(grep -oE 'sb_publishable_[A-Za-z0-9_-]+' <<<"$js" | head -1)
+          curl -fsS --retry 3 -o /dev/null -X POST "${api}list" -H "apikey: $key" -H 'Content-Type: application/json' -d '{}'

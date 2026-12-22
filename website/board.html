@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-wB1zyiOXl4yrJG4X9/mMfq55F9OU42Wc22COgPjP3tQ='; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://PROJECT.supabase.co; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>เว็บบอร์ด IngUn Explorer</title>
+<meta name="description" content="บอกสิ่งที่อยากได้ แจ้งปัญหา และพูดคุยเรื่อง IngUn Explorer ไม่ต้องสมัครสมาชิก">
+<meta property="og:title" content="เว็บบอร์ด IngUn Explorer">
+<meta property="og:description" content="บอกสิ่งที่อยากได้ แจ้งปัญหา และพูดคุยกัน ไม่ต้องสมัครสมาชิก">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ingun-explorer.vercel.app/board">
+<meta property="og:image" content="https://ingun-explorer.vercel.app/img/og.png">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="favicon-48.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/anuphan-thai-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="board.css">
+<script>try{const t=localStorage.theme;if(t)document.documentElement.dataset.theme=t}catch{}</script>
+</head>
+<body>
+<svg class="defs" aria-hidden="true"><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z"/></symbol><symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.500-4.600-7.500-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 7.500 2.600C19.500 15.400 12 20 12 20z"/></symbol><symbol id="i-like" viewBox="0 0 24 24"><path d="M4 11h3.500v9H4zM7.500 11l3.800-7a2.200 2.200 0 0 1 2.200 2.600L13 9.500h5a2 2 0 0 1 2 2.400l-1.200 6.400a2 2 0 0 1-2 1.700H7.500"/></symbol><symbol id="i-reply" viewBox="0 0 24 24"><path d="M5 5h14a1.500 1.500 0 0 1 1.500 1.500v8A1.500 1.500 0 0 1 19 16h-7l-4.500 4v-4H5a1.500 1.500 0 0 1-1.500-1.500v-8A1.500 1.500 0 0 1 5 5z"/></symbol></svg>
+<a class="skip" href="#feed" data-i="skip">ข้ามไปที่โพสต์</a>
+<header><div class="in">
+  <a class="logo" href="/"><img src="img/logo.png" alt="" width="40" height="40"><span>IngUn <b>Explorer</b></span></a>
+  <nav class="bnav"><a href="/#download" data-i="n1">ดาวน์โหลด</a><a href="manual" data-i="n2">คู่มือใช้งาน</a><a href="board" aria-current="page" data-i="n3">เว็บบอร์ด</a></nav>
+  <button class="tog" id="lang" type="button"></button>
+  <div class="seg" role="group" id="theme"><button type="button" data-t="light"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg></button><button type="button" data-t="dark"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button></div>
+</div></header>
+<main class="in board">
+  <div class="intro"><h1 data-i="h1">อยากให้ IngUn ดีขึ้นตรงไหน บอกได้เลย</h1><p data-i="sub">เสนอไอเดีย แจ้งปัญหา หรือถามคนใช้คนอื่น โพสต์ได้เลยโดยไม่ต้องสมัครสมาชิก</p></div>
+  <section class="write">
+    <form class="card" id="form"></form>
+    <div class="rules"><h2 data-i="r0">ก่อนโพสต์</h2><ul>
+      <li data-i="r1">ทุกคนเห็นโพสต์นี้ อย่าใส่เบอร์โทร อีเมล รหัสผ่าน หรือที่อยู่เซิร์ฟเวอร์</li>
+      <li data-i="r2">ใส่ลิงก์ไม่ได้ เพื่อกันสแปม</li>
+      <li data-i="r3">ลบโพสต์ของตัวเองได้จากเบราว์เซอร์ที่ใช้โพสต์</li>
+      <li data-i="r4">ฐานข้อมูลเก็บชื่อเล่น ข้อความ และรหัสสุ่มของเบราว์เซอร์ไว้ให้รู้ว่าโพสต์ไหนเป็นของคุณ ไม่เก็บเลข IP แต่ใช้รหัสที่แปลงจาก IP เพื่อกันสแปม และเปลี่ยนกุญแจแปลงทุกวัน ส่วน Vercel และ Supabase ที่ให้บริการระบบอาจมีบันทึกการเข้าใช้ของตัวเอง</li>
+    </ul></div>
+  </section>
+  <section class="mod" id="mod" hidden></section>
+  <section>
+    <div class="bar2"><div class="tabs" id="kinds" role="group"></div><div class="tabs" id="sorts" role="group"></div></div>
+    <div id="feed" tabindex="-1" aria-live="polite" aria-busy="true"></div>
+    <button class="more" id="more" type="button" hidden></button>
+  </section>
+</main>
+<footer><div class="in"><p>IngUn Explorer</p><a href="/" data-i="f1">หน้าแรก</a><a href="manual" data-i="n2">คู่มือใช้งาน</a><a href="https://github.com/erkawit/ingun-explorer" data-i="f2">ซอร์สโค้ดบน GitHub</a><a href="#mod" data-i="f3">ผู้ดูแล</a></div></footer>
+<noscript><p class="nojs">เว็บบอร์ดต้องเปิดใช้ JavaScript / The board needs JavaScript.</p></noscript>
+<script src="board.js"></script>
+</body>
+</html>
