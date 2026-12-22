@@ -70,7 +70,6 @@ class Offer {
   final String _id, _commit, _nonce;
   late final String from, system, first, code, _ticket;
   late final int count, bytes;
-  bool _shown = false;
   bool? _yes;
   DateTime _heard = DateTime.now();
   final _gone = Completer<void>();
@@ -445,24 +444,24 @@ class NearbyService {
       case 'info':
         return (await self()).toJson();
       case 'hello':
-        if (_open != null || onOffer == null) return {};
-        final n = _open = Offer._(_random(9), m['commit'] as String);
+        if (_open != null || onOffer == null || !_mayGreet()) return {};
+        final n = Offer._(_random(9), m['commit'] as String);
+        _greeted[n._id] = n;
         return {'id': n._id, 'nonce': n._nonce};
-      case 'offer' when o != null && !o._shown:
+      case 'offer':
+        final o = _greeted.remove(m['id']);
+        if (o == null || _open != null) return {};
         final nonce = m['nonce'] as String, ticket = m['ticket'] as String;
-        if (_hash('$nonce$ticket') != o._commit) {
-          _close(o);
-          return {};
-        }
-        o
+        if (_hash('$nonce$ticket') != o._commit) return {};
+        _open = o
+          .._heard = DateTime.now()
           ..from = _clean(m['name'] as String, 40)
           ..system = '${m['os']}'
           ..first = _clean(m['first'] as String, 60)
           ..count = max(1, m['count'] as int)
           ..bytes = max(0, m['bytes'] as int)
           .._ticket = ticket
-          ..code = checkCode(id.fingerprint, nonce, o._nonce, ticket)
-          .._shown = true;
+          ..code = checkCode(id.fingerprint, nonce, o._nonce, ticket);
         onOffer!(o);
         return {'ok': true};
       case 'status' when o != null:
@@ -495,6 +494,22 @@ class NearbyService {
         return {'ok': true};
     }
     return {};
+  }
+
+  /// Devices that said hello and have not made their offer yet. One that never
+  /// does must not keep the others waiting.
+  final _greeted = <String, Offer>{};
+  final _greetings = <DateTime>[];
+
+  /// Few enough a minute that a device in between cannot try until the check
+  /// code happens to match.
+  bool _mayGreet() {
+    final now = DateTime.now();
+    _greetings.removeWhere((t) => now.difference(t) > const Duration(minutes: 1));
+    _greeted.removeWhere((_, o) => now.difference(o._heard) > const Duration(seconds: 12));
+    if (_greetings.length >= 30 || _greeted.length >= 8) return false;
+    _greetings.add(now);
+    return true;
   }
 
   /// A temporary network is up or coming up on this side, as the receiver.

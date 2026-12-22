@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -98,4 +99,45 @@ void main() {
       }
     }
   });
+
+  group('documents made to eat memory', () {
+    Uint8List docx(String body, [Map<String, List<int>> more = const {}]) => zip({
+          'word/document.xml': utf8.encode('<w:document xmlns:w="w" xmlns:a="a" xmlns:r="r"><w:body>$body</w:body></w:document>'),
+          ...more,
+        });
+    Office open(Uint8List b) => readOffice(b, 'docx', utf8.decode);
+
+    test('one picture used many times is unpacked once', () {
+      final d = open(docx(
+          '<w:p><w:r>${'<w:drawing><a:blip r:embed="i"/></w:drawing>' * 400}</w:r></w:p>',
+          {
+            'word/_rels/document.xml.rels': utf8.encode('<Relationships><Relationship Id="i" Target="media/a.png"/></Relationships>'),
+            'word/media/a.png': Uint8List(20 << 20),
+          })) as TextDocument;
+      expect(d.blocks.whereType<Picture>().map((p) => identityHashCode(p.bytes)).toSet(), hasLength(1));
+    });
+    test('huge text is refused', () => expect(() => open(docx('<w:p/>' * (4 << 20))), throwsFormatException));
+    test('a cell cannot span millions of columns', () {
+      final d = open(docx('<w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="20000000"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>')) as TextDocument;
+      expect(d.blocks.whereType<Grid>().single.rows.single.single.span, GridCell.mostCells);
+    });
+  });
+}
+
+/// Just enough of an archive for our reader.
+Uint8List zip(Map<String, List<int>> files) {
+  final out = BytesBuilder(), index = BytesBuilder();
+  List<int> n(int v, int size) => [for (var i = 0; i < size; i++) v >> (8 * i) & 255];
+  for (final MapEntry(key: name, value: data) in files.entries) {
+    final packed = ZLibEncoder(raw: true).convert(data), at = out.length;
+    out
+      ..add([...n(0x04034b50, 4), ...n(0, 22), ...n(name.length, 2), ...n(0, 2), ...name.codeUnits])
+      ..add(packed);
+    index.add([
+      ...n(0x02014b50, 4), ...n(0, 6), ...n(8, 2), ...n(0, 8), ...n(packed.length, 4), ...n(data.length, 4), ...n(name.length, 2),
+      ...n(0, 12), ...n(at, 4), ...name.codeUnits,
+    ]);
+  }
+  final start = out.length;
+  return (out..add([...index.toBytes(), ...n(0x06054b50, 4), ...n(0, 4), ...n(files.length, 2), ...n(files.length, 2), ...n(index.length, 4), ...n(start, 4), 0, 0])).toBytes();
 }

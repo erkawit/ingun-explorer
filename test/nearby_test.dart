@@ -135,6 +135,25 @@ void main() {
     await o.gone.timeout(const Duration(seconds: 5));
   });
 
+  test('a device that says hello and stays silent does not block others', () async {
+    final q = FakeRadio(0), r = FakeRadio(0);
+    r.other = q;
+    q.other = r;
+    final y = NearbyService(id: DeviceId.create(), name: 'Y', system: 'macos', folder: () => '${t.path}/in', radio: q);
+    await y.start(beacon: false);
+    y.onOffer = (o) => o.decline();
+    expect(await r.call('y', {'do': 'hello', 'commit': 'x'}), isNotEmpty);
+    final d = (await y.self())..addresses = ['127.0.0.1'];
+    await expectLater(a.offer(d, count: 1, first: 'x', bytes: 1), throwsA(isA<Declined>()));
+    // Nor can it say hello without end.
+    var answered = 0;
+    for (var i = 0; i < 50; i++) {
+      if ((await r.call('y', {'do': 'hello', 'commit': 'x'})).isNotEmpty) answered++;
+    }
+    expect(answered, lessThan(30));
+    await y.stop();
+  });
+
   test('another certificate is refused', () async {
     final wrong = NearbyDevice(fingerprint: a.id.fingerprint, name: 'B', system: 'linux', port: b.port, addresses: ['127.0.0.1']);
     expect(await NearbyService.reach(wrong), isNull);

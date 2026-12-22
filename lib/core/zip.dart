@@ -27,19 +27,26 @@ class Zip {
   final Uint8List bytes;
   final _files = <String, (int, int, int)>{};
 
-  /// More than this from one entry is a trick or no use in a preview.
-  static const _most = 64 << 20;
+  /// A small archive can unpack to any size, so one document gets this much.
+  static const _most = 100 << 20;
+  int _unpacked = 0;
+
+  /// A picture used on every page is unpacked once.
+  final _done = <String, Uint8List>{};
 
   Iterable<String> get names => _files.keys;
 
-  Uint8List? read(String name) {
+  /// One file, or null if there is none. Fails if it is larger than [most].
+  Uint8List? read(String name, {int most = 32 << 20}) {
+    final old = _done[name];
+    if (old != null) return old;
     final f = _files[name];
     if (f == null) return null;
     final (at, size, method) = f;
     final d = ByteData.sublistView(bytes);
     final start = at + 30 + d.getUint16(at + 26, Endian.little) + d.getUint16(at + 28, Endian.little);
     final data = Uint8List.sublistView(bytes, start, start + size);
-    if (method == 0) return data;
+    if (method == 0) return size > most ? throw const FormatException('Too large') : data;
     if (method != 8) throw const FormatException('Unknown compression');
     final out = BytesBuilder(copy: false);
     final f2 = RawZLibFilter.inflateFilter(raw: true)..process(data, 0, data.length);
@@ -47,8 +54,9 @@ class Zip {
       final piece = f2.processed();
       if (piece == null) break;
       out.add(piece);
-      if (out.length > _most) throw const FormatException('Too large');
+      _unpacked += piece.length;
+      if (out.length > most || _unpacked > _most) throw const FormatException('Too large');
     }
-    return out.takeBytes();
+    return _done[name] = out.takeBytes();
   }
 }
