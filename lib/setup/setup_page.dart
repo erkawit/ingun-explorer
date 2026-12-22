@@ -115,6 +115,8 @@ class _SetupPageState extends State<SetupPage> with SingleTickerProviderStateMix
   Future<void> _launch() async {
     try {
       await widget.installer.launch();
+      // Leaving at once would let some other window come to the front.
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
       exit(0);
     } catch (e) {
       setState(() {
