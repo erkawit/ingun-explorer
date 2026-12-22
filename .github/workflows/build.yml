@@ -23,16 +23,6 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
-      - run: flutter pub get
-      - run: flutter build windows --release
-      - name: Add the Visual C++ runtime
-        shell: pwsh
-        run: |
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
-          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" | Select-Object -Last 1
-          Copy-Item "$crt\msvcp140.dll","$crt\vcruntime140.dll","$crt\vcruntime140_1.dll" build\windows\x64\runner\Release
       - name: Diagnose
         shell: pwsh
         run: tool\ci\diag.ps1
