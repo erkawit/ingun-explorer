@@ -26,7 +26,7 @@
 <a class="skip" href="#main" data-i="skip">ข้ามไปเนื้อหา</a>
 <header><div class="in">
   <a class="logo" href="#main"><img src="img/logo.png" alt="" width="40" height="40"><span>IngUn <b>Explorer</b></span></a>
-  <nav><a href="#tour" data-i="n0">การใช้งาน</a><a href="#rename" data-i="n1">เปลี่ยนชื่อไฟล์</a><a href="#transfer" data-i="n2">โอนไฟล์</a><a href="#safety" data-i="n6">ความปลอดภัย</a><a href="#download" data-i="n3">ดาวน์โหลด</a><a href="manual" data-i="n4">คู่มือใช้งาน</a></nav>
+  <nav><a href="#tour" data-i="n0">การใช้งาน</a><a href="#rename" data-i="n1">เปลี่ยนชื่อไฟล์</a><a href="#transfer" data-i="n2">โอนไฟล์</a><a href="#safety" data-i="n6">ความปลอดภัย</a><a href="#download" data-i="n3">ดาวน์โหลด</a><a href="manual" data-i="n4">คู่มือใช้งาน</a><a href="board" data-i="n7">เว็บบอร์ด</a></nav>
   <button class="tog" id="lang" type="button" lang="en">English</button>
   <div class="seg" role="group" id="theme"><button type="button" data-t="light"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg></button><button type="button" data-t="dark"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button></div>
 </div></header>
@@ -123,9 +123,9 @@
   </div>
   <div class="first" id="first-open"><h3 data-i="o0">เปิดครั้งแรกแล้วเครื่องเตือน ทำอย่างไร</h3><p class="meta" data-i="o1">คำเตือนนี้ขึ้นเพราะตัวติดตั้งยังไม่มีใบรับรองผู้เผยแพร่จาก Microsoft หรือ Apple ไม่ได้แปลว่าพบไวรัส ให้เปิดเฉพาะไฟล์ที่ดาวน์โหลดจากหน้านี้</p>
     <div class="get duo">
-      <div class="card"><h4>Mac</h4><ol><li data-i="o2">เปิดไฟล์ที่ดาวน์โหลดมาหนึ่งครั้ง เมื่อ Mac แจ้งว่าเปิดไม่ได้ ให้กด Done</li><li data-i="o3">กดปุ่มด้านล่างเพื่อเปิดหน้า Privacy &amp; Security ถ้าเบราว์เซอร์ถาม ให้กดอนุญาต</li><li data-i="o4">เลื่อนลงไปที่ Security แล้วกด Open Anyway ปุ่มนี้อยู่ประมาณ 1 ชั่วโมงหลังลองเปิดไฟล์</li><li data-i="o5">ใส่รหัสผ่านของเครื่อง แล้วเปิดแอพได้เลย</li></ol>
+      <div class="card"><h4>Mac</h4><ol><li data-i="o2">เปิดไฟล์ที่ดาวน์โหลดมาหนึ่งครั้ง เมื่อ Mac แจ้งว่าเปิดไม่ได้ ให้กด Done</li><li data-i="o3">กดปุ่มด้านล่างเพื่อเปิดหน้า Privacy &amp; Security ถ้าเบราว์เซอร์ถาม ให้กดอนุญาต</li><li data-i="o4">ที่หัวข้อ Security ให้กด Open Anyway ถ้ายังไม่เห็นให้เลื่อนลง ปุ่มนี้อยู่ประมาณ 1 ชั่วโมงหลังลองเปิดไฟล์</li><li data-i="o5">ใส่รหัสผ่านของเครื่อง แล้วเปิดแอพได้เลย</li></ol>
         <div class="demo" aria-hidden="true" lang="en"><b>Security</b><div><span>“IngUn Explorer” was blocked to protect your Mac.</span><i>Open Anyway</i></div></div>
-        <a class="btn" id="macset" href="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"><span data-i="o6">เปิด Privacy &amp; Security</span></a><p class="meta" id="macnote" data-i="o7">ปุ่มนี้ใช้ได้เมื่อเปิดหน้าเว็บบน Mac</p>
+        <a class="btn" id="macset" href="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security"><span data-i="o6">เปิด Privacy &amp; Security</span></a><p class="meta" id="macnote" data-i="o7">ปุ่มนี้ใช้ได้เมื่อเปิดหน้าเว็บบน Mac</p>
         <p class="meta" data-i="o8">ถ้าปุ่มไม่ทำงาน ให้เปิดเมนู Apple เลือก System Settings แล้วเลือก Privacy &amp; Security ส่วน macOS 12 ให้เลือก System Preferences, Security &amp; Privacy แล้วเลือก General</p></div>
       <div class="card"><h4>Windows</h4><ol><li data-i="o9">เปิดไฟล์ติดตั้ง ถ้ามีหน้าต่างสีน้ำเงินขึ้นว่า Windows protected your PC ให้กด More info</li><li data-i="o10">ตรวจว่าชื่อไฟล์คือ IngUn-Explorer-Setup.exe แล้วกด Run anyway</li><li data-i="o11">ทำตามตัวติดตั้งจนเสร็จ</li></ol>
         <div class="demo blue" aria-hidden="true" lang="en"><b>Windows protected your PC</b><div><span>App: IngUn-Explorer-Setup.exe</span><i>Run anyway</i></div></div></div>
@@ -133,7 +133,7 @@
 </div></section>
 <section class="band give" id="donate"><div class="in"><img src="img/logo.png" alt="" width="72" height="72" loading="lazy"><p data-i="dn">กาแฟ 1 แก้วต่อเวลาให้ไปต่อ...</p><a class="btn" href="https://buymeacoffee.com/erkawit" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-cup"/></svg><span data-i="db">Donate ผ่าน Buy Me a Coffee</span></a></div></section>
 </main>
-<footer><div class="in"><p>IngUn Explorer</p><a href="manual" data-i="n5">คู่มือใช้งาน</a><a id="src" hidden data-i="src">ซอร์สโค้ดบน GitHub</a><a href="#main" data-i="top">กลับขึ้นบน</a></div></footer>
+<footer><div class="in"><p>IngUn Explorer</p><a href="manual" data-i="n5">คู่มือใช้งาน</a><a href="board" data-i="n8">เว็บบอร์ด</a><a id="src" hidden data-i="src">ซอร์สโค้ดบน GitHub</a><a href="#main" data-i="top">กลับขึ้นบน</a></div></footer>
 <script src="release.js"></script>
 <script src="app.js"></script>
 </body>

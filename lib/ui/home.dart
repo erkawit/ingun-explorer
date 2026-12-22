@@ -15,6 +15,7 @@ import 'nearby.dart';
 import 'drag.dart';
 import 'pane.dart';
 import 'preview.dart';
+import 'share.dart';
 import 'sheets.dart';
 import 'sidebar.dart';
 import 'keys.dart';
@@ -253,8 +254,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         },
       );
 
-  Widget _tool(IconData i, String tip, VoidCallback? f, {bool on = false}) => IconButton(
+  Widget _tool(IconData i, String tip, VoidCallback? f, {bool on = false, bool tight = false}) => IconButton(
         tooltip: tip,
+        // Nine have to fit next to each other on a narrow phone.
+        constraints: tight ? const BoxConstraints(minWidth: 36, minHeight: 44) : null,
+        style: tight ? IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap, padding: EdgeInsets.zero) : null,
         iconSize: 20,
         isSelected: on,
         color: on ? Theme.of(context).colorScheme.primary : null,
@@ -392,20 +396,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 TextButton.icon(onPressed: () => pasteInto(context, x), icon: const Icon(Icons.paste), label: Text('${tr('paste')} (${app.clip!.entries.length})')),
                 TextButton(onPressed: () => app.change(() => app.clip = null), child: Text(tr('cancel'))),
               ] else ...[
-                _tool(Icons.close, tr('cancel'), x.clearSelection),
+                _tool(Icons.close, tr('cancel'), x.clearSelection, tight: true),
                 Text('$n', style: const TextStyle(fontWeight: FontWeight.w600)),
                 _tool(Icons.copy, tr('copy'), () {
                   app.setClip(x, false);
                   x.clearSelection();
-                }),
+                }, tight: true),
                 _tool(Icons.cut, tr('cut'), () {
                   app.setClip(x, true);
                   x.clearSelection();
-                }),
-                _tool(Icons.drive_file_rename_outline, tr('rename'), () => renameSelection(context, x)),
-                _tool(Icons.visibility_outlined, tr('quickLook'), () => quickLook(context, x)),
-                _tool(Icons.select_all, tr('selectAll'), x.selectAll),
-                _tool(Icons.delete_outline, tr('delete'), () => confirmDelete(context, x)),
+                }, tight: true),
+                _tool(Icons.share_outlined, tr('share'), () => showShareSheet(context, x), tight: true),
+                _tool(Icons.drive_file_rename_outline, tr('rename'), () => renameSelection(context, x), tight: true),
+                _tool(Icons.visibility_outlined, tr('quickLook'), () => quickLook(context, x), tight: true),
+                _tool(Icons.select_all, tr('selectAll'), x.selectAll, tight: true),
+                _tool(Icons.delete_outline, tr('delete'), () => confirmDelete(context, x), tight: true),
               ],
             ]),
           );

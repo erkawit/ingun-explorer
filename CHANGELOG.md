@@ -7,6 +7,8 @@
 
 # IngUn Explorer 1.2.0
 
+- **Share from the preview or the right-click menu:** Line, Telegram, email, any other app, copy, and compress to ZIP, for one file or many. Folders and files on a server work too.
+- **Saved accounts:** Telegram chats through your own bot, Gmail with an app password, and work mail over SMTP. Sign-ins are encrypted by the system and stay on the device.
 - **IP Transfer is encrypted:** each device first proves that it knows the code. Both devices need version 1.2.0 or newer.
 - **IP Transfer shares for download only** unless you switch that off.
 - **NAS and Windows shares:** connections with a name and password are signed, so nobody on the network can change files on the way. SMB 1 servers need "Allow old, less safe servers" in the connection's settings.

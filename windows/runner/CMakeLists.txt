@@ -41,6 +41,15 @@ target_compile_definitions(pdf PRIVATE "NOMINMAX" "WIN32_LEAN_AND_MEAN" "UNICODE
 target_link_libraries(pdf PUBLIC windowsapp shcore)
 target_link_libraries(${BINARY_NAME} PRIVATE pdf)
 
+# The Windows share window. C++/WinRT needs exceptions, which the standard
+# settings switch off, and C++20 for its coroutines, so it is built on its own.
+add_library(share STATIC "share.cpp")
+target_compile_features(share PRIVATE cxx_std_20)
+target_compile_options(share PRIVATE /W4 /wd4100 /EHsc /permissive- /bigobj)
+target_compile_definitions(share PRIVATE "NOMINMAX" "WIN32_LEAN_AND_MEAN")
+target_link_libraries(share PUBLIC windowsapp)
+target_link_libraries(${BINARY_NAME} PRIVATE share)
+
 # Add preprocessor definitions for the build version.
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION=\"${FLUTTER_VERSION}\"")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_MAJOR=${FLUTTER_VERSION_MAJOR}")

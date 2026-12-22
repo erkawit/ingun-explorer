@@ -4,15 +4,16 @@
 window.RELEASE = {
   published: true,
   repo: "https://github.com/erkawit/ingun-explorer",
-  version: "1.0.1",
-  sums: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/SHA256SUMS.txt",
-  windows: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/IngUn-Explorer-Setup.exe", portable: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/IngUn-Explorer-Portable.zip", size: "12.4 MB", requires: "Windows 10 (1809)+ 64-bit" },
-  mac: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/IngUn-Explorer.dmg", pkg: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/IngUn-Explorer.pkg", size: "21.9 MB", requires: "macOS 12+, Apple silicon / Intel" },
-  android: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/IngUn-Explorer.apk", size: "62.1 MB", requires: "Android 7+" },
+  version: "1.1.0",
+  sums: "https://github.com/erkawit/ingun-explorer/releases/download/v1.1.0/SHA256SUMS.txt",
+  windows: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.1.0/IngUn-Explorer-Setup.exe", portable: "https://github.com/erkawit/ingun-explorer/releases/download/v1.1.0/IngUn-Explorer-Portable.zip", size: "12.7 MB", requires: "Windows 10 (1809)+ 64-bit" },
+  mac: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.1.0/IngUn-Explorer.dmg", pkg: "https://github.com/erkawit/ingun-explorer/releases/download/v1.1.0/IngUn-Explorer.pkg", size: "22.5 MB", requires: "macOS 12+, Apple silicon / Intel" },
+  android: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.1.0/IngUn-Explorer.apk", size: "63.9 MB", requires: "Android 7+" },
   // [Thai, English, Windows, Mac, Android]: true, false or "untested" (built, not tried on a real device).
   features: [
     ["เปิดสองแผงในหน้าต่างเดียว", "Two panes in one window", true, true, true],
     ["ค้นหาจากชื่อไฟล์", "Search by file name", true, true, true],
+    ["อ่าน PDF, Word, Excel และ PowerPoint ในแผงตัวอย่าง", "Read PDF, Word, Excel and PowerPoint in the preview", true, true, true],
     ["คัดลอก วาง และยกเลิกการทำงาน", "Copy, paste and undo", true, true, true],
     ["เปลี่ยนชื่อทีละหลายไฟล์", "Batch rename", true, true, true],
     ["เชื่อมต่อ SMB, FTP และ FTPS", "SMB, FTP and FTPS connections", true, true, true],

@@ -24,6 +24,8 @@
 #include <thread>
 #include <vector>
 
+#include "share.h"
+
 using flutter::EncodableList;
 using flutter::EncodableMap;
 using flutter::EncodableValue;
@@ -389,6 +391,10 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr
       auto png = PdfPage(w, i, n);
       return png.empty() ? EncodableValue() : EncodableValue(png);
     });
+  } else if (name == "shareSheet") {
+    auto v = Find(a, "title");
+    std::shared_ptr<Result> reply = std::move(result);
+    ShowShareWindow(g_window, Paths(a), v ? Wide(std::get<std::string>(*v)) : L"", [reply](bool ok) { reply->Success(EncodableValue(ok)); });
   } else if (name == "protect" || name == "unprotect") {
     auto v = Find(a, "data");
     auto bytes = v ? std::get_if<std::vector<uint8_t>>(v) : nullptr;

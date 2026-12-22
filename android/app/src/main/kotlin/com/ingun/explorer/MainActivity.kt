@@ -103,10 +103,6 @@ class MainActivity : FlutterActivity() {
                 }
                 "volumes" -> result.success(volumes())
                 "open" -> result.success(open(call.argument<String>("path")!!))
-                "share" -> {
-                    share(call.argument<List<String>>("paths")!!)
-                    result.success(null)
-                }
                 "secondWindow" -> {
                     startActivity(
                         Intent(this, MainActivity::class.java).addFlags(
@@ -130,6 +126,12 @@ class MainActivity : FlutterActivity() {
                     background(result) { saveDrop(drop, dir) }
                 }
                 "thumb" -> background(result) { thumb(call.argument<String>("path")!!, call.argument<Int>("size")!!) }
+                "shareTo" -> result.success(Share.to(this, call.argument<String>("app")!!, call.argument<List<String>>("paths")!!))
+                "shareSheet" -> result.success(Share.sheet(this, call.argument<List<String>>("paths")!!))
+                "mailTo" -> result.success(
+                    Share.mail(this, call.argument<List<String>>("paths")!!, call.argument<List<String>>("to")!!, call.argument<String>("subject")!!, call.argument<String>("text")!!),
+                )
+                "openUrl" -> result.success(Share.url(this, call.argument<String>("url")!!))
                 "pdfPages" -> background(result) { Pdf.pages(call.argument<String>("path")!!) }
                 "pdfPage" -> background(result) {
                     Pdf.page(call.argument<String>("path")!!, call.argument<Int>("page")!!, call.argument<Int>("width")!!)
@@ -227,17 +229,6 @@ class MainActivity : FlutterActivity() {
         } catch (_: ActivityNotFoundException) {
             false
         }
-    }
-
-    private fun share(paths: List<String>) {
-        val uris = ArrayList(paths.map { Files.uri(this, it) })
-        val types = paths.map { Files.mime(it) }.distinct()
-        val i = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE)
-        i.type = if (types.size == 1) types[0] else "*/*"
-        if (uris.size == 1) i.putExtra(Intent.EXTRA_STREAM, uris[0]) else i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-        i.clipData = clip(paths, "files")
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        startActivity(Intent.createChooser(i, null))
     }
 
     private fun clip(paths: List<String>, label: String): ClipData {

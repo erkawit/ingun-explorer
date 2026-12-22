@@ -15,6 +15,7 @@ import '../i18n.dart';
 import '../state.dart';
 import 'office_view.dart';
 import 'pdf_view.dart';
+import 'share.dart';
 import 'theme.dart';
 
 /// Reads text whatever its encoding: UTF-8, UTF-16 with a mark, or Thai
@@ -247,6 +248,8 @@ class PreviewPane extends StatelessWidget {
                 Text(formatDate(e.modified), style: TextStyle(color: cs.onSurfaceVariant)),
               ]),
             ),
+            const Divider(),
+            ShareBar(pane: pane),
           ]);
         },
       );
@@ -296,6 +299,13 @@ Future<void> quickLook(BuildContext context, Pane pane) async {
               ),
               const Divider(),
               Expanded(child: PreviewBody(entry: e, conn: pane.conn, large: true)),
+              const Divider(),
+              ShareBar(
+                  pane: pane,
+                  onDone: (_) {
+                    Navigator.pop(c);
+                    return context;
+                  }),
             ]),
           ),
         ),

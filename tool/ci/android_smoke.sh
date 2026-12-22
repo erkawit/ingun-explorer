@@ -33,6 +33,14 @@ shot 5-pasted
 tap เพิ่มเติม; tap เลิกทำ; sleep 3
 ! has 'Report 1 (2).pdf'
 has 'Report 1.pdf'
+# Packing a file, and passing it on to another app.
+tap --hold 'Report 1.pdf'; tap แชร์; shot 5-share
+tap บีบอัด; sleep 6
+has 'Report 1.zip'
+tap แชร์; tap แอพอื่น; shot 5-share-apps 4
+adb shell dumpsys activity activities | grep -m1 -iE 'topResumedActivity.*(chooser|resolver)'
+adb shell input keyevent BACK; sleep 1
+adb shell rm "'$D/Report 1.zip'"; sleep 3
 # An unselected file dragged onto a folder.
 tap --drag 'Report 2.pdf' Box; tap ย้ายมาที่นี่; sleep 2
 adb shell ls $D/Box | grep -qxF 'Report 2.pdf'
