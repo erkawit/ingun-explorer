@@ -1,10 +1,10 @@
 {
 const $ = id => document.getElementById(id), root = document.documentElement, R = window.RELEASE;
-if (!R.published) for (const p of [R.windows, R.android]) p.url = p.portable = "";
+if (!R.published) for (const p of [R.windows, R.mac, R.android]) p.url = p.portable = "";
 const EN = {
-  skip:"Skip to content", n0:"Tour", m1:"See what IngUn Explorer can do for you", m2:"Real app screenshots on a MacBook Air mock-up. The first release is for Windows and Android; the Mac version is in development.", n1:"Rename", n2:"Transfer", n3:"Download",
+  skip:"Skip to content", n0:"Tour", m1:"See what IngUn Explorer can do for you", m2:"App screenshots with sample files, on a MacBook Air mock-up", n1:"Rename", n2:"Transfer", n3:"Download",
   h1:"Both sides of every move, on one screen",
-  sub:"IngUn Explorer is a file manager for Windows and Android. Open two folders side by side and drag files straight across.",
+  sub:"IngUn Explorer is a file manager for Windows, Mac and Android. Open two folders side by side and drag files straight across.",
   ws:"My work", s1:"Tabs", s2:"Connections", s3:"Search files", c1:"Home NAS", c2:"Office FTP", q1:"3 selected, 12.7 MB", q2:"5 items",
   dev:"The app is built. The first release is being prepared for download.",
   t1:"Nan trip photos  |  NAS", t2:"Client work", t3:"Documents", p1:"Nan trip photos", p2:"NAS / Backup", p3:"Camera", p4:"Downloads",
@@ -14,8 +14,9 @@ const EN = {
   x1:"Use a NAS or server like a folder on your device", x2:"Connect over SMB, FTP or FTPS and open it as another pane beside your local files. Each connection has its own port, proxy, and the option to go through a VPN you are already connected to.", x3:"IP Transfer sends files directly between two devices with a pairing code. Files are not encrypted on the way, so use a network you trust.",
   l1:"Make it comfortable for your eyes", l2:"Pick dark or light, enlarge the text or make it bold. Menus come in 12 languages, following your device or chosen in the app.",
   l3:"Text size", l4:"Bold", g1:"The real app on Windows and Android", g2:"Windows: two panes with the preview pane", g3:"Android: two panes, one above the other", w3:"Portable version, no installation (.zip)",
-  f3:"SMB, FTP, FTPS, IP Transfer, proxies and batch rename were tested on Linux with the same code that runs on Windows and Android. SMB works up to version 2.1.", f1:"What the first version does", f2:"Feature",
+  f3:"SMB, FTP, FTPS, IP Transfer, proxies and batch rename were tested on Linux with the same code that runs on every system. SMB works up to version 2.1.", f1:"What the first version does", f2:"Feature",
   d1:"Download IngUn Explorer", w1:"Download the file and open it", w2:"If Windows SmartScreen says the publisher is unknown, check that the file came from this page, then choose More info and Run anyway",
+  k1:"Download the .pkg file and open it to install", k2:"If macOS blocks it, open System Settings, Privacy & Security, and choose Open Anyway. Apple has not notarized the installer yet",
   a1:"Download the APK and tap to open it", a2:"If asked, allow your browser to install apps. You can turn this off again afterwards", src:"Source code on GitHub", top:"Back to top"
 };
 const nodes = [...document.querySelectorAll("[data-i]")], TH = {};
@@ -73,9 +74,9 @@ const TOUR = [
   ["1-two-panes", "สองแผง", "Two panes", "ย้ายไฟล์โดยเห็นทั้งสองฝั่ง", "Move files with both sides in view", "เลือกหลายไฟล์จากแผงหนึ่ง แล้วลากหรือกดปุ่มส่งไปอีกแผง แท็บแนวตั้งทางซ้ายเก็บโฟลเดอร์ที่ใช้บ่อยไว้ให้สลับได้ทันที", "Select files in one pane, then drag them or press a key to send them to the other. Vertical tabs on the left keep your working folders one click away.", [["เปิดสองแผง", "Open two panes", "Ctrl+D"], ["คัดลอกไปอีกแผง", "Copy to the other pane", "F5"], ["ย้ายไปอีกแผง", "Move to the other pane", "F6"]]],
   ["2-search", "ค้นหา", "Search", "พิมพ์ชื่อ แล้วเจอไฟล์ทันที", "Type a name and find the file", "ค้นได้ทั้งเครื่องหรือเฉพาะโฟลเดอร์นี้ ใส่หลายคำ หรือใช้ *.pdf เพื่อหาตามชนิดไฟล์", "Search the whole device or just this folder. Use several words, or *.pdf to find one kind of file.", [["เปิดช่องค้นหา", "Open search", "Ctrl+F"], ["หาตามชนิดไฟล์", "Find by type", "*.pdf"]]],
   ["3-preview", "ดูตัวอย่าง", "Preview", "ดูภาพและข้อความโดยไม่ต้องเปิดแอพอื่น", "See images and text without another app", "เลือกไฟล์แล้วดูเนื้อหาในแผงด้านข้าง หรือกด Space เพื่อดูแบบเต็มตา", "Select a file to see it in the side pane, or press Space for a larger quick look.", [["ดูด่วน", "Quick look", "Space"], ["แผงดูตัวอย่าง", "Preview pane", "Alt+P"]]],
-  ["4-rename", "เปลี่ยนชื่อชุด", "Batch rename", "ตั้งชื่อใหม่ให้ทั้งชุด โดยเห็นผลก่อน", "Rename a whole set and see the result first", "ใช้เลขลำดับ วันที่ หรือค้นหาแล้วแทนที่ ชื่อเดิมกับชื่อใหม่แสดงคู่กันก่อนกดยืนยัน", "Use counters, dates, or find and replace. Old and new names appear side by side before you confirm.", [["เปลี่ยนชื่อ", "Rename", "F2"], ["ยกเลิก", "Undo", "Ctrl+Z"], ["ทำซ้ำ", "Redo", "Ctrl+Y"]]],
+  ["4-batch-rename", "เปลี่ยนชื่อชุด", "Batch rename", "ตั้งชื่อใหม่ให้ทั้งชุด โดยเห็นผลก่อน", "Rename a whole set and see the result first", "ใช้เลขลำดับ วันที่ หรือค้นหาแล้วแทนที่ ชื่อเดิมกับชื่อใหม่แสดงคู่กันก่อนกดยืนยัน", "Use counters, dates, or find and replace. Old and new names appear side by side before you confirm.", [["เปลี่ยนชื่อ", "Rename", "F2"], ["ยกเลิก", "Undo", "Ctrl+Z"], ["ทำซ้ำ", "Redo", "Ctrl+Y"]]],
   ["5-server", "NAS และ FTP", "NAS and FTP", "เปิดเซิร์ฟเวอร์ไว้ข้างไฟล์ในเครื่อง", "Keep a server open beside your own files", "เพิ่มการเชื่อมต่อ SMB, FTP หรือ FTPS ครั้งเดียว แล้วเปิดจากแถบข้างได้ทุกครั้ง กำหนดพอร์ตและพร็อกซีแยกแต่ละแห่ง", "Add an SMB, FTP or FTPS connection once and open it from the sidebar. Each one has its own port and proxy.", [["รองรับ", "Works with", "SMB 2.1, FTP, FTPS"], ["พร็อกซี", "Proxy", "SOCKS5, HTTP"]]],
-  ["6-transfers", "โอนไฟล์", "Transfers", "ส่งไฟล์จำนวนมาก แล้วทำงานอื่นต่อ", "Send a large batch and carry on working", "การโอนทำงานแยกจากหน้าจอ และดูความคืบหน้าได้ในรายการเดียว ถ้าเครือข่ายหลุดกลางทาง FTP จะส่งต่อจากจุดเดิม ส่วน SMB จะเริ่มไฟล์นั้นใหม่", "Transfers run apart from the interface, with progress in one list. If the network drops, FTP carries on where it stopped; SMB restarts that file.", [["ช่องทาง", "Routes", "SMB, FTP, IP Transfer"]]],
+  ["6-transfer", "โอนไฟล์", "Transfers", "ส่งไฟล์จำนวนมาก แล้วทำงานอื่นต่อ", "Send a large batch and carry on working", "การโอนทำงานแยกจากหน้าจอ และดูความคืบหน้าได้ในรายการเดียว ถ้าเครือข่ายหลุดกลางทาง FTP จะส่งต่อจากจุดเดิม ส่วน SMB จะเริ่มไฟล์นั้นใหม่", "Transfers run apart from the interface, with progress in one list. If the network drops, FTP carries on where it stopped; SMB restarts that file.", [["ช่องทาง", "Routes", "SMB, FTP, IP Transfer"]]],
   ["7-settings", "ตั้งค่า", "Settings", "ปรับหน้าตาให้เข้ากับสายตาคุณ", "Set it up for your own eyes", "เลือกโทนมืด สว่าง หรือตามระบบ ปรับขนาดตัวอักษร ทำตัวหนา และเปลี่ยนภาษาเมนู", "Choose dark, light or the system theme, change the text size, turn on bold, and switch the menu language.", [["ขนาดตัวอักษร", "Text size", "80–160%"], ["ภาษา", "Languages", "12"]]]
 ];
 let scene = 0;
@@ -83,9 +84,9 @@ const show = (i, focus) => {
   scene = i; const [img, , , t1, t2, p1, p2, keys] = TOUR[i];
   [...$("tabs").children].forEach((b, n) => { b.setAttribute("aria-selected", n === i); b.tabIndex = n === i ? 0 : -1; if (n === i && focus) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: "nearest", inline: "center" }) } });
   $("shot").setAttribute("aria-labelledby", "tab" + i);
-  $("shot").replaceChildren(...["lt", "dk"].map(c => { const m = new Image(1440, 900); m.className = c; m.loading = "lazy"; m.alt = L(t1, t2); m.src = `img/tour/${img}-${c === "lt" ? "light" : "dark"}.webp`; return m }));
+  $("shot").replaceChildren(...["lt", "dk"].map(c => { const m = new Image(1600, 1000); m.className = c; m.loading = "lazy"; m.alt = L(t1, t2); m.src = `img/tour/${img}-${c === "lt" ? "light" : "dark"}.webp`; return m }));
   $("tt").textContent = L(t1, t2); $("tp").textContent = L(p1, p2);
-  $("tk").replaceChildren(...keys.map(([a, b, v]) => { const d = document.createElement("div"), x = document.createElement("dt"), y = document.createElement("dd"); x.textContent = L(a, b); y.textContent = v; d.append(x, y); return d }));
+  $("tk").replaceChildren(...keys.map(([a, b, v]) => { const d = document.createElement("div"), x = document.createElement("dt"), y = document.createElement("dd"); x.textContent = L(a, b); y.textContent = /^(Ctrl|Alt)\+/.test(v) ? v + L(" หรือ ", " or ") + v.replace("Ctrl+", "⌘").replace("Alt+", "⌥") : v; d.append(x, y); return d }));
 };
 $("tabs").onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); show((scene + d + TOUR.length) % TOUR.length, true) } };
 
@@ -103,20 +104,21 @@ const render = () => {
     const r = document.createElement("div"); r.className = "conn"; r.append(icon(k, "ac"));
     [["b", n], ["small", host], ["span", p], ["span", L("พอร์ต ", "Port ") + port]].forEach(([t, x]) => { const e = document.createElement(t); e.textContent = x; r.append(e) }); return r;
   }));
-  $("dev").hidden = !!(R.windows.url || R.android.url);
-  ["herodl","dw","da"].forEach(i => $(i).replaceChildren());
-  if (R.windows.url || R.android.url) {
+  $("dev").hidden = !!(R.windows.url || R.mac.url || R.android.url);
+  ["herodl","dw","dm","da"].forEach(i => $(i).replaceChildren());
+  if (R.windows.url || R.mac.url || R.android.url) {
     if (R.windows.url) button("herodl", "windows", L("ดาวน์โหลดสำหรับ Windows", "Download for Windows"));
+    if (R.mac.url) button("herodl", "mac", L("ดาวน์โหลดสำหรับ Mac", "Download for Mac"));
     if (R.android.url) button("herodl", "android", L("ดาวน์โหลด APK", "Download APK"));
   } else button("herodl", "windows");
-  button("dw", "windows", L("ดาวน์โหลดสำหรับ Windows", "Download for Windows")); button("da", "android", L("ดาวน์โหลด APK", "Download APK"));
+  button("dw", "windows", L("ดาวน์โหลดสำหรับ Windows", "Download for Windows")); button("dm", "mac", L("ดาวน์โหลดสำหรับ Mac", "Download for Mac")); button("da", "android", L("ดาวน์โหลด APK", "Download APK"));
   const meta = p => [R.published && L("รุ่น ", "Version ") + R.version, p.size, p.requires].filter(Boolean).join(", ");
-  $("mw").textContent = meta(R.windows); $("ma").textContent = meta(R.android);
+  $("mw").textContent = meta(R.windows); $("mm").textContent = meta(R.mac); $("ma").textContent = meta(R.android);
   $("zip").hidden = !R.windows.portable; if (R.windows.portable) $("zip").firstElementChild.href = R.windows.portable;
   $("features").hidden = !R.features.length;
-  $("feat").replaceChildren(...R.features.map(([th, en, w, a]) => {
+  $("feat").replaceChildren(...R.features.map(([th, en, w, m, a]) => {
     const tr = document.createElement("tr"), c = (t, k) => { const td = document.createElement("td"); td.textContent = t; td.className = k || ""; tr.append(td) };
-    c(L(th, en)); [w, a].forEach(v => c(v ? v === "untested" ? L("รอทดสอบบนเครื่องจริง", "Awaiting tests on real devices") : L("มี", "Yes") : L("ไม่มี", "No"), v === true ? "y" : "n")); return tr;
+    c(L(th, en)); [w, m, a].forEach(v => c(v ? v === "untested" ? L("รอทดสอบบนเครื่องจริง", "Awaiting tests on real devices") : L("มี", "Yes") : L("ไม่มี", "No"), v === true ? "y" : "n")); return tr;
   }));
   if (R.repo) { $("src").href = R.repo; $("src").hidden = false }
   $("tabs").replaceChildren(...TOUR.map((s, i) => { const b = document.createElement("button"); b.type = "button"; b.id = "tab" + i; b.setAttribute("role", "tab"); b.setAttribute("aria-controls", "shot"); b.textContent = L(s[1], s[2]); b.onclick = () => show(i, true); return b }));

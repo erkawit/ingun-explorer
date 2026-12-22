@@ -7,3 +7,5 @@ Static site, no build step. Vercel serves this folder.
 - `style.css`: the colour tokens match the app's `lib/ui/theme.dart`.
 
 Font: Anuphan, SIL Open Font License (`fonts/OFL.txt`).
+
+`img/tour/`: app screenshots with sample files. The photos in them come from flutter_gallery_assets (`licenses/flutter-gallery-assets.txt`). The MacBook Air frame is adapted from modern-devices.css (`licenses/modern-devices.txt`).

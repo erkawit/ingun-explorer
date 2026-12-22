@@ -5,16 +5,17 @@ window.RELEASE = {
   repo: "https://github.com/erkawit/ingun-explorer",
   version: "1.0.0",
   windows: { url: "https://github.com/erkawit/ingun-explorer/releases/latest/download/IngUn-Explorer-Setup.exe", portable: "https://github.com/erkawit/ingun-explorer/releases/latest/download/IngUn-Explorer-Portable.zip", size: "", requires: "Windows 10 (1809)+ 64-bit" },
+  mac: { url: "https://github.com/erkawit/ingun-explorer/releases/latest/download/IngUn-Explorer.pkg", size: "21.6 MB", requires: "macOS 12+, Apple silicon / Intel" },
   android: { url: "https://github.com/erkawit/ingun-explorer/releases/latest/download/IngUn-Explorer.apk", size: "61 MB", requires: "Android 7+" },
-  // [Thai, English, Windows, Android]: true, false or "untested" (built, not tried on a real device).
+  // [Thai, English, Windows, Mac, Android]: true, false or "untested" (built, not tried on a real device).
   features: [
-    ["เปิดสองแผงในหน้าต่างเดียว", "Two panes in one window", true, true],
-    ["ค้นหาจากชื่อไฟล์", "Search by file name", true, true],
-    ["คัดลอก วาง และยกเลิกการทำงาน", "Copy, paste and undo", true, true],
-    ["เปลี่ยนชื่อทีละหลายไฟล์", "Batch rename", true, true],
-    ["เชื่อมต่อ SMB, FTP และ FTPS", "SMB, FTP and FTPS connections", true, true],
-    ["ส่งไฟล์ตรงระหว่างเครื่องด้วย IP Transfer", "Direct device-to-device IP Transfer", true, true],
-    ["กำหนดพอร์ต และใช้พร็อกซี SOCKS5 หรือ HTTP", "Custom ports, SOCKS5 or HTTP proxy", true, true],
-    ["ลากไฟล์ข้ามไปแอพอื่นหรือหน้าจอแยก", "Drag files to other apps or split screen", "untested", "untested"]
+    ["เปิดสองแผงในหน้าต่างเดียว", "Two panes in one window", true, true, true],
+    ["ค้นหาจากชื่อไฟล์", "Search by file name", true, true, true],
+    ["คัดลอก วาง และยกเลิกการทำงาน", "Copy, paste and undo", true, true, true],
+    ["เปลี่ยนชื่อทีละหลายไฟล์", "Batch rename", true, true, true],
+    ["เชื่อมต่อ SMB, FTP และ FTPS", "SMB, FTP and FTPS connections", true, true, true],
+    ["ส่งไฟล์ตรงระหว่างเครื่องด้วย IP Transfer", "Direct device-to-device IP Transfer", true, true, true],
+    ["กำหนดพอร์ต และใช้พร็อกซี SOCKS5 หรือ HTTP", "Custom ports, SOCKS5 or HTTP proxy", true, true, true],
+    ["ลากไฟล์ข้ามไปแอพอื่นหรือหน้าจอแยก", "Drag files to other apps or split screen", "untested", "untested", "untested"]
   ]
 };
