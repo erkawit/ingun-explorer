@@ -2,6 +2,7 @@
 
 #include <optional>
 
+#include "default.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "native.h"
 
@@ -31,6 +32,9 @@ bool FlutterWindow::OnCreate() {
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
+    if (!wcsstr(::GetCommandLineW(), L"--setup")) {
+      ::SetPropW(GetHandle(), kTakesPaths, reinterpret_cast<HANDLE>(1));
+    }
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -42,6 +46,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  ::RemovePropW(GetHandle(), kTakesPaths);
   if (flutter_controller_) {
     UnregisterNative(flutter_controller_->view()->GetNativeWindow());
     flutter_controller_ = nullptr;
@@ -70,6 +75,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_COPYDATA: {
+      const auto* data = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
+      if (data->dwData != kOpenPath || data->cbData > 200000) return FALSE;
+      OpenPath(std::string(static_cast<const char*>(data->lpData), data->cbData));
+      if (::IsIconic(hwnd)) ::ShowWindow(hwnd, SW_RESTORE);
+      ::SetForegroundWindow(hwnd);
+      return TRUE;
+    }
     case WM_SETFOCUS:
       // Other programs (window switchers, automation) may focus the frame,
       // where key presses would go nowhere.

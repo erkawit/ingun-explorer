@@ -44,7 +44,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(m, maxLines: 3, overflow: TextOverflow.ellipsis), width: wide ? 420 : null, duration: const Duration(seconds: 4)));
     }));
-    _subs.add(Native.openRequests.stream.listen((path) => app.openTab(null, path)));
+    _subs.add(Native.openRequests.stream.listen(app.openPath));
     unawaited(_checkAccess());
   }
 

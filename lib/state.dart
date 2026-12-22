@@ -491,6 +491,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// What another program asked to see: a folder, or the one a file is in.
+  void openPath(String path) => openTab(null, path.isNotEmpty && FileSystemEntity.isFileSync(path) ? p.dirname(path) : path);
+
   void showTab(int i) {
     if (i < 0 || i >= ws.tabs.length) return;
     ws.active = i;

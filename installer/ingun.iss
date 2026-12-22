@@ -49,6 +49,10 @@ Name: "{autodesktop}\IngUn Explorer"; Filename: "{app}\IngUnExplorer.exe"; Tasks
 [Run]
 Filename: "{app}\IngUnExplorer.exe"; Description: "{cm:LaunchProgram,IngUn Explorer}"; Flags: nowait postinstall skipifsilent
 
+[UninstallRun]
+; Folders must open in File Explorer again.
+Filename: "{app}\IngUnExplorer.exe"; Parameters: "--default-off"; Flags: runhidden waituntilterminated; RunOnceId: "DefaultOff"
+
 [Code]
 const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E1E2B57-3C0C-4E0B-9C53-1A6E0F2D7A41}_is1';
