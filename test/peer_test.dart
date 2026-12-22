@@ -39,7 +39,11 @@ void main() {
   });
   tearDown(() async {
     await server.stop();
-    await tmp.delete(recursive: true);
+    try {
+      await tmp.delete(recursive: true);
+    } on FileSystemException {
+      // Windows can still hold a file that was just written.
+    }
   });
 
   test('nothing readable crosses the network', () async {
