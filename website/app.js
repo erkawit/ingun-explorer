@@ -89,7 +89,7 @@ const BACK = [2, 0, 0, 0, 0, 0, 0]; // scene shown on the larger computer behind
 let scene = 0, device = 0;
 const shots = (box, i) => {
   const s = box.dataset.s, [img, , , t1, t2] = TOUR[i], dir = s === "mac" ? "" : s + "/", name = DEVICES.find(d => d[0] === s)[3];
-  box.replaceChildren(...["lt", "dk"].map(c => { const m = new Image(...(s === "android" ? [824, 1830] : [1600, 1000])); m.className = c; m.loading = "lazy"; m.alt = box.hasAttribute("data-back") ? "" : name + ": " + L(t1, t2); m.src = `img/tour/${dir}${img}-${c === "lt" ? "light" : "dark"}.webp`; return m }));
+  box.replaceChildren(...["lt", "dk"].map(c => { const m = new Image(...{ mac: [1600, 1000], windows: [1600, 964], android: [824, 1830] }[s]); m.className = c; m.loading = "lazy"; m.alt = box.hasAttribute("data-back") ? "" : name + ": " + L(t1, t2); m.src = `img/tour/${dir}${img}-${c === "lt" ? "light" : "dark"}.webp`; return m }));
 };
 const about = () => {
   const [img, , , t1, t2, p1, p2, keys] = TOUR[scene], d = DEVICES[device][0], p = d === "android" && PHONE[img] || [p1, p2];
