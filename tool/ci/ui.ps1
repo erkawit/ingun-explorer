@@ -29,12 +29,15 @@ public static class Ui {
   // Real scan codes, as a keyboard sends; SendKeys leaves them out.
   static void Key(byte vk, bool up) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), up ? 2u : 0u, UIntPtr.Zero); System.Threading.Thread.Sleep(30); }
   public static void Press(byte mod, byte vk) { if (mod != 0) Key(mod, false); Key(vk, false); Key(vk, true); if (mod != 0) Key(mod, true); }
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  public static void CloseFront() { PostMessage(GetForegroundWindow(), 0x10, IntPtr.Zero, IntPtr.Zero); }
   public static string Front() { var s = new StringBuilder(200); GetWindowText(GetForegroundWindow(), s, 200); return s.ToString(); }
 }
 '@
-# '^d' is Ctrl+D, '%p' is Alt+P, '{ESC}' is Escape, '{ENTER}' is Enter, anything else is typed.
+# '^d' is Ctrl+D, '%p' is Alt+P, '{ESC}' is Escape, '{ENTER}' is Enter, '{DOWN}' the arrow, anything else is typed.
 function Keys($k, $wait = 2) {
   if ($k -eq '{ESC}') { [Ui]::Press(0, 27) }
+  elseif ($k -eq '{DOWN}') { [Ui]::Press(0, 40) }
   elseif ($k -eq '{ENTER}') { [Ui]::Press(0, 13) }
   elseif ($k[0] -eq '^') { [Ui]::Press(17, [byte][char]"$($k[1])".ToUpper()) }
   elseif ($k[0] -eq '%') { [Ui]::Press(18, [byte][char]"$($k[1])".ToUpper()) }

@@ -34,6 +34,14 @@ Keys '^z' 4
 if (Test-Path 'C:\Demo\cover (2).jpg') { Shot 'error'; throw 'Undo left the copy' }
 Keys '^f'; Keys 'cover' 4; Shot '3-search'; Keys '{ESC}'
 foreach ($e in 'pdf', 'docx', 'xlsx', 'pptx') { Keys $e 1; Keys ' ' 4; Shot "5-$e"; Keys '{ESC}' 1 }
+# The menu of cover.jpg: its first line opens the file, the second asks which program.
+[Ui]::RightClick(320, 272); Shot '6-open-menu'
+Keys '{DOWN}' 1; Keys '{DOWN}' 1; Keys '{ENTER}' 4; Shot '6-open-chooser'; Keys '{ESC}'
+[Ui]::RightClick(320, 272); Keys '{DOWN}' 1; Keys '{ENTER}' 8; Shot '6-open-usual'
+"Opened cover.jpg, now in front: $([Ui]::Front())"
+if ([Ui]::Front() -notmatch 'cover') { throw 'The first line of the menu did not open the picture' }
+[Ui]::CloseFront(); Start-Sleep 2
+(New-Object -ComObject WScript.Shell).AppActivate($p.Id) | Out-Null
 # The buttons under the preview: "Compress", then "Other apps".
 # The share window says "Try that again" on this server for every program but File
 # Explorer, a bare test window included, so its list of apps has to be seen on a PC.
@@ -44,15 +52,6 @@ if ((Get-FileHash C:\Unpacked\cover.jpg).Hash -ne (Get-FileHash C:\Demo\cover.jp
 [Ui]::Click(805, 655); Start-Sleep 5; Shot '3-share-window'
 "After Other apps, in front: $([Ui]::Front())"
 Keys '{ESC}'; Remove-Item C:\Demo\cover.zip
-# The menu of cover.jpg: its first line opens the file, the second asks which program.
-Start-Sleep 2; [Ui]::RightClick(320, 272); Shot '6-open-menu'
-[Ui]::Click(380, 331); Start-Sleep 3; Shot '6-open-chooser'; Keys '{ESC}'
-$before = @(Get-Process | ForEach-Object Id)
-[Ui]::RightClick(320, 272); [Ui]::Click(380, 297); Start-Sleep 6; Shot '6-open-usual'
-$new = @(Get-Process | Where-Object { $_.Id -notin $before })
-"Opened cover.jpg, now in front: $([Ui]::Front()); started: $($new.ProcessName -join ', ')"
-if ([Ui]::Front() -eq 'IngUn Explorer') { throw 'The first line of the menu opened nothing' }
-$new | Where-Object MainWindowHandle -ne 0 | Stop-Process -Force -ErrorAction SilentlyContinue
 $m = Get-Process -Id $p.Id
 "Memory: {0:N0} MB" -f ($m.WorkingSet64 / 1MB)
 Stop-Process $p

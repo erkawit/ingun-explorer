@@ -138,6 +138,13 @@ void main() {
     Navigator.pop(at);
     await t.pumpAndSettle();
 
+    showItemMenu(at, pane, const Offset(20, 20)).ignore();
+    await t.pumpAndSettle();
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(opened, hasLength(3), reason: 'The first line is one arrow key away');
+
     installed.remove('edit');
     showItemMenu(at, pane, const Offset(20, 20)).ignore();
     await t.pumpAndSettle();

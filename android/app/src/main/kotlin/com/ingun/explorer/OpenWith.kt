@@ -51,8 +51,13 @@ object OpenWith {
     fun appsFor(c: Context, path: String, all: Boolean): List<Map<String, Any?>> {
         val fit = query(c, view(c, path))
         val usual = usual(c, path, fit)?.let(::id)
-        val more = if (all) query(c, view(c, path, "*/*")).sortedBy { it.loadLabel(c.packageManager).toString().lowercase() } else emptyList()
-        return (fit.sortedByDescending { id(it) == usual } + more).distinctBy(::id).map { info(c, it, if (id(it) == usual) "" else id(it)) }
+        // Some apps list several screens, which would all look the same here.
+        val known = fit.map { it.activityInfo.packageName }.toSet()
+        val more = if (!all) emptyList() else query(c, view(c, path, "*/*"))
+            .filter { it.activityInfo.packageName !in known }
+            .distinctBy { it.activityInfo.packageName }
+            .sortedBy { it.loadLabel(c.packageManager).toString().lowercase() }
+        return (fit.sortedByDescending { id(it) == usual } + more).map { info(c, it, if (id(it) == usual) "" else id(it)) }
     }
 
     fun open(a: Activity, path: String, id: String): Boolean {
