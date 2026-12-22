@@ -1,1 +1,65 @@
-# ingun-explorer
+# IngUn Explorer
+
+โปรแกรมจัดการไฟล์สำหรับ Windows และ Android ที่เน้นความเร็ว หน้าตาสะอาด และโอนไฟล์ได้ทุกช่องทาง
+
+A fast, clean file manager for Windows 10/11 and Android 7+, built from one Flutter codebase.
+
+[**Download the latest release**](../../releases/latest)
+
+## Features
+
+- GPU-drawn interface, light and dark, text size 80–160 % and bold text
+- Vertical tabs, workspaces, and two panes side by side (stacked on phones)
+- Instant search by file name while you type (`report 2026`, `*.pdf`)
+- Quick look with Space; preview pane for images, text, and whatever the system can draw
+- Batch rename with patterns, counters, dates and regular expressions, with live preview
+- Undo and redo for rename, copy, move, delete and new folders on local storage
+- SMB, FTP, FTPS, and direct device-to-device transfer by IP address
+- Port, SOCKS5 or HTTP proxy, and network adapter (such as a VPN) per connection
+- Drag files between panes, tabs, windows and other apps, including Android split screen
+- 12 languages, following the system or chosen in Settings
+
+## How bulk transfers stay light
+
+Transfers run outside the interface. Files are found while earlier ones already copy, with at most 2,000 waiting in memory, so a million files need no more memory than a thousand. Contents stream in small pieces, small files go several at a time, and Windows uses the system's own `CopyFileEx`. Every file is written under a temporary name and renamed when complete; interrupted network copies continue where they stopped (except SMB, which restarts the file).
+
+The approach was inspired by [Arke](https://github.com/Koimsurai/Arke). No Arke code is used.
+
+## Good to know
+
+- SMB works up to version 2.1. Servers that demand SMB 3 encryption are not reachable through a connection; on Windows, type `\\server\share` in the path bar instead, which uses Windows' own SMB.
+- Deleting on a server is permanent. Local files go to the Recycle Bin (Windows) or the app's own trash (Android).
+- IP transfer checks a pairing code but does not encrypt file contents. Use a network you trust, or a VPN.
+- "VPN" means sending through a VPN that is already connected; the app does not contain a VPN service.
+- Some FTPS servers wait for a TLS closing message that Dart does not send. Uploads are then confirmed by comparing file sizes, which can add a few seconds to a transfer.
+
+## Keyboard
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+F | Search |
+| Space | Quick look |
+| Ctrl+D | Two panes |
+| Tab, F5, F6 | Switch pane, copy, move to the other pane |
+| F2 | Rename, or batch rename |
+| Ctrl+Z, Ctrl+Y | Undo, redo |
+| Ctrl+T, Ctrl+W, Ctrl+Tab | New, close, next tab |
+| Ctrl+L | Type a path |
+| Alt+P | Preview pane |
+| Ctrl+plus, Ctrl+minus | Text size |
+
+## Build
+
+Needs Flutter 3.50.
+
+```
+flutter pub get
+flutter build windows --release
+flutter build apk --release
+flutter test test/core_test.dart
+sudo bash tool/servers/start.sh && flutter test test/network_test.dart   # Linux
+```
+
+Android release builds are signed when `INGUN_KEYSTORE` (path) and `INGUN_KEYSTORE_PASSWORD` are set; the key alias is `ingun`. A tag like `v1.0.0` builds, tests and publishes a release.
+
+`third_party/smb_connect` is a lightly changed copy of [smb_connect](https://github.com/vadia/smb_connect) (Apache-2.0).

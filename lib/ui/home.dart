@@ -1,0 +1,455 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart' hide showSearch;
+
+import '../core/native.dart';
+import '../core/transfer.dart';
+import '../i18n.dart';
+import '../state.dart';
+import 'dialogs.dart';
+import 'drag.dart';
+import 'pane.dart';
+import 'preview.dart';
+import 'sheets.dart';
+import 'sidebar.dart';
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+  final _focus = FocusNode();
+  final _scaffold = GlobalKey<ScaffoldState>();
+  bool _access = true;
+  double _split = 0.5;
+  String _typed = '';
+  DateTime _typedAt = DateTime.now();
+  final _subs = <StreamSubscription<dynamic>>[];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _subs.add(app.messages.stream.listen((m) {
+      if (!mounted) return;
+      final wide = MediaQuery.sizeOf(context).width > 480;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(m, maxLines: 3, overflow: TextOverflow.ellipsis), width: wide ? 420 : null, duration: const Duration(seconds: 4)));
+    }));
+    _subs.add(Native.openRequests.stream.listen((path) => app.openTab(null, path)));
+    unawaited(_checkAccess());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) unawaited(_checkAccess());
+  }
+
+  Future<void> _checkAccess() async {
+    final ok = await Native.hasStorageAccess();
+    if (ok && !_access) {
+      await app.loadPlaces();
+      app.refreshVisible();
+    }
+    if (ok) app.startServices();
+    if (mounted && ok != _access) setState(() => _access = ok);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    for (final s in _subs) {
+      unawaited(s.cancel());
+    }
+    _focus.dispose();
+    super.dispose();
+  }
+
+  // ---- keyboard
+
+  bool get _typing => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
+
+  KeyEventResult _key(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent || _typing) return KeyEventResult.ignored;
+    final k = HardwareKeyboard.instance;
+    final ctrl = k.isControlPressed, shift = k.isShiftPressed, alt = k.isAltPressed;
+    final pane = app.pane, key = e.logicalKey;
+    final f = _command(key, ctrl, shift, alt, pane);
+    if (f != null) {
+      f();
+      return KeyEventResult.handled;
+    }
+    // Typing letters jumps to the first matching name.
+    final c = e.character;
+    if (!ctrl && !alt && c != null && c.trim().isNotEmpty && c.codeUnitAt(0) > 32) {
+      final now = DateTime.now();
+      _typed = now.difference(_typedAt).inMilliseconds > 900 ? c : _typed + c;
+      _typedAt = now;
+      final i = pane.entries.indexWhere((x) => x.name.toLowerCase().startsWith(_typed.toLowerCase()));
+      if (i >= 0) _select(pane, i);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  VoidCallback? _command(LogicalKeyboardKey key, bool ctrl, bool shift, bool alt, Pane pane) {
+    if (ctrl) {
+      return switch (key) {
+        LogicalKeyboardKey.keyC => () => app.setClip(pane, false),
+        LogicalKeyboardKey.keyX => () => app.setClip(pane, true),
+        LogicalKeyboardKey.keyV => () => pasteInto(context, pane),
+        LogicalKeyboardKey.keyA => pane.selectAll,
+        LogicalKeyboardKey.keyZ => shift ? app.redo : app.undo,
+        LogicalKeyboardKey.keyY => app.redo,
+        LogicalKeyboardKey.keyT => app.openTab,
+        LogicalKeyboardKey.keyW => () => app.closeTab(app.ws.active),
+        LogicalKeyboardKey.tab => () => app.showTab((app.ws.active + (shift ? -1 : 1)) % app.ws.tabs.length),
+        LogicalKeyboardKey.keyF || LogicalKeyboardKey.keyP => () => showSearch(context),
+        LogicalKeyboardKey.keyR => pane.refresh,
+        LogicalKeyboardKey.keyD => app.toggleDual,
+        LogicalKeyboardKey.keyL => () {
+            PathBarState.editRequest = pane;
+            pane.reapply();
+          },
+        LogicalKeyboardKey.keyH => () => app.setView(() => app.showHidden = !app.showHidden),
+        LogicalKeyboardKey.keyN when shift => () => newFolderIn(context, pane),
+        LogicalKeyboardKey.keyN => Native.secondWindow,
+        LogicalKeyboardKey.equal || LogicalKeyboardKey.numpadAdd => () => app.change(() => app.textScale = (app.textScale + 0.1).clamp(0.8, 1.6)),
+        LogicalKeyboardKey.minus || LogicalKeyboardKey.numpadSubtract => () => app.change(() => app.textScale = (app.textScale - 0.1).clamp(0.8, 1.6)),
+        LogicalKeyboardKey.digit0 => () => app.change(() => app.textScale = 1),
+        _ => null,
+      };
+    }
+    if (alt) {
+      return switch (key) {
+        LogicalKeyboardKey.arrowLeft => pane.back,
+        LogicalKeyboardKey.arrowRight => pane.forward,
+        LogicalKeyboardKey.arrowUp => pane.up,
+        LogicalKeyboardKey.keyP => () => app.change(() => app.preview = !app.preview),
+        _ => null,
+      };
+    }
+    final cols = app.grid ? _gridColumns() : 1;
+    void step(int d) {
+      if (pane.entries.isEmpty) return;
+      _select(pane, (pane.cursor < 0 ? 0 : pane.cursor + d).clamp(0, pane.entries.length - 1), range: shift);
+    }
+
+    return switch (key) {
+      LogicalKeyboardKey.arrowDown => () => step(cols),
+      LogicalKeyboardKey.arrowUp => () => step(-cols),
+      LogicalKeyboardKey.arrowRight when app.grid => () => step(1),
+      LogicalKeyboardKey.arrowLeft when app.grid => () => step(-1),
+      LogicalKeyboardKey.pageDown => () => step(15 * cols),
+      LogicalKeyboardKey.pageUp => () => step(-15 * cols),
+      LogicalKeyboardKey.home => () => step(-pane.entries.length),
+      LogicalKeyboardKey.end => () => step(pane.entries.length),
+      LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter => () {
+          final s = pane.selection;
+          if (s.length == 1) openEntry(context, pane, s.first);
+        },
+      LogicalKeyboardKey.backspace => pane.up,
+      LogicalKeyboardKey.space => () => quickLook(context, pane),
+      LogicalKeyboardKey.delete => () => confirmDelete(context, pane, forever: shift),
+      LogicalKeyboardKey.escape => pane.clearSelection,
+      LogicalKeyboardKey.f2 => () => renameSelection(context, pane),
+      LogicalKeyboardKey.f5 => app.tab.dual && pane.selection.isNotEmpty ? () => sendToOther(context, move: false) : pane.refresh,
+      LogicalKeyboardKey.f6 => () => sendToOther(context, move: true),
+      LogicalKeyboardKey.tab when app.tab.dual => () => app.activate(1 - app.tab.active),
+      _ => null,
+    };
+  }
+
+  int _gridColumns() {
+    final b = app.pane.scroll.hasClients ? app.pane.scroll.position.context.storageContext.findRenderObject() as RenderBox? : null;
+    return b == null ? 1 : ((b.size.width - 16 + 4) / 128).ceil().clamp(1, 99);
+  }
+
+  void _select(Pane pane, int i, {bool range = false}) {
+    pane.click(i, range: range);
+    if (!pane.scroll.hasClients) return;
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final h = app.grid ? 96 + 38 * scale : PaneView.rowHeight(scale);
+    final top = (app.grid ? i ~/ _gridColumns() : i) * h;
+    final v = pane.scroll.position;
+    if (top < v.pixels) {
+      v.jumpTo(top);
+    } else if (top + h > v.pixels + v.viewportDimension) {
+      v.jumpTo((top + h - v.viewportDimension).clamp(0, v.maxScrollExtent));
+    }
+  }
+
+  // ---- layout
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: app,
+        builder: (context, _) {
+          final size = MediaQuery.sizeOf(context);
+          final wide = size.width >= 700;
+          final body = !_access ? const StorageGate() : (wide ? _wide(context, size) : _narrow(context));
+          return PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (did, _) {
+              if (did) return;
+              final x = app.pane;
+              if (_scaffold.currentState?.isDrawerOpen ?? false) {
+                _scaffold.currentState!.closeDrawer();
+              } else if (x.selected.isNotEmpty) {
+                x.clearSelection();
+              } else if (x.canBack) {
+                x.back();
+              } else if (!x.isHome) {
+                x.go(null, '', history: false);
+              } else {
+                SystemNavigator.pop();
+              }
+            },
+            child: Focus(
+              focusNode: _focus,
+              autofocus: true,
+              onKeyEvent: _key,
+              child: NativeDrops(
+                child: Scaffold(
+                  key: _scaffold,
+                  drawer: wide ? null : Drawer(width: 300, child: SafeArea(child: Sidebar(onPick: () => _scaffold.currentState?.closeDrawer()))),
+                  body: SafeArea(child: body),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+
+  Widget _tool(IconData i, String tip, VoidCallback? f, {bool on = false}) => IconButton(
+        tooltip: tip,
+        iconSize: 20,
+        isSelected: on,
+        color: on ? Theme.of(context).colorScheme.primary : null,
+        onPressed: f,
+        icon: Icon(i),
+      );
+
+  Widget _panes(bool sideBySide) {
+    final t = app.tab;
+    if (!t.dual) return PaneView(key: ObjectKey(t.left), pane: t.left, side: 0);
+    return LayoutBuilder(builder: (context, box) {
+      final total = sideBySide ? box.maxWidth : box.maxHeight;
+      final first = (total - 8) * _split;
+      final cs = Theme.of(context).colorScheme;
+      return Flex(direction: sideBySide ? Axis.horizontal : Axis.vertical, children: [
+        SizedBox(width: sideBySide ? first : null, height: sideBySide ? null : first, child: PaneView(key: ObjectKey(t.left), pane: t.left, side: 0)),
+        MouseRegion(
+          cursor: sideBySide ? SystemMouseCursors.resizeColumn : SystemMouseCursors.resizeRow,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanUpdate: (d) => setState(() => _split = (_split + (sideBySide ? d.delta.dx : d.delta.dy) / total).clamp(0.2, 0.8)),
+            onDoubleTap: () => setState(() => _split = 0.5),
+            child: SizedBox(
+              width: sideBySide ? 8 : null,
+              height: sideBySide ? null : 8,
+              child: Center(child: Container(width: sideBySide ? 2 : 36, height: sideBySide ? 36 : 2, color: cs.outlineVariant)),
+            ),
+          ),
+        ),
+        Expanded(child: PaneView(key: ObjectKey(t.right), pane: t.right, side: 1)),
+      ]);
+    });
+  }
+
+  Widget _wide(BuildContext context, Size size) {
+    final cs = Theme.of(context).colorScheme;
+    final x = app.pane;
+    final roomy = size.width >= 1000;
+    return Row(children: [
+      if (app.sidebar) SizedBox(width: (228 * app.textScale).clamp(200, 320), child: const Sidebar()),
+      Expanded(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(app.sidebar ? 0 : 8, 0, 8, 8),
+          child: Column(children: [
+            SizedBox(
+              height: 48,
+              child: Row(children: [
+                _tool(Icons.menu_open, tr('tabs'), () => app.change(() => app.sidebar = !app.sidebar)),
+                _tool(Icons.create_new_folder_outlined, tr('newFolder'), x.isHome ? null : () => newFolderIn(context, x)),
+                _tool(Icons.undo, app.nextUndo == null ? tr('undo') : '${tr('undo')}: ${app.nextUndo!.label}', app.nextUndo == null ? null : app.undo),
+                _tool(Icons.redo, app.nextRedo == null ? tr('redo') : '${tr('redo')}: ${app.nextRedo!.label}', app.nextRedo == null ? null : app.redo),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: Material(
+                        color: cs.surface,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: cs.outlineVariant)),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => showSearch(context),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                            child: Row(children: [
+                              Icon(Icons.search, size: 18, color: cs.onSurfaceVariant),
+                              const SizedBox(width: 8),
+                              Expanded(child: Text(tr('search'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13.5))),
+                              if (roomy) Text('Ctrl+F', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _tool(Icons.vertical_split_outlined, '${tr('dualPane')} (Ctrl+D)', app.toggleDual, on: app.tab.dual),
+                _tool(app.grid ? Icons.view_list_outlined : Icons.grid_view, tr('gridView'), () => app.setView(() => app.grid = !app.grid)),
+                _tool(Icons.view_sidebar_outlined, '${tr('previewPane')} (Alt+P)', () => app.change(() => app.preview = !app.preview), on: app.preview),
+                _transferButton(),
+                _menu(),
+              ]),
+            ),
+            Expanded(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(child: _panes(size.width >= size.height || size.width > 900)),
+                if (app.preview && size.width > 860) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    width: (size.width * 0.24).clamp(230, 420),
+                    decoration: BoxDecoration(color: cs.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: cs.outlineVariant)),
+                    clipBehavior: Clip.antiAlias,
+                    child: PreviewPane(pane: app.pane),
+                  ),
+                ],
+              ]),
+            ),
+            if (touchUi) _selectionBar(),
+            _progress(),
+          ]),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _narrow(BuildContext context) => Column(children: [
+        SizedBox(
+          height: 52,
+          child: Row(children: [
+            _tool(Icons.menu, tr('tabs'), () => _scaffold.currentState?.openDrawer()),
+            Expanded(
+              child: ListenableBuilder(
+                  listenable: app.pane,
+                  builder: (_, _) => Text(app.pane.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
+            ),
+            _tool(Icons.search, tr('search'), () => showSearch(context)),
+            _tool(Icons.splitscreen_outlined, tr('dualPane'), app.toggleDual, on: app.tab.dual),
+            _transferButton(),
+            _menu(),
+          ]),
+        ),
+        Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(6, 0, 6, 6), child: _panes(false))),
+        _selectionBar(),
+        _progress(),
+      ]);
+
+  /// Actions for the selected files, within reach of the thumb.
+  Widget _selectionBar() => ListenableBuilder(
+        listenable: Listenable.merge([app.tab.left, app.tab.right]),
+        builder: (context, _) {
+          final x = app.pane;
+          final cs = Theme.of(context).colorScheme;
+          final n = x.selected.length;
+          final clip = app.clip != null && !x.isHome;
+          if (n == 0 && !clip) return const SizedBox();
+          return Container(
+            color: cs.surfaceContainerHighest,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+              if (n == 0) ...[
+                TextButton.icon(onPressed: () => pasteInto(context, x), icon: const Icon(Icons.paste), label: Text('${tr('paste')} (${app.clip!.entries.length})')),
+                TextButton(onPressed: () => app.change(() => app.clip = null), child: Text(tr('cancel'))),
+              ] else ...[
+                _tool(Icons.close, tr('cancel'), x.clearSelection),
+                Text('$n', style: const TextStyle(fontWeight: FontWeight.w600)),
+                _tool(Icons.copy, tr('copy'), () {
+                  app.setClip(x, false);
+                  x.clearSelection();
+                }),
+                _tool(Icons.cut, tr('cut'), () {
+                  app.setClip(x, true);
+                  x.clearSelection();
+                }),
+                _tool(Icons.drive_file_rename_outline, tr('rename'), () => renameSelection(context, x)),
+                _tool(Icons.visibility_outlined, tr('quickLook'), () => quickLook(context, x)),
+                _tool(Icons.select_all, tr('selectAll'), x.selectAll),
+                _tool(Icons.delete_outline, tr('delete'), () => confirmDelete(context, x)),
+              ],
+            ]),
+          );
+        },
+      );
+
+  Widget _transferButton() {
+    final n = app.activeJobs;
+    return Badge(
+      isLabelVisible: n > 0,
+      label: Text('$n'),
+      offset: const Offset(-4, 4),
+      child: _tool(Icons.swap_vert, tr('transfers'), () => showTransfers(context)),
+    );
+  }
+
+  Widget _menu() => PopupMenuButton<VoidCallback>(
+        tooltip: tr('more'),
+        icon: const Icon(Icons.more_vert, size: 20),
+        onSelected: (f) => f(),
+        itemBuilder: (_) => [
+          if (MediaQuery.sizeOf(context).width < 700) ...[
+            PopupMenuItem(value: () => newFolderIn(context, app.pane), enabled: !app.pane.isHome, child: Text(tr('newFolder'))),
+            PopupMenuItem(value: app.undo, enabled: app.nextUndo != null, child: Text('${tr('undo')}${app.nextUndo == null ? '' : ': ${app.nextUndo!.label}'}')),
+            PopupMenuItem(value: app.redo, enabled: app.nextRedo != null, child: Text('${tr('redo')}${app.nextRedo == null ? '' : ': ${app.nextRedo!.label}'}')),
+            CheckedPopupMenuItem(value: () => app.setView(() => app.grid = !app.grid), checked: app.grid, child: Text(tr('gridView'))),
+            const PopupMenuDivider(),
+          ],
+          for (final (k, l) in [(SortKey.name, 'name'), (SortKey.size, 'size'), (SortKey.modified, 'modified'), (SortKey.type, 'type')])
+            CheckedPopupMenuItem(
+                value: () => app.setView(() {
+                      app.sortDesc = app.sort == k && !app.sortDesc;
+                      app.sort = k;
+                    }),
+                checked: app.sort == k,
+                child: Text('${tr('sortBy')}: ${tr(l)}')),
+          CheckedPopupMenuItem(value: () => app.setView(() => app.showHidden = !app.showHidden), checked: app.showHidden, child: Text(tr('hiddenFiles'))),
+          const PopupMenuDivider(),
+          PopupMenuItem(value: Native.secondWindow, child: Text(tr('secondWindow'))),
+          PopupMenuItem(value: () => showShare(context), child: Text(tr('ipTransfer'))),
+          PopupMenuItem(value: () => showSettings(context), child: Text(tr('settings'))),
+        ],
+      );
+
+  Widget _progress() {
+    final j = app.jobs.where((j) => j.state == JobState.running || j.state == JobState.paused).firstOrNull;
+    if (j == null) return const SizedBox();
+    final cs = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: () => showTransfers(context),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${j.title}   ${jobStatus(j)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+              const SizedBox(height: 4),
+              LinearProgressIndicator(value: jobValue(j), minHeight: 4, borderRadius: BorderRadius.circular(2)),
+            ]),
+          ),
+          _tool(j.state == JobState.paused ? Icons.play_arrow : Icons.pause, tr(j.state == JobState.paused ? 'resume' : 'pause'), j.state == JobState.paused ? j.resume : j.pause),
+          _tool(Icons.close, tr('cancel'), j.cancel),
+        ]),
+      ),
+    );
+  }
+}
+

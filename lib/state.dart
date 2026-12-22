@@ -1,0 +1,814 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show ScrollController;
+import 'package:material_ui/material_ui.dart' show ThemeMode;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import 'core/local_fs.dart';
+import 'core/native.dart';
+import 'core/natural.dart';
+import 'core/peer.dart';
+import 'core/rename.dart';
+import 'core/search.dart';
+import 'core/transfer.dart';
+import 'core/trash.dart';
+import 'core/vfs.dart';
+import 'i18n.dart';
+
+enum SortKey { name, size, modified, type }
+
+late AppState app;
+
+/// One side of a tab: a folder being looked at.
+class Pane extends ChangeNotifier {
+  Pane(this.conn, this.path);
+  ConnSpec? conn;
+
+  /// Empty path = the start page with drives and places.
+  String path;
+  List<Entry> _all = [];
+  List<Entry> entries = [];
+  bool loading = false;
+  String? error;
+  String filter = '';
+  final selected = <String>{};
+  int cursor = -1;
+  int _anchor = -1;
+  final scroll = ScrollController();
+  final _back = <(ConnSpec?, String)>[], _fwd = <(ConnSpec?, String)>[];
+  int _load = 0;
+  StreamSubscription<FileSystemEvent>? _watch;
+  Timer? _soon;
+
+  bool get isHome => conn == null && path.isEmpty;
+  bool get canBack => _back.isNotEmpty;
+  bool get canForward => _fwd.isNotEmpty;
+  Vfs get vfs => app.vfs(conn);
+  bool sameFs(Pane o) => conn?.id == o.conn?.id;
+
+  String get title {
+    if (isHome) return tr('thisDevice');
+    if (conn != null && (path == '/' || path.isEmpty)) return conn!.label;
+    final v = app.volumes.where((v) => v.path == path && conn == null).firstOrNull;
+    if (v != null) return v.label;
+    final b = conn == null ? p.basename(path) : path.split('/').where((s) => s.isNotEmpty).last;
+    return b.isEmpty ? path : b;
+  }
+
+  List<Entry> get selection => [for (final e in entries) if (selected.contains(e.path)) e];
+
+  Future<void> go(ConnSpec? c, String to, {bool history = true, String? select}) async {
+    if (history && (c?.id != conn?.id || to != path)) {
+      _back.add((conn, path));
+      _fwd.clear();
+    }
+    final moved = c?.id != conn?.id || to != path;
+    conn = c;
+    path = to;
+    if (moved) {
+      filter = '';
+      selected.clear();
+      cursor = _anchor = -1;
+      _all = entries = [];
+      if (scroll.hasClients) scroll.jumpTo(0);
+    }
+    app.saveSoon();
+    app.touch();
+    await refresh(select: select);
+  }
+
+  Future<void> back() async {
+    if (_back.isEmpty) return;
+    _fwd.add((conn, path));
+    final (c, to) = _back.removeLast();
+    await go(c, to, history: false);
+  }
+
+  Future<void> forward() async {
+    if (_fwd.isEmpty) return;
+    _back.add((conn, path));
+    final (c, to) = _fwd.removeLast();
+    await go(c, to, history: false);
+  }
+
+  Future<void> up() async {
+    if (isHome) return;
+    final from = path;
+    if (conn != null && (path == '/' || path.isEmpty)) return go(null, '');
+    final parent = vfs.parent(path);
+    if (conn == null && (parent == path || app.volumes.any((v) => v.path == path))) return go(null, '');
+    await go(conn, parent, select: from);
+  }
+
+  Future<void> refresh({String? select, bool quiet = false}) async {
+    final id = ++_load;
+    unawaited(_watch?.cancel());
+    _watch = null;
+    if (isHome) {
+      loading = false;
+      error = null;
+      await app.loadPlaces();
+      notifyListeners();
+      return;
+    }
+    if (!quiet) {
+      loading = true;
+      error = null;
+      notifyListeners();
+    }
+    try {
+      final path0 = path;
+      final list = conn == null ? await compute(LocalVfs.listSync, path0) : await vfs.list(path0);
+      if (id != _load) return;
+      _all = list;
+      error = null;
+      _apply();
+      selected.removeWhere((s) => !entries.any((e) => e.path == s));
+      if (select != null) selectPath(select);
+      _startWatch();
+    } catch (e) {
+      if (id != _load) return;
+      _all = entries = [];
+      error = describeError(e);
+    }
+    loading = false;
+    notifyListeners();
+  }
+
+  void _startWatch() {
+    if (conn != null) return;
+    try {
+      _watch = Directory(path).watch().listen((e) {
+        if (e.path.endsWith('.ingunpart')) return;
+        // Bursts (an unpacking archive) become one refresh.
+        _soon ??= Timer(const Duration(milliseconds: 400), () {
+          _soon = null;
+          if (!isHome && conn == null) refresh(quiet: true);
+        });
+      }, onError: (Object _) {});
+    } catch (_) {}
+  }
+
+  void _apply() {
+    final f = filter.toLowerCase();
+    final out = [
+      for (final e in _all)
+        if ((app.showHidden || !e.hidden) && !e.name.endsWith('.ingunpart') && (f.isEmpty || e.name.toLowerCase().contains(f))) e
+    ];
+    final dir = app.sortDesc ? -1 : 1;
+    out.sort((a, b) {
+      if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
+      final r = switch (app.sort) {
+        SortKey.name => 0,
+        SortKey.size => a.size.compareTo(b.size),
+        SortKey.modified => a.modified.compareTo(b.modified),
+        SortKey.type => a.ext.compareTo(b.ext),
+      };
+      return dir * (r != 0 ? r : naturalCompare(a.name, b.name));
+    });
+    entries = out;
+  }
+
+  void reapply() {
+    _apply();
+    notifyListeners();
+  }
+
+  void setFilter(String f) {
+    filter = f;
+    reapply();
+  }
+
+  void selectPath(String path) {
+    final i = entries.indexWhere((e) => e.path == path);
+    if (i >= 0) click(i);
+  }
+
+  void click(int i, {bool toggle = false, bool range = false}) {
+    if (i < 0 || i >= entries.length) return;
+    final path = entries[i].path;
+    if (range && _anchor >= 0) {
+      selected.clear();
+      final a = _anchor.clamp(0, entries.length - 1);
+      for (var k = a < i ? a : i; k <= (a < i ? i : a); k++) {
+        selected.add(entries[k].path);
+      }
+    } else if (toggle) {
+      if (!selected.remove(path)) selected.add(path);
+      _anchor = i;
+    } else {
+      selected
+        ..clear()
+        ..add(path);
+      _anchor = i;
+    }
+    cursor = i;
+    notifyListeners();
+  }
+
+  void selectAll() {
+    selected.addAll(entries.map((e) => e.path));
+    notifyListeners();
+  }
+
+  void clearSelection() {
+    if (selected.isEmpty) return;
+    selected.clear();
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _load++;
+    _watch?.cancel();
+    _soon?.cancel();
+    scroll.dispose();
+    super.dispose();
+  }
+}
+
+class TabModel {
+  TabModel(this.left, this.right, {this.dual = false, this.active = 0});
+  final Pane left, right;
+  bool dual;
+  int active;
+  Pane get pane => dual && active == 1 ? right : left;
+  Pane get other => active == 1 ? left : right;
+
+  void dispose() {
+    left.dispose();
+    right.dispose();
+  }
+}
+
+class Workspace {
+  Workspace(this.name, this.tabs, [this.active = 0]);
+  String name;
+  final List<TabModel> tabs;
+  int active;
+  TabModel get tab => tabs[active.clamp(0, tabs.length - 1)];
+}
+
+/// A finished action that can be taken back.
+class Undoable {
+  Undoable(this.label, this.undo, this.redo);
+  final String label;
+  final Future<void> Function() undo, redo;
+}
+
+class FileClip {
+  FileClip(this.entries, this.conn, this.cut);
+  final List<Entry> entries;
+  final ConnSpec? conn;
+  final bool cut;
+}
+
+class AppState extends ChangeNotifier {
+  AppState(this.dataDir);
+  final String dataDir;
+
+  // Settings
+  ThemeMode theme = ThemeMode.system;
+  double textScale = 1;
+  bool bold = false;
+  String? language;
+  bool showHidden = false, grid = false, preview = false, sidebar = true;
+  SortKey sort = SortKey.name;
+  bool sortDesc = false;
+
+  final connections = <ConnSpec>[];
+  final workspaces = <Workspace>[];
+  int workspace = 0;
+  Workspace get ws => workspaces[workspace.clamp(0, workspaces.length - 1)];
+  TabModel get tab => ws.tab;
+  Pane get pane => tab.pane;
+
+  List<Volume> volumes = [];
+  Map<String, String> places = {};
+  final search = SearchService();
+  FileClip? clip;
+
+  final jobs = <TransferJob>[];
+  final _undo = <Undoable>[], _redo = <Undoable>[];
+  Undoable? get nextUndo => _undo.lastOrNull;
+  Undoable? get nextRedo => _redo.lastOrNull;
+  bool _historyBusy = false;
+
+  PeerServer? server;
+  String shareFolder = '';
+  String shareCode = '';
+  bool shareReadOnly = false;
+  int sharePort = 42042;
+  String deviceName = '';
+
+  /// Messages for the snack bar.
+  final messages = StreamController<String>.broadcast();
+  void say(String s) => messages.add(s);
+  void touch() => notifyListeners();
+
+  final _vfs = <String, Vfs>{};
+  Vfs vfs(ConnSpec? c) => _vfs.putIfAbsent(c?.id ?? '', () => Vfs.open(c));
+
+  String get lang => language ?? systemLanguage();
+
+  static Future<AppState> load() async {
+    final dir = (await getApplicationSupportDirectory()).path;
+    final a = AppState(dir);
+    app = a;
+    await a._read();
+    await a.loadPlaces();
+    if (a.workspaces.isEmpty) a.workspaces.add(Workspace('IngUn', [a.freshTab()]));
+    return a;
+  }
+
+  TabModel freshTab([ConnSpec? c, String path = '']) => TabModel(Pane(c, path), Pane(null, ''));
+
+  Future<void> loadPlaces() async {
+    places = Native.knownFolders();
+    volumes = await Native.volumes();
+    if (Platform.isAndroid && volumes.isNotEmpty) {
+      final r = volumes.first.path;
+      for (final (k, n) in [('downloads', 'Download'), ('pictures', 'Pictures'), ('camera', 'DCIM'), ('documents', 'Documents'), ('music', 'Music'), ('videos', 'Movies')]) {
+        final d = p.join(r, n);
+        if (Directory(d).existsSync()) places[k] = d;
+      }
+    }
+    Trash.volumes = [for (final v in volumes) v.path];
+    notifyListeners();
+  }
+
+  void startServices() {
+    if (search.building || search.ready || volumes.isEmpty) return;
+    search.onChange = notifyListeners;
+    final roots = Platform.isLinux ? [places['home'] ?? '/'] : [for (final v in volumes) if (v.total > 0 || Platform.isAndroid) v.path];
+    unawaited(search.start(roots, p.join(dataDir, 'names.idx')));
+  }
+
+  // ---- persistence
+
+  File get _file => File(p.join(dataDir, 'ingun.json'));
+  Timer? _saving;
+  void saveSoon() {
+    _saving?.cancel();
+    _saving = Timer(const Duration(milliseconds: 600), save);
+  }
+
+  /// Encrypted passwords by connection id, so saving does not re-encrypt.
+  final _secrets = <String, (String, String)>{};
+
+  Future<void> save() async {
+    Map<String, Object?> pane(Pane x) => {'c': x.conn?.id, 'p': x.path};
+    final j = {
+      'theme': theme.name, 'textScale': textScale, 'bold': bold, 'language': language, 'hidden': showHidden,
+      'grid': grid, 'preview': preview, 'sidebar': sidebar, 'sort': sort.name, 'desc': sortDesc,
+      'share': {'folder': shareFolder, 'readOnly': shareReadOnly, 'port': sharePort},
+      'connections': [
+        for (final c in connections) {...c.toJson(), 'secret': _secrets[c.id]?.$1 ?? '', 'proxySecret': _secrets[c.id]?.$2 ?? ''}
+      ],
+      'workspace': workspace,
+      'workspaces': [
+        for (final w in workspaces)
+          {
+            'name': w.name, 'active': w.active,
+            'tabs': [for (final t in w.tabs) {'l': pane(t.left), 'r': pane(t.right), 'dual': t.dual}],
+          }
+      ],
+    };
+    try {
+      final t = File('${_file.path}.tmp');
+      await t.writeAsString(jsonEncode(j), flush: true);
+      await t.rename(_file.path);
+    } catch (e) {
+      debugPrint('save: $e');
+    }
+  }
+
+  Future<void> _read() async {
+    Map<String, dynamic> j;
+    try {
+      j = jsonDecode(await _file.readAsString()) as Map<String, dynamic>;
+    } catch (_) {
+      return;
+    }
+    try {
+      theme = ThemeMode.values.byName(j['theme'] as String);
+      textScale = (j['textScale'] as num).toDouble().clamp(0.8, 1.6);
+      bold = j['bold'] as bool;
+      language = j['language'] as String?;
+      showHidden = j['hidden'] as bool;
+      grid = j['grid'] as bool;
+      preview = j['preview'] as bool;
+      sidebar = j['sidebar'] as bool;
+      sort = SortKey.values.byName(j['sort'] as String);
+      sortDesc = j['desc'] as bool;
+      final sh = j['share'] as Map<String, dynamic>;
+      shareFolder = sh['folder'] as String;
+      shareReadOnly = sh['readOnly'] as bool;
+      sharePort = sh['port'] as int;
+      for (final c in (j['connections'] as List).cast<Map<String, dynamic>>()) {
+        final s = ConnSpec.fromJson(c);
+        _secrets[s.id] = (c['secret'] as String, c['proxySecret'] as String);
+        s.password = await Native.unprotect(c['secret'] as String);
+        s.proxyPassword = await Native.unprotect(c['proxySecret'] as String);
+        connections.add(s);
+      }
+      Pane pane(Map<String, dynamic> x) {
+        final id = x['c'] as String?;
+        final c = connections.where((c) => c.id == id).firstOrNull;
+        return id != null && c == null ? Pane(null, '') : Pane(c, x['p'] as String);
+      }
+
+      for (final w in (j['workspaces'] as List).cast<Map<String, dynamic>>()) {
+        final tabs = [
+          for (final t in (w['tabs'] as List).cast<Map<String, dynamic>>())
+            TabModel(pane(t['l'] as Map<String, dynamic>), pane(t['r'] as Map<String, dynamic>), dual: t['dual'] as bool)
+        ];
+        if (tabs.isNotEmpty) workspaces.add(Workspace(w['name'] as String, tabs, w['active'] as int));
+      }
+      workspace = j['workspace'] as int;
+    } catch (e) {
+      debugPrint('settings partly unreadable: $e');
+    }
+  }
+
+  void change(void Function() f) {
+    f();
+    saveSoon();
+    notifyListeners();
+  }
+
+  void setView(void Function() f) {
+    f();
+    for (final w in workspaces) {
+      for (final t in w.tabs) {
+        t.left.reapply();
+        t.right.reapply();
+      }
+    }
+    saveSoon();
+    notifyListeners();
+  }
+
+  // ---- tabs
+
+  void openTab([ConnSpec? c, String path = '']) {
+    final t = freshTab(c, path);
+    ws.tabs.add(t);
+    ws.active = ws.tabs.length - 1;
+    unawaited(t.left.refresh());
+    saveSoon();
+    notifyListeners();
+  }
+
+  void showTab(int i) {
+    if (i < 0 || i >= ws.tabs.length) return;
+    ws.active = i;
+    refreshVisible();
+    saveSoon();
+    notifyListeners();
+  }
+
+  void closeTab(int i) {
+    final t = ws.tabs.removeAt(i);
+    if (ws.tabs.isEmpty) ws.tabs.add(freshTab());
+    if (ws.active >= i && ws.active > 0) ws.active--;
+    refreshVisible();
+    saveSoon();
+    notifyListeners();
+    // The widgets showing it are gone after this frame.
+    Timer(const Duration(seconds: 1), t.dispose);
+  }
+
+  void moveTab(int from, int to) {
+    final cur = ws.tab;
+    final t = ws.tabs.removeAt(from);
+    ws.tabs.insert(to, t);
+    ws.active = ws.tabs.indexOf(cur);
+    saveSoon();
+    notifyListeners();
+  }
+
+  void showWorkspace(int i) {
+    workspace = i;
+    refreshVisible();
+    saveSoon();
+    notifyListeners();
+  }
+
+  void addWorkspace(String name) {
+    workspaces.add(Workspace(name, [freshTab()]));
+    showWorkspace(workspaces.length - 1);
+  }
+
+  void removeWorkspace(int i) {
+    if (workspaces.length < 2) return;
+    final w = workspaces.removeAt(i);
+    workspace = workspace.clamp(0, workspaces.length - 1);
+    showWorkspace(workspace);
+    Timer(const Duration(seconds: 1), () {
+      for (final t in w.tabs) {
+        t.dispose();
+      }
+    });
+  }
+
+  void activate(int side) {
+    if (tab.active == side) return;
+    tab.active = side;
+    notifyListeners();
+  }
+
+  void toggleDual() {
+    final t = tab;
+    t.dual = !t.dual;
+    if (t.dual) {
+      if (t.right.isHome && !t.left.isHome) {
+        unawaited(t.right.go(t.left.conn, t.left.path, history: false));
+      } else {
+        unawaited(t.right.refresh(quiet: true));
+      }
+    } else {
+      t.active = 0;
+    }
+    saveSoon();
+    notifyListeners();
+  }
+
+  void refreshVisible() {
+    unawaited(tab.left.refresh(quiet: tab.left.entries.isNotEmpty));
+    if (tab.dual) unawaited(tab.right.refresh(quiet: tab.right.entries.isNotEmpty));
+  }
+
+  void refreshWhere(ConnSpec? c, Set<String> dirs) {
+    for (final x in [tab.left, if (tab.dual) tab.right]) {
+      if (x.conn?.id == c?.id && dirs.contains(x.path)) unawaited(x.refresh(quiet: true));
+    }
+  }
+
+  // ---- connections
+
+  Future<void> saveConnection(ConnSpec c) async {
+    final i = connections.indexWhere((x) => x.id == c.id);
+    i < 0 ? connections.add(c) : connections[i] = c;
+    _secrets[c.id] = (await Native.protect(c.password), await Native.protect(c.proxyPassword));
+    unawaited(_vfs.remove(c.id)?.close());
+    saveSoon();
+    notifyListeners();
+  }
+
+  void removeConnection(ConnSpec c) {
+    connections.removeWhere((x) => x.id == c.id);
+    _secrets.remove(c.id);
+    unawaited(_vfs.remove(c.id)?.close());
+    for (final w in workspaces) {
+      for (final t in w.tabs) {
+        for (final x in [t.left, t.right]) {
+          if (x.conn?.id == c.id) unawaited(x.go(null, '', history: false));
+        }
+      }
+    }
+    saveSoon();
+    notifyListeners();
+  }
+
+  Future<void> startSharing() async {
+    if (shareFolder.isEmpty) shareFolder = places['downloads'] ?? places['home'] ?? volumes.first.path;
+    shareCode = PeerServer.newCode();
+    if (deviceName.isEmpty) deviceName = await Native.deviceName();
+    final s = PeerServer(root: shareFolder, code: shareCode, deviceName: deviceName, port: sharePort, readOnly: shareReadOnly);
+    try {
+      await s.start();
+      server = s;
+      _notice();
+    } catch (e) {
+      say(describeError(e));
+    }
+    saveSoon();
+    notifyListeners();
+  }
+
+  Future<void> stopSharing() async {
+    await server?.stop();
+    server = null;
+    _notice();
+    notifyListeners();
+  }
+
+  // ---- transfers
+
+  int get activeJobs => jobs.where((j) => j.active).length;
+
+  /// Queues a copy or move. Two run at once; more would only fight over
+  /// the same disk or link.
+  Future<JobResult> transfer(List<Entry> src, ConnSpec? from, ConnSpec? to, String dest,
+      {required bool move, Conflict conflict = Conflict.keepBoth, List<String>? names, bool record = true}) async {
+    final job = TransferJob(
+        JobSpec(sources: src, from: from, to: to, destDir: dest, move: move, conflict: conflict, names: names,
+            parallel: from == null && to == null ? 4 : 3),
+        '${src.length == 1 ? src.first.name : tr('items', ['${src.length}'])} → ${to?.label ?? ''}${to == null ? p.basename(dest) : ''}');
+    jobs.add(job);
+    job.onChange = () {
+      notifyListeners();
+      _notice();
+    };
+    notifyListeners();
+    _pump();
+    final r = await job.done.future;
+    _pump();
+    for (final (_, b) in r.pairs) {
+      if (to == null) search.added(b, FileSystemEntity.isDirectorySync(b));
+    }
+    refreshWhere(to, {dest});
+    if (move) refreshWhere(from, {for (final e in src) vfs(from).parent(e.path)});
+    if (r.errors.isNotEmpty) say(r.errors.first);
+    if (record && r.clean && r.pairs.isNotEmpty) _recordTransfer(r.pairs, from, to, move);
+    return r;
+  }
+
+  void _pump() {
+    var running = jobs.where((j) => j.state == JobState.running || j.state == JobState.paused).length;
+    for (final j in jobs.where((j) => j.state == JobState.queued).toList()) {
+      if (running >= 2) break;
+      running++;
+      unawaited(j.run());
+    }
+  }
+
+  void clearFinished() {
+    jobs.removeWhere((j) => !j.active);
+    notifyListeners();
+  }
+
+  int _lastNotice = 0;
+  void _notice() {
+    if (!Platform.isAndroid) return;
+    final act = jobs.where((j) => j.active).toList();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (act.isNotEmpty && now - _lastNotice < 1000) return;
+    _lastNotice = now;
+    if (act.isEmpty) {
+      unawaited(Native.transferNotice(server == null ? null : tr('ipTransfer')));
+    } else {
+      final pr = act.first.progress;
+      unawaited(Native.transferNotice(act.first.title, pr.totalBytes == 0 ? 0 : pr.bytes * 100 ~/ pr.totalBytes));
+    }
+  }
+
+  // ---- undoable actions
+
+  void _record(Undoable u) {
+    _undo.add(u);
+    if (_undo.length > 100) _undo.removeAt(0);
+    _redo.clear();
+    notifyListeners();
+  }
+
+  Future<void> _history(List<Undoable> from, List<Undoable> to, Future<void> Function(Undoable) f, String word) async {
+    if (_historyBusy) return;
+    final u = from.lastOrNull;
+    if (u == null) {
+      say(tr('nothingToUndo'));
+      return;
+    }
+    _historyBusy = true;
+    from.removeLast();
+    try {
+      await f(u);
+      to.add(u);
+      say('$word: ${u.label}');
+    } catch (e) {
+      say(describeError(e));
+    }
+    _historyBusy = false;
+    refreshVisible();
+    notifyListeners();
+  }
+
+  Future<void> undo() => _history(_undo, _redo, (u) => u.undo(), tr('undo'));
+  Future<void> redo() => _history(_redo, _undo, (u) => u.redo(), tr('redo'));
+
+  void _recordTransfer(List<(String, String)> pairs, ConnSpec? from, ConnSpec? to, bool move) {
+    // Copies on a server are left to the person: deleting there is final.
+    if (to != null || from != null) return;
+    if (!move) {
+      var binned = <Trashed>[];
+      _record(Undoable('${tr('copy')} (${pairs.length})', () async {
+        binned = await Trash.put([for (final x in pairs) x.$2]);
+      }, () async {
+        for (final t in binned) {
+          await Trash.restore(t);
+        }
+      }));
+      return;
+    }
+    Future<void> shift(List<(String, String)> list) async {
+      final groups = <String, List<(Entry, String)>>{};
+      for (final (a, b) in list) {
+        final e = await LocalVfs().stat(a);
+        if (e == null) throw VfsException('File not found: $a');
+        if (await LocalVfs().stat(b) != null) throw VfsException('Already exists: $b');
+        (groups[p.dirname(b)] ??= []).add((e, p.basename(b)));
+      }
+      for (final g in groups.entries) {
+        final r = await transfer([for (final x in g.value) x.$1], null, null, g.key,
+            move: true, names: [for (final x in g.value) x.$2], record: false);
+        if (r.errors.isNotEmpty) throw VfsException(r.errors.first);
+      }
+    }
+
+    _record(Undoable('${tr('move')} (${pairs.length})', () => shift([for (final (a, b) in pairs) (b, a)]), () => shift(pairs)));
+  }
+
+  Future<bool> rename(Pane at, List<(String, String)> pairs) async {
+    final conn = at.conn;
+    try {
+      await renameAll(vfs(conn), pairs);
+    } catch (e) {
+      say(describeError(e));
+      return false;
+    }
+    if (conn == null) {
+      for (final (_, b) in pairs) {
+        search.added(b, FileSystemEntity.isDirectorySync(b));
+      }
+    }
+    _record(Undoable('${tr('rename')} (${pairs.length})', () => renameAll(vfs(conn), [for (final (a, b) in pairs) (b, a)]),
+        () => renameAll(vfs(conn), pairs)));
+    await at.refresh(quiet: true, select: pairs.first.$2);
+    return true;
+  }
+
+  Future<void> newFolder(Pane at, String name) async {
+    final conn = at.conn;
+    final path = at.vfs.join(at.path, name);
+    try {
+      if (await at.vfs.stat(path) != null) throw VfsException('Already exists: $name');
+      await at.vfs.mkdir(path);
+      if (conn == null) search.added(path, true);
+      _record(Undoable('${tr('newFolder')} $name', () async {
+        final v = vfs(conn);
+        if ((await v.list(path)).isNotEmpty) throw VfsException('Folder is no longer empty');
+        await v.delete(Entry(path, name, true, 0, 0));
+      }, () => vfs(conn).mkdir(path)));
+      await at.refresh(quiet: true, select: path);
+    } catch (e) {
+      say(describeError(e));
+    }
+  }
+
+  /// Local items go to the bin; [forever] and servers delete for good, which
+  /// the UI confirms first.
+  Future<void> delete(Pane at, List<Entry> items, {bool forever = false}) async {
+    final conn = at.conn;
+    try {
+      if (conn == null && !forever) {
+        final paths = [for (final e in items) e.path];
+        var binned = await Trash.put(paths);
+        if (binned.length == paths.length) {
+          _record(Undoable('${tr('delete')} (${paths.length})', () async {
+            for (final t in binned) {
+              await Trash.restore(t);
+            }
+          }, () async => binned = await Trash.put(paths)));
+        }
+      } else if (conn == null) {
+        await compute(_deleteAll, items);
+      } else {
+        for (final e in items) {
+          await vfs(conn).delete(e);
+        }
+      }
+    } catch (e) {
+      say(describeError(e));
+    }
+    at.selected.clear();
+    await at.refresh(quiet: true);
+  }
+
+  void setClip(Pane from, bool cut) {
+    final s = from.selection;
+    if (s.isEmpty) return;
+    clip = FileClip(s, from.conn, cut);
+    if (from.conn == null) unawaited(Native.setClipboardFiles([for (final e in s) e.path], cut));
+    notifyListeners();
+  }
+}
+
+// Top level, so only the list itself crosses into the other isolate.
+Future<void> _deleteAll(List<Entry> items) async {
+  for (final e in items) {
+    await LocalVfs().delete(e);
+  }
+}
+
+String systemLanguage() {
+  for (final l in PlatformDispatcher.instance.locales) {
+    final m = matchLanguage(l);
+    if (m != null) return m;
+  }
+  return 'en';
+}

@@ -1,0 +1,151 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'ftp.dart';
+import 'local_fs.dart';
+import 'peer.dart';
+import 'smb.dart';
+
+/// One file or folder, whatever storage it lives on.
+class Entry {
+  const Entry(this.path, this.name, this.isDir, this.size, this.modified, {this.hidden = false});
+  final String path;
+  final String name;
+  final bool isDir;
+  final int size;
+
+  /// Milliseconds since the epoch, 0 when unknown.
+  final int modified;
+  final bool hidden;
+
+  String get ext {
+    if (isDir) return '';
+    final i = name.lastIndexOf('.');
+    return i <= 0 ? '' : name.substring(i + 1).toLowerCase();
+  }
+}
+
+class VfsException implements Exception {
+  VfsException(this.message, {this.permanent = false});
+  final String message;
+
+  /// A retry cannot help (wrong password, no permission, file missing).
+  final bool permanent;
+  @override
+  String toString() => message;
+}
+
+/// Everything the app needs from a storage. Implementations must stream:
+/// file contents never sit in memory as a whole.
+abstract class Vfs {
+  Future<List<Entry>> list(String path);
+  Future<Entry?> stat(String path);
+  Stream<List<int>> read(String path, {int start = 0});
+
+  /// Writes [data] to [path]. With [start] > 0 the data continues a file
+  /// that already holds [start] bytes.
+  Future<void> write(String path, Stream<List<int>> data, {int start = 0, int? length});
+  Future<void> mkdir(String path);
+  Future<void> rename(String from, String to);
+  Future<void> delete(Entry e);
+  Future<void> close() async {}
+
+  bool get canResume => true;
+
+  String join(String dir, String name) => dir.endsWith('/') ? '$dir$name' : '$dir/$name';
+  String parent(String path) {
+    final i = path.lastIndexOf('/');
+    return i <= 0 ? '/' : path.substring(0, i);
+  }
+
+  static Vfs open(ConnSpec? spec) {
+    if (spec == null) return LocalVfs();
+    return switch (spec.kind) {
+      ConnKind.ftp => FtpVfs(spec),
+      ConnKind.smb => SmbVfs(spec),
+      ConnKind.peer => PeerVfs(spec),
+    };
+  }
+}
+
+enum ConnKind { ftp, smb, peer }
+
+enum ProxyKind { none, socks5, http }
+
+enum TlsMode { none, explicit, implicit }
+
+/// A saved connection. Plain data, so it can cross into the transfer isolate.
+class ConnSpec {
+  ConnSpec({
+    required this.id,
+    required this.kind,
+    this.name = '',
+    this.host = '',
+    int? port,
+    this.user = '',
+    this.password = '',
+    this.domain = '',
+    this.startPath = '/',
+    this.tls = TlsMode.none,
+    this.allowBadCert = false,
+    this.proxy = ProxyKind.none,
+    this.proxyHost = '',
+    this.proxyPort = 1080,
+    this.proxyUser = '',
+    this.proxyPassword = '',
+    this.interfaceName = '',
+  }) : port = port ?? defaultPort(kind);
+
+  final String id;
+  ConnKind kind;
+  String name, host, user, password, domain, startPath;
+  int port;
+  TlsMode tls;
+  bool allowBadCert;
+  ProxyKind proxy;
+  String proxyHost, proxyUser, proxyPassword;
+  int proxyPort;
+
+  /// Network adapter to send through (for example a VPN); empty = system choice.
+  String interfaceName;
+
+  String get label => name.isNotEmpty ? name : host;
+
+  static int defaultPort(ConnKind k) =>
+      switch (k) { ConnKind.ftp => 21, ConnKind.smb => 445, ConnKind.peer => 42042 };
+
+  /// Secrets are left out; the caller stores them encrypted.
+  Map<String, Object?> toJson() => {
+        'id': id, 'kind': kind.name, 'name': name, 'host': host, 'port': port, 'user': user,
+        'domain': domain, 'startPath': startPath, 'tls': tls.name, 'allowBadCert': allowBadCert,
+        'proxy': proxy.name, 'proxyHost': proxyHost, 'proxyPort': proxyPort, 'proxyUser': proxyUser,
+        'interface': interfaceName,
+      };
+
+  static ConnSpec fromJson(Map<String, dynamic> j) => ConnSpec(
+        id: j['id'] as String,
+        kind: ConnKind.values.byName(j['kind'] as String),
+        name: j['name'] as String? ?? '',
+        host: j['host'] as String? ?? '',
+        port: j['port'] as int?,
+        user: j['user'] as String? ?? '',
+        domain: j['domain'] as String? ?? '',
+        startPath: j['startPath'] as String? ?? '/',
+        tls: TlsMode.values.byName(j['tls'] as String? ?? 'none'),
+        allowBadCert: j['allowBadCert'] as bool? ?? false,
+        proxy: ProxyKind.values.byName(j['proxy'] as String? ?? 'none'),
+        proxyHost: j['proxyHost'] as String? ?? '',
+        proxyPort: j['proxyPort'] as int? ?? 1080,
+        proxyUser: j['proxyUser'] as String? ?? '',
+        interfaceName: j['interface'] as String? ?? '',
+      );
+}
+
+/// Turns low level errors into something short enough to show.
+String describeError(Object e) {
+  if (e is VfsException) return e.message;
+  if (e is FileSystemException) return '${e.osError?.message ?? e.message}${e.path == null ? '' : ' (${e.path})'}';
+  if (e is SocketException) return e.osError?.message ?? e.message;
+  if (e is TimeoutException) return 'Timed out';
+  return e.toString();
+}

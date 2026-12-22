@@ -1,0 +1,410 @@
+package com.ingun.explorer
+
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Point
+import android.graphics.pdf.PdfRenderer
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.os.StatFs
+import android.os.storage.StorageManager
+import android.provider.OpenableColumns
+import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.view.DragAndDropPermissions
+import android.view.DragEvent
+import android.view.View
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.security.KeyStore
+import java.util.concurrent.Executors
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** The Android half of lib/core/native.dart. */
+class MainActivity : FlutterActivity() {
+    companion object {
+        /** Files behind the current drag, so our own windows get real paths. */
+        private var dragLabel: String? = null
+        private var dragPaths: List<String> = emptyList()
+        private var nextToken = 1
+        private const val KEY = "ingun-passwords"
+    }
+
+    private val pool = Executors.newFixedThreadPool(3)
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var channel: MethodChannel
+    private val drops = HashMap<Int, Pair<List<Uri>, DragAndDropPermissions?>>()
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ingun/native")
+        channel.setMethodCallHandler(::onCall)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.decorView.setOnDragListener(::onDrag)
+    }
+
+    override fun onDestroy() {
+        pool.shutdown()
+        super.onDestroy()
+    }
+
+    private fun onCall(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            when (call.method) {
+                "hasStorage" -> result.success(hasStorage())
+                "requestStorage" -> {
+                    requestStorage()
+                    result.success(null)
+                }
+                "volumes" -> result.success(volumes())
+                "open" -> result.success(open(call.argument<String>("path")!!))
+                "share" -> {
+                    share(call.argument<List<String>>("paths")!!)
+                    result.success(null)
+                }
+                "secondWindow" -> {
+                    startActivity(
+                        Intent(this, MainActivity::class.java).addFlags(
+                            Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK,
+                        ),
+                    )
+                    result.success(null)
+                }
+                "vpnSettings" -> {
+                    startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
+                    result.success(null)
+                }
+                "inMultiWindow" -> result.success(isInMultiWindowMode)
+                "startDrag" -> {
+                    startDrag(call.argument<List<String>>("paths")!!)
+                    result.success(null)
+                }
+                "saveDrop" -> {
+                    val drop = drops.remove(call.argument<Int>("token")!!)
+                    val dir = call.argument<String>("dir")!!
+                    background(result) { saveDrop(drop, dir) }
+                }
+                "thumb" -> background(result) { thumb(call.argument<String>("path")!!, call.argument<Int>("size")!!) }
+                "service" -> {
+                    val text = call.argument<String>("text")
+                    if (text != null) askNotifications()
+                    TransferService.update(applicationContext, text, call.argument<Int>("percent") ?: 0)
+                    result.success(null)
+                }
+                "deviceName" -> result.success(
+                    Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL,
+                )
+                "protect" -> result.success(protect(call.argument<ByteArray>("data")!!))
+                "unprotect" -> result.success(unprotect(call.argument<ByteArray>("data")!!))
+                else -> result.notImplemented()
+            }
+        } catch (e: Exception) {
+            result.error("native", e.message ?: e.javaClass.simpleName, null)
+        }
+    }
+
+    private fun background(result: MethodChannel.Result, work: () -> Any?) {
+        pool.execute {
+            try {
+                val r = work()
+                main.post { result.success(r) }
+            } catch (e: Throwable) {
+                main.post { result.error("native", e.message ?: e.javaClass.simpleName, null) }
+            }
+        }
+    }
+
+    // ---- storage
+
+    private fun hasStorage() = if (Build.VERSION.SDK_INT >= 30) {
+        Environment.isExternalStorageManager()
+    } else {
+        checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun requestStorage() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+            } catch (_: ActivityNotFoundException) {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            }
+        } else {
+            requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE), 1)
+        }
+    }
+
+    private var asked = false
+
+    private fun askNotifications() {
+        if (asked || Build.VERSION.SDK_INT < 33) return
+        asked = true
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
+        }
+    }
+
+    private fun volumes(): List<Map<String, Any>> {
+        val sm = getSystemService(StorageManager::class.java)
+        // Each volume's app folder starts with the volume's own path; this
+        // works on every version, unlike StorageVolume.getDirectory.
+        return getExternalFilesDirs(null).filterNotNull().mapNotNull { d ->
+            val root = File(d.path.substringBefore("/Android/data"))
+            val v = sm.getStorageVolume(d) ?: return@mapNotNull null
+            val s = try {
+                StatFs(root.path)
+            } catch (_: Exception) {
+                return@mapNotNull null
+            }
+            mapOf(
+                "path" to root.path,
+                "label" to (v.getDescription(this) ?: root.name),
+                "free" to s.availableBytes,
+                "total" to s.totalBytes,
+                "removable" to v.isRemovable,
+            )
+        }
+    }
+
+    // ---- other apps
+
+    private fun open(path: String): Boolean {
+        val i = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(Files.uri(this, path), Files.mime(path))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return try {
+            startActivity(i)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
+    }
+
+    private fun share(paths: List<String>) {
+        val uris = ArrayList(paths.map { Files.uri(this, it) })
+        val types = paths.map { Files.mime(it) }.distinct()
+        val i = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE)
+        i.type = if (types.size == 1) types[0] else "*/*"
+        if (uris.size == 1) i.putExtra(Intent.EXTRA_STREAM, uris[0]) else i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        i.clipData = clip(paths, "files")
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(Intent.createChooser(i, null))
+    }
+
+    private fun clip(paths: List<String>, label: String): ClipData {
+        val types = paths.map { Files.mime(it) }.distinct().toTypedArray()
+        val c = ClipData(ClipDescription(label, types), ClipData.Item(Files.uri(this, paths[0])))
+        for (p in paths.drop(1)) c.addItem(ClipData.Item(Files.uri(this, p)))
+        return c
+    }
+
+    // ---- drag and drop between windows
+
+    private fun startDrag(paths: List<String>) {
+        if (paths.isEmpty()) return
+        val label = "ingun:${System.nanoTime()}"
+        dragLabel = label
+        dragPaths = paths
+        // Folders travel only between our own windows; a clip entry still has
+        // to exist for the drag to start.
+        val files = paths.filter { File(it).isFile }.take(200)
+        val data = if (files.isEmpty()) ClipData.newPlainText(label, label) else clip(files, label)
+        val name = if (paths.size == 1) File(paths[0]).name else "${File(paths[0]).name}  +${paths.size - 1}"
+        window.decorView.startDragAndDrop(
+            data,
+            Shadow(window.decorView, name),
+            null,
+            View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ,
+        )
+    }
+
+    private class Shadow(view: View, name: String) : View.DragShadowBuilder(view) {
+        private val d = view.resources.displayMetrics.density
+        private val text = if (name.length > 28) name.take(27) + "…" else name
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 15 * d
+            color = Color.WHITE
+        }
+        private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xEE0F766E.toInt() }
+        private val w = (paint.measureText(text) + 28 * d).toInt()
+        private val h = (40 * d).toInt()
+
+        override fun onProvideShadowMetrics(size: Point, touch: Point) {
+            size.set(w, h)
+            // Above the finger, where it can be read.
+            touch.set(w / 2, h + (16 * d).toInt())
+        }
+
+        override fun onDrawShadow(canvas: Canvas) {
+            canvas.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 10 * d, 10 * d, back)
+            canvas.drawText(text, 14 * d, h / 2 + 5 * d, paint)
+        }
+    }
+
+    private fun onDrag(@Suppress("UNUSED_PARAMETER") v: View, e: DragEvent): Boolean {
+        fun at() = hashMapOf<String, Any?>("x" to e.x.toDouble(), "y" to e.y.toDouble())
+        when (e.action) {
+            DragEvent.ACTION_DRAG_STARTED -> return true
+            DragEvent.ACTION_DRAG_LOCATION -> channel.invokeMethod("dragOver", at())
+            DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> channel.invokeMethod("dragLeave", at())
+            DragEvent.ACTION_DROP -> {
+                val a = at()
+                val label = e.clipDescription?.label?.toString()
+                if (label != null && label == dragLabel) {
+                    a["paths"] = dragPaths
+                } else {
+                    val c = e.clipData ?: return false
+                    val uris = (0 until c.itemCount).mapNotNull { c.getItemAt(it).uri }.filter { it.scheme == "content" }
+                    if (uris.isEmpty()) return false
+                    val token = nextToken++
+                    drops[token] = uris to requestDragAndDropPermissions(e)
+                    a["token"] = token
+                }
+                channel.invokeMethod("dragDrop", a)
+            }
+        }
+        return true
+    }
+
+    private fun saveDrop(drop: Pair<List<Uri>, DragAndDropPermissions?>?, dir: String): List<String> {
+        val (uris, permission) = drop ?: return emptyList()
+        val out = ArrayList<String>()
+        try {
+            for (u in uris) {
+                // The sending app picks the name, so keep only its last part.
+                val name = (displayName(u) ?: "file").substringAfterLast('/')
+                    .let { if (it.isBlank() || it == "." || it == "..") "file" else it }
+                val target = free(File(dir, name))
+                val part = File(target.path + ".ingunpart")
+                try {
+                    val input = contentResolver.openInputStream(u) ?: throw IOException("Cannot read $name")
+                    input.use { i -> part.outputStream().use { o -> i.copyTo(o, 256 * 1024) } }
+                    if (!part.renameTo(target)) throw IOException("Cannot save $name")
+                    out.add(target.path)
+                } finally {
+                    part.delete()
+                }
+            }
+        } finally {
+            main.post { permission?.release() }
+        }
+        return out
+    }
+
+    private fun displayName(u: Uri): String? =
+        contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+
+    private fun free(f: File): File {
+        if (!f.exists()) return f
+        val stem = f.nameWithoutExtension
+        val ext = if (f.extension.isEmpty()) "" else ".${f.extension}"
+        return generateSequence(2) { it + 1 }.map { File(f.parentFile, "$stem ($it)$ext") }.first { !it.exists() }
+    }
+
+    // ---- thumbnails
+
+    private fun thumb(path: String, size: Int): ByteArray? {
+        val mime = Files.mime(path)
+        val b: Bitmap = when {
+            mime == "application/pdf" -> pdfPage(path, size)
+            mime.startsWith("video/") -> videoFrame(path, size)
+            mime.startsWith("image/") -> {
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(path, o)
+                o.inSampleSize = (maxOf(o.outWidth, o.outHeight) / size).coerceAtLeast(1)
+                o.inJustDecodeBounds = false
+                BitmapFactory.decodeFile(path, o)
+            }
+            else -> null
+        } ?: return null
+        val out = ByteArrayOutputStream()
+        b.compress(if (mime == "application/pdf") Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 85, out)
+        b.recycle()
+        return out.toByteArray()
+    }
+
+    private fun pdfPage(path: String, size: Int): Bitmap =
+        ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+            PdfRenderer(fd).use { pdf ->
+                pdf.openPage(0).use { page ->
+                    val k = size.toFloat() / maxOf(page.width, page.height)
+                    val bmp = Bitmap.createBitmap(
+                        (page.width * k).toInt().coerceAtLeast(1),
+                        (page.height * k).toInt().coerceAtLeast(1),
+                        Bitmap.Config.ARGB_8888,
+                    )
+                    bmp.eraseColor(Color.WHITE)
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    bmp
+                }
+            }
+        }
+
+    private fun videoFrame(path: String, size: Int): Bitmap? {
+        val r = MediaMetadataRetriever()
+        try {
+            r.setDataSource(path)
+            val b = r.frameAtTime ?: return null
+            val k = size.toFloat() / maxOf(b.width, b.height)
+            if (k >= 1) return b
+            return Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true)
+        } finally {
+            r.release()
+        }
+    }
+
+    // ---- passwords
+
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(KEY, null) as? SecretKey)?.let { return it }
+        val g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        g.init(
+            KeyGenParameterSpec.Builder(KEY, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .build(),
+        )
+        return g.generateKey()
+    }
+
+    private fun protect(data: ByteArray): ByteArray {
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        return c.iv + c.doFinal(data)
+    }
+
+    private fun unprotect(data: ByteArray): ByteArray {
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, data, 0, 12))
+        return c.doFinal(data, 12, data.size - 12)
+    }
+}

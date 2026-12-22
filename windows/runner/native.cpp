@@ -1,0 +1,354 @@
+#include "native.h"
+
+#include <dwmapi.h>
+#include <flutter/method_channel.h>
+#include <flutter/standard_method_codec.h>
+#include <objidl.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <shobjidl.h>
+#include <wincodec.h>
+#include <wincrypt.h>
+#include <windowsx.h>
+#include <wrl/client.h>
+
+#include <atomic>
+#include <memory>
+#include <string>
+#include <thread>
+#include <vector>
+
+using flutter::EncodableList;
+using flutter::EncodableMap;
+using flutter::EncodableValue;
+using Microsoft::WRL::ComPtr;
+using Channel = flutter::MethodChannel<EncodableValue>;
+using Result = flutter::MethodResult<EncodableValue>;
+
+namespace {
+
+std::unique_ptr<Channel> g_channel;
+HWND g_window = nullptr;
+HWND g_view = nullptr;
+bool g_dragging_out = false;
+
+constexpr UINT kThumbDone = WM_APP + 71;
+constexpr UINT_PTR kSubclass = 71;
+
+std::wstring Wide(const std::string& s) {
+  if (s.empty()) return L"";
+  int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+  std::wstring w(n, 0);
+  MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
+  return w;
+}
+
+std::string Narrow(const std::wstring& w) {
+  if (w.empty()) return "";
+  int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+  std::string s(n, 0);
+  WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), s.data(), n, nullptr, nullptr);
+  return s;
+}
+
+const EncodableValue* Find(const EncodableMap& m, const char* key) {
+  auto it = m.find(EncodableValue(key));
+  return it == m.end() ? nullptr : &it->second;
+}
+
+std::vector<std::wstring> Paths(const EncodableMap& m) {
+  std::vector<std::wstring> out;
+  if (auto v = Find(m, "paths")) {
+    if (auto list = std::get_if<EncodableList>(v)) {
+      for (const auto& e : *list) {
+        if (auto s = std::get_if<std::string>(&e)) out.push_back(Wide(*s));
+      }
+    }
+  }
+  return out;
+}
+
+EncodableList FromDrop(HDROP drop) {
+  EncodableList out;
+  UINT n = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+  for (UINT i = 0; i < n; i++) {
+    std::wstring s(DragQueryFileW(drop, i, nullptr, 0) + 1, 0);
+    DragQueryFileW(drop, i, s.data(), static_cast<UINT>(s.size()));
+    s.pop_back();
+    out.push_back(EncodableValue(Narrow(s)));
+  }
+  return out;
+}
+
+// ---- dropping files onto the window
+
+class DropTarget : public IDropTarget {
+ public:
+  ULONG STDMETHODCALLTYPE AddRef() override { return ++refs_; }
+  ULONG STDMETHODCALLTYPE Release() override {
+    ULONG n = --refs_;
+    if (n == 0) delete this;
+    return n;
+  }
+  HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
+    if (id == IID_IUnknown || id == IID_IDropTarget) {
+      *out = static_cast<IDropTarget*>(this);
+      AddRef();
+      return S_OK;
+    }
+    *out = nullptr;
+    return E_NOINTERFACE;
+  }
+  HRESULT STDMETHODCALLTYPE DragEnter(IDataObject* data, DWORD keys, POINTL pt, DWORD* effect) override {
+    FORMATETC f = {CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+    ok_ = data->QueryGetData(&f) == S_OK;
+    return DragOver(keys, pt, effect);
+  }
+  HRESULT STDMETHODCALLTYPE DragOver(DWORD keys, POINTL pt, DWORD* effect) override {
+    *effect = Choose(keys, *effect);
+    if (ok_) Send("dragOver", pt, nullptr, keys);
+    return S_OK;
+  }
+  HRESULT STDMETHODCALLTYPE DragLeave() override {
+    POINTL none = {};
+    if (ok_) Send("dragLeave", none, nullptr, 0);
+    return S_OK;
+  }
+  HRESULT STDMETHODCALLTYPE Drop(IDataObject* data, DWORD keys, POINTL pt, DWORD* effect) override {
+    if (!ok_) {
+      *effect = DROPEFFECT_NONE;
+      return S_OK;
+    }
+    FORMATETC f = {CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+    STGMEDIUM m = {};
+    if (SUCCEEDED(data->GetData(&f, &m))) {
+      EncodableList list = FromDrop(static_cast<HDROP>(m.hGlobal));
+      ReleaseStgMedium(&m);
+      Send("dragDrop", pt, &list, keys);
+    }
+    // Always answer "copy": we move files ourselves, and a source told
+    // "move" would delete the originals a second time.
+    *effect = DROPEFFECT_COPY;
+    return S_OK;
+  }
+
+ private:
+  DWORD Choose(DWORD, DWORD allowed) const {
+    if (!ok_) return DROPEFFECT_NONE;
+    return allowed & DROPEFFECT_COPY ? DROPEFFECT_COPY : (allowed & DROPEFFECT_MOVE ? DROPEFFECT_MOVE : DROPEFFECT_LINK);
+  }
+  void Send(const char* what, POINTL pt, EncodableList* paths, DWORD keys) {
+    if (!g_channel) return;
+    POINT p = {pt.x, pt.y};
+    ScreenToClient(g_view, &p);
+    EncodableMap a;
+    a[EncodableValue("x")] = EncodableValue(static_cast<double>(p.x));
+    a[EncodableValue("y")] = EncodableValue(static_cast<double>(p.y));
+    if (paths) a[EncodableValue("paths")] = EncodableValue(*paths);
+    if (keys & MK_SHIFT) a[EncodableValue("move")] = EncodableValue(true);
+    if (keys & MK_CONTROL) a[EncodableValue("move")] = EncodableValue(false);
+    g_channel->InvokeMethod(what, std::make_unique<EncodableValue>(a));
+  }
+  std::atomic<ULONG> refs_{1};
+  bool ok_ = false;
+};
+
+// ---- dragging files out of the window
+
+ComPtr<IDataObject> DataFor(const std::vector<std::wstring>& paths) {
+  std::vector<PIDLIST_ABSOLUTE> ids;
+  for (const auto& p : paths) {
+    PIDLIST_ABSOLUTE id = nullptr;
+    if (SUCCEEDED(SHParseDisplayName(p.c_str(), nullptr, &id, 0, nullptr))) ids.push_back(id);
+  }
+  ComPtr<IDataObject> data;
+  ComPtr<IShellItemArray> items;
+  if (!ids.empty() &&
+      SUCCEEDED(SHCreateShellItemArrayFromIDLists(static_cast<UINT>(ids.size()),
+                                                  const_cast<PCIDLIST_ABSOLUTE_ARRAY>(ids.data()), &items))) {
+    items->BindToHandler(nullptr, BHID_DataObject, IID_PPV_ARGS(&data));
+  }
+  for (auto id : ids) CoTaskMemFree(id);
+  return data;
+}
+
+void StartDrag(const std::vector<std::wstring>& paths) {
+  if (g_dragging_out || !(GetAsyncKeyState(VK_LBUTTON) & 0x8000)) return;
+  ComPtr<IDataObject> data = DataFor(paths);
+  if (!data) return;
+  g_dragging_out = true;
+  // Flutter holds the mouse while a button is down; the system drag needs it.
+  ReleaseCapture();
+  DWORD effect = 0;
+  SHDoDragDrop(g_window, data.Get(), nullptr, DROPEFFECT_COPY | DROPEFFECT_LINK, &effect);
+  g_dragging_out = false;
+  // The drag swallowed the button release; Flutter must still hear of it.
+  POINT p;
+  GetCursorPos(&p);
+  ScreenToClient(g_view, &p);
+  PostMessage(g_view, WM_LBUTTONUP, 0, MAKELPARAM(p.x, p.y));
+}
+
+// ---- clipboard
+
+void SetClipboard(const std::vector<std::wstring>& paths, bool cut) {
+  std::wstring joined;
+  for (const auto& p : paths) joined.append(p).push_back(L'\0');
+  joined.push_back(L'\0');
+  size_t bytes = sizeof(DROPFILES) + joined.size() * sizeof(wchar_t);
+  HGLOBAL h = GlobalAlloc(GHND, bytes);
+  if (!h) return;
+  auto* d = static_cast<DROPFILES*>(GlobalLock(h));
+  d->pFiles = sizeof(DROPFILES);
+  d->fWide = TRUE;
+  memcpy(d + 1, joined.data(), joined.size() * sizeof(wchar_t));
+  GlobalUnlock(h);
+  HGLOBAL e = GlobalAlloc(GHND, sizeof(DWORD));
+  if (e) {
+    *static_cast<DWORD*>(GlobalLock(e)) = cut ? DROPEFFECT_MOVE : DROPEFFECT_COPY;
+    GlobalUnlock(e);
+  }
+  if (OpenClipboard(g_window)) {
+    EmptyClipboard();
+    if (SetClipboardData(CF_HDROP, h)) h = nullptr;
+    if (e && SetClipboardData(RegisterClipboardFormatW(CFSTR_PREFERREDDROPEFFECT), e)) e = nullptr;
+    CloseClipboard();
+  }
+  if (h) GlobalFree(h);
+  if (e) GlobalFree(e);
+}
+
+EncodableList GetClipboard() {
+  EncodableList out;
+  if (!IsClipboardFormatAvailable(CF_HDROP) || !OpenClipboard(g_window)) return out;
+  if (HANDLE h = GetClipboardData(CF_HDROP)) out = FromDrop(static_cast<HDROP>(h));
+  CloseClipboard();
+  return out;
+}
+
+// ---- thumbnails
+
+std::vector<uint8_t> Thumbnail(const std::wstring& path, int size) {
+  std::vector<uint8_t> out;
+  ComPtr<IShellItemImageFactory> shell;
+  if (FAILED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(&shell)))) return out;
+  HBITMAP bmp = nullptr;
+  // Real pictures only; for plain icons the app draws its own.
+  if (FAILED(shell->GetImage({size, size}, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK, &bmp))) return out;
+  ComPtr<IWICImagingFactory> wic;
+  ComPtr<IWICBitmap> src;
+  ComPtr<IStream> stream;
+  ComPtr<IWICBitmapEncoder> enc;
+  ComPtr<IWICBitmapFrameEncode> frame;
+  if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))) &&
+      SUCCEEDED(wic->CreateBitmapFromHBITMAP(bmp, nullptr, WICBitmapIgnoreAlpha, &src)) &&
+      SUCCEEDED(CreateStreamOnHGlobal(nullptr, TRUE, &stream)) &&
+      SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &enc)) &&
+      SUCCEEDED(enc->Initialize(stream.Get(), WICBitmapEncoderNoCache)) &&
+      SUCCEEDED(enc->CreateNewFrame(&frame, nullptr)) && SUCCEEDED(frame->Initialize(nullptr)) &&
+      SUCCEEDED(frame->WriteSource(src.Get(), nullptr)) && SUCCEEDED(frame->Commit()) && SUCCEEDED(enc->Commit())) {
+    HGLOBAL h = nullptr;
+    STATSTG st = {};
+    if (SUCCEEDED(GetHGlobalFromStream(stream.Get(), &h)) && SUCCEEDED(stream->Stat(&st, STATFLAG_NONAME))) {
+      if (auto* p = static_cast<uint8_t*>(GlobalLock(h))) {
+        out.assign(p, p + st.cbSize.QuadPart);
+        GlobalUnlock(h);
+      }
+    }
+  }
+  DeleteObject(bmp);
+  return out;
+}
+
+struct ThumbReply {
+  std::unique_ptr<Result> result;
+  std::vector<uint8_t> png;
+};
+
+LRESULT CALLBACK ViewProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+  if (msg == kThumbDone) {
+    // Replies must come from the window's own thread.
+    std::unique_ptr<ThumbReply> r(reinterpret_cast<ThumbReply*>(l));
+    r->png.empty() ? r->result->Success(EncodableValue()) : r->result->Success(EncodableValue(r->png));
+    return 0;
+  }
+  return DefSubclassProc(h, msg, w, l);
+}
+
+void HandleCall(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr<Result> result) {
+  static const EncodableMap kNone;
+  const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr;
+  const EncodableMap& a = args ? *args : kNone;
+  const std::string& name = call.method_name();
+
+  if (name == "titleBar") {
+    auto v = Find(a, "dark");
+    BOOL dark = v && std::get<bool>(*v);
+    DwmSetWindowAttribute(g_window, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
+    result->Success();
+  } else if (name == "startDrag") {
+    // Answer first: the drag blocks until the mouse button is released.
+    result->Success();
+    StartDrag(Paths(a));
+  } else if (name == "getClipboard") {
+    result->Success(EncodableValue(GetClipboard()));
+  } else if (name == "setClipboard") {
+    auto v = Find(a, "cut");
+    SetClipboard(Paths(a), v && std::get<bool>(*v));
+    result->Success();
+  } else if (name == "thumb") {
+    auto path = Find(a, "path"), size = Find(a, "size");
+    if (!path || !size) return result->Error("args");
+    std::wstring w = Wide(std::get<std::string>(*path));
+    int n = std::get<int32_t>(*size);
+    auto* reply = new ThumbReply{std::move(result), {}};
+    HWND view = g_view;
+    std::thread([w, n, reply, view] {
+      if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) {
+        reply->png = Thumbnail(w, n);
+        CoUninitialize();
+      }
+      // Without a window left there is nobody to answer.
+      PostMessage(view, kThumbDone, 0, reinterpret_cast<LPARAM>(reply));
+    }).detach();
+  } else if (name == "protect" || name == "unprotect") {
+    auto v = Find(a, "data");
+    auto bytes = v ? std::get_if<std::vector<uint8_t>>(v) : nullptr;
+    if (!bytes) return result->Error("args");
+    std::vector<uint8_t> copy = *bytes;
+    DATA_BLOB in = {static_cast<DWORD>(copy.size()), copy.data()}, out = {};
+    BOOL ok = name == "protect"
+                  ? CryptProtectData(&in, L"IngUn Explorer", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)
+                  : CryptUnprotectData(&in, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out);
+    if (!ok) return result->Error("crypt", "Windows could not process the password");
+    std::vector<uint8_t> data(out.pbData, out.pbData + out.cbData);
+    SecureZeroMemory(out.pbData, out.cbData);
+    LocalFree(out.pbData);
+    result->Success(EncodableValue(data));
+  } else if (name == "deviceName") {
+    wchar_t buf[MAX_COMPUTERNAME_LENGTH + 1];
+    DWORD n = MAX_COMPUTERNAME_LENGTH + 1;
+    result->Success(EncodableValue(GetComputerNameW(buf, &n) ? Narrow(buf) : "Windows"));
+  } else {
+    result->NotImplemented();
+  }
+}
+
+}  // namespace
+
+void RegisterNative(flutter::FlutterEngine* engine, HWND window, HWND view) {
+  g_window = window;
+  g_view = view;
+  g_channel = std::make_unique<Channel>(engine->messenger(), "ingun/native", &flutter::StandardMethodCodec::GetInstance());
+  g_channel->SetMethodCallHandler([](const auto& call, auto result) { HandleCall(call, std::move(result)); });
+  SetWindowSubclass(view, ViewProc, kSubclass, 0);
+  auto* target = new DropTarget();
+  RegisterDragDrop(view, target);
+  target->Release();
+}
+
+void UnregisterNative(HWND view) {
+  RevokeDragDrop(view);
+  RemoveWindowSubclass(view, ViewProc, kSubclass);
+  g_channel = nullptr;
+}

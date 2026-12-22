@@ -1,0 +1,427 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/native.dart';
+import '../core/rename.dart';
+import '../core/transfer.dart';
+import '../core/vfs.dart';
+import '../i18n.dart';
+import '../state.dart';
+
+/// Checks for name clashes, asks once, then queues the transfer.
+Future<void> sendFiles(BuildContext context, List<Entry> items, ConnSpec? from, ConnSpec? to, String dir,
+    {required bool move}) async {
+  if (items.isEmpty) return;
+  var conflict = Conflict.keepBoth;
+  final sameFolder = from?.id == to?.id && app.vfs(from).parent(items.first.path) == dir;
+  if (!sameFolder) {
+    int clash;
+    try {
+      final there = {for (final e in await app.vfs(to).list(dir)) Platform.isWindows ? e.name.toLowerCase() : e.name};
+      clash = items.where((e) => there.contains(Platform.isWindows ? e.name.toLowerCase() : e.name)).length;
+    } catch (e) {
+      app.say(describeError(e));
+      return;
+    }
+    if (clash > 0) {
+      if (!context.mounted) return;
+      final c = await showDialog<Conflict>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(tr('conflict', ['$clash'])),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('cancel'))),
+            TextButton(onPressed: () => Navigator.pop(c, Conflict.skip), child: Text(tr('skip'))),
+            TextButton(onPressed: () => Navigator.pop(c, Conflict.replace), child: Text(tr('replace'))),
+            FilledButton(onPressed: () => Navigator.pop(c, Conflict.keepBoth), child: Text(tr('keepBoth'))),
+          ],
+        ),
+      );
+      if (c == null) return;
+      conflict = c;
+    }
+  }
+  unawaited(app.transfer(items, from, to, dir, move: move, conflict: conflict));
+}
+
+Future<void> pasteInto(BuildContext context, Pane pane) async {
+  if (pane.isHome) return;
+  var c = app.clip;
+  // Files copied in Windows Explorer win when they are newer than ours.
+  final sys = await Native.clipboardFiles();
+  if (sys.isNotEmpty && (c == null || c.conn != null || !_same(sys, [for (final e in c.entries) e.path]))) {
+    final items = [for (final s in sys) ?await app.vfs(null).stat(s)];
+    c = FileClip(items, null, false);
+  }
+  if (c == null || !context.mounted) return;
+  await sendFiles(context, c.entries, c.conn, pane.conn, pane.path, move: c.cut);
+  if (c.cut) app.change(() => app.clip = null);
+}
+
+bool _same(List<String> a, List<String> b) => a.length == b.length && a.toSet().containsAll(b);
+
+Future<void> confirmDelete(BuildContext context, Pane pane, {bool forever = false}) async {
+  final items = pane.selection;
+  if (items.isEmpty) return;
+  final final_ = forever || pane.conn != null;
+  if (final_) {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(tr('confirmDelete', ['${items.length}'])),
+        content: Text(tr('cannotUndo')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('cancel'))),
+          FilledButton(
+              autofocus: true,
+              style: FilledButton.styleFrom(backgroundColor: Theme.of(c).colorScheme.error, foregroundColor: Theme.of(c).colorScheme.onError),
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(tr('deleteForever'))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+  }
+  await app.delete(pane, items, forever: final_);
+}
+
+Future<String?> askName(BuildContext context, String title, String initial, {bool file = false}) {
+  final c = TextEditingController(text: initial);
+  // Leave the extension out of the selection: it rarely changes.
+  final dot = file ? initial.lastIndexOf('.') : -1;
+  c.selection = TextSelection(baseOffset: 0, extentOffset: dot > 0 ? dot : initial.length);
+  return showDialog<String>(
+    context: context,
+    builder: (d) => StatefulBuilder(builder: (d, set) {
+      final ok = validName(c.text);
+      void done() {
+        if (ok) Navigator.pop(d, c.text);
+      }
+
+      return AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+            width: 380,
+            child: TextField(controller: c, autofocus: true, onChanged: (_) => set(() {}), onSubmitted: (_) => done())),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: Text(tr('cancel'))),
+          FilledButton(onPressed: ok ? done : null, child: const Text('OK')),
+        ],
+      );
+    }),
+  );
+}
+
+Future<void> renameSelection(BuildContext context, Pane pane) async {
+  final s = pane.selection;
+  if (s.isEmpty) return;
+  if (s.length > 1) {
+    await showDialog<void>(context: context, builder: (_) => BatchRename(pane: pane, items: s));
+    return;
+  }
+  final n = await askName(context, tr('rename'), s.first.name, file: !s.first.isDir);
+  if (n == null || n == s.first.name) return;
+  await app.rename(pane, [(s.first.path, pane.vfs.join(pane.vfs.parent(s.first.path), n))]);
+}
+
+Future<void> newFolderIn(BuildContext context, Pane pane) async {
+  if (pane.isHome) return;
+  final n = await askName(context, tr('newFolder'), tr('newFolder'));
+  if (n != null) await app.newFolder(pane, n);
+}
+
+class BatchRename extends StatefulWidget {
+  const BatchRename({super.key, required this.pane, required this.items});
+  final Pane pane;
+  final List<Entry> items;
+  @override
+  State<BatchRename> createState() => _BatchRenameState();
+}
+
+class _BatchRenameState extends State<BatchRename> {
+  final rule = RenameRule();
+  bool _busy = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    List<String> names;
+    var bad = <int>{};
+    try {
+      names = rule.apply(widget.items);
+    } on FormatException {
+      names = [for (final e in widget.items) e.name];
+      bad = {-1};
+    }
+    final mine = {for (final e in widget.items) e.name};
+    final others = {for (final e in widget.pane.entries) if (!mine.contains(e.name)) e.name.toLowerCase()};
+    final seen = <String, int>{};
+    for (var i = 0; i < names.length; i++) {
+      final k = names[i].toLowerCase();
+      if (!validName(names[i]) || others.contains(k)) bad.add(i);
+      final first = seen[k];
+      if (first != null) bad.addAll([first, i]);
+      seen[k] = i;
+    }
+    final changed = [for (var i = 0; i < names.length; i++) if (names[i] != widget.items[i].name) i].length;
+    Widget field(String label, String value, void Function(String) f, {double? width, TextInputType? type}) => SizedBox(
+          width: width,
+          child: TextFormField(
+              initialValue: value,
+              keyboardType: type,
+              decoration: InputDecoration(labelText: label),
+              onChanged: (v) => setState(() => f(v))),
+        );
+    return AlertDialog(
+      title: Text('${tr('batchRename')} (${widget.items.length})'),
+      content: SizedBox(
+        width: 640,
+        height: 460,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: field(tr('find'), '', (v) => rule.find = v)),
+            const SizedBox(width: 8),
+            Expanded(child: field(tr('replaceWith'), '', (v) => rule.replace = v)),
+          ]),
+          const SizedBox(height: 14),
+          Row(children: [
+            Expanded(child: field(tr('pattern'), rule.pattern, (v) => rule.pattern = v)),
+            const SizedBox(width: 8),
+            field(tr('startNumber'), '1', (v) => rule.start = int.tryParse(v) ?? 1, width: 110, type: TextInputType.number),
+          ]),
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(tr('patternHelp'), style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant))),
+          Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            FilterChip(label: Text(tr('useRegex')), selected: rule.regex, onSelected: (v) => setState(() => rule.regex = v)),
+            for (final (l, t) in [(LetterCase.keep, 'Aa'), (LetterCase.lower, 'aa'), (LetterCase.upper, 'AA')])
+              ChoiceChip(label: Text(t), selected: rule.letters == l, onSelected: (_) => setState(() => rule.letters = l)),
+          ]),
+          const SizedBox(height: 8),
+          Expanded(
+            child: DecoratedBox(
+              decoration: BoxDecoration(border: Border.all(color: cs.outlineVariant), borderRadius: BorderRadius.circular(8)),
+              child: ListView.builder(
+                itemCount: names.length,
+                itemBuilder: (_, i) => Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  child: Row(children: [
+                    Expanded(child: Text(widget.items[i].name, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onSurfaceVariant))),
+                    const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Icon(Icons.arrow_forward, size: 14)),
+                    Expanded(
+                        child: Text(names[i],
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: bad.contains(i) ? cs.error : null, fontWeight: names[i] != widget.items[i].name ? FontWeight.w600 : null))),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+          if (bad.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(tr('nameClash'), style: TextStyle(color: cs.error))),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('cancel'))),
+        FilledButton(
+          onPressed: bad.isNotEmpty || changed == 0 || _busy
+              ? null
+              : () async {
+                  setState(() => _busy = true);
+                  final v = widget.pane.vfs;
+                  final ok = await app.rename(widget.pane, [
+                    for (var i = 0; i < names.length; i++)
+                      if (names[i] != widget.items[i].name)
+                        (widget.items[i].path, v.join(v.parent(widget.items[i].path), names[i]))
+                  ]);
+                  if (!context.mounted) return;
+                  ok ? Navigator.pop(context) : setState(() => _busy = false);
+                },
+          child: Text('${tr('rename')} ($changed)'),
+        ),
+      ],
+    );
+  }
+}
+
+class ConnectionDialog extends StatefulWidget {
+  const ConnectionDialog({super.key, this.edit, this.host, this.port});
+  final ConnSpec? edit;
+  final String? host;
+  final int? port;
+  @override
+  State<ConnectionDialog> createState() => _ConnectionDialogState();
+}
+
+class _ConnectionDialogState extends State<ConnectionDialog> {
+  late final ConnSpec c;
+  late final TextEditingController _port;
+  List<NetworkInterface> _nics = [];
+  bool _busy = false;
+  String? _error;
+  int _kindTick = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.edit;
+    c = e == null
+        ? ConnSpec(id: 'c${DateTime.now().microsecondsSinceEpoch}', kind: widget.host != null ? ConnKind.peer : ConnKind.smb, host: widget.host ?? '', port: widget.port)
+        : (ConnSpec.fromJson(Map.of(e.toJson()))
+          ..password = e.password
+          ..proxyPassword = e.proxyPassword);
+    _port = TextEditingController(text: '${c.port}');
+    unawaited(NetworkInterface.list(type: InternetAddressType.IPv4).then((l) {
+      if (mounted) setState(() => _nics = l);
+    }));
+  }
+
+  void _kind(ConnKind k) => setState(() {
+        if (c.port == ConnSpec.defaultPort(c.kind)) _port.text = '${ConnSpec.defaultPort(k)}';
+        c.kind = k;
+        c.port = int.tryParse(_port.text) ?? ConnSpec.defaultPort(k);
+        _kindTick++;
+      });
+
+  Future<void> _save(bool open) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    c.host = c.host.trim();
+    // People paste addresses like ftp://host:2121/ or 192.168.1.5:42042.
+    final m = RegExp(r'^(?:(?:ftps?|smb|http)://|\\\\)?([^/:\\]+)(?::(\d+))?[/\\]?$').firstMatch(c.host);
+    if (m != null) {
+      c.host = m[1]!;
+      if (m[2] != null) c.port = int.parse(m[2]!);
+    }
+    if (open) {
+      final v = Vfs.open(c);
+      try {
+        await v.list(c.startPath).timeout(const Duration(seconds: 40));
+      } catch (e) {
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _error = describeError(e);
+          });
+        }
+        unawaited(v.close());
+        return;
+      }
+      unawaited(v.close());
+    }
+    await app.saveConnection(c);
+    if (open) unawaited(app.pane.go(c, c.startPath));
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    Widget text(String label, String v, void Function(String) f, {bool secret = false, TextInputType? type, String? hint}) => Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: TextFormField(
+            key: ValueKey('$label$_kindTick'),
+            initialValue: v,
+            obscureText: secret,
+            autocorrect: !secret,
+            enableSuggestions: false,
+            keyboardType: type,
+            decoration: InputDecoration(labelText: label, hintText: hint),
+            onChanged: f,
+          ),
+        );
+    Widget pick<T>(String label, T v, Map<T, String> m, void Function(T) f) => Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: DropdownButtonFormField<T>(
+            initialValue: v,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: label),
+            items: [for (final e in m.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis))],
+            onChanged: (x) => setState(() => f(x as T)),
+          ),
+        );
+    final peer = c.kind == ConnKind.peer;
+    final nics = {'': tr('automatic'), for (final n in _nics) n.name: '${n.name} (${n.addresses.first.address})'};
+    if (!nics.containsKey(c.interfaceName)) nics[c.interfaceName] = c.interfaceName;
+    return AlertDialog(
+      title: Text(tr(widget.edit == null ? 'addConnection' : 'edit')),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+            SegmentedButton<ConnKind>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: ConnKind.smb, label: Text('SMB')),
+                ButtonSegment(value: ConnKind.ftp, label: Text('FTP')),
+                ButtonSegment(value: ConnKind.peer, label: Text('IP')),
+              ],
+              selected: {c.kind},
+              onSelectionChanged: (s) => _kind(s.first),
+            ),
+            const SizedBox(height: 14),
+            text(tr('name'), c.name, (v) => c.name = v),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: text(tr('host'), c.host, (v) => c.host = v, type: TextInputType.url, hint: '192.168.1.10')),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 100,
+                child: TextField(
+                    controller: _port,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(labelText: tr('port')),
+                    onChanged: (v) => c.port = int.tryParse(v) ?? c.port),
+              ),
+            ]),
+            if (!peer) text(tr('user'), c.user, (v) => c.user = v),
+            text(tr(peer ? 'pairingCode' : 'password'), c.password, (v) => c.password = v, secret: !peer),
+            if (c.kind == ConnKind.smb) text(tr('domain'), c.domain, (v) => c.domain = v),
+            if (!peer) text(tr('startFolder'), c.startPath, (v) => c.startPath = v.startsWith('/') ? v : '/$v'),
+            if (c.kind == ConnKind.ftp) ...[
+              pick(tr('security'), c.tls, {TlsMode.none: tr('none'), TlsMode.explicit: tr('tlsExplicit'), TlsMode.implicit: tr('tlsImplicit')},
+                  (v) => c.tls = v),
+              if (c.tls != TlsMode.none)
+                CheckboxListTile(
+                    value: c.allowBadCert,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: Text(tr('allowBadCert')),
+                    onChanged: (v) => setState(() => c.allowBadCert = v!)),
+            ],
+            pick(tr('adapter'), c.interfaceName, nics, (v) => c.interfaceName = v),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(onPressed: Native.vpnSettings, icon: const Icon(Icons.vpn_key_outlined, size: 18), label: Text(tr('openVpn'))),
+            ),
+            const SizedBox(height: 4),
+            pick(tr('proxy'), c.proxy, {ProxyKind.none: tr('none'), ProxyKind.socks5: 'SOCKS5', ProxyKind.http: 'HTTP CONNECT'}, (v) => c.proxy = v),
+            if (c.proxy != ProxyKind.none) ...[
+              Row(children: [
+                Expanded(child: text('${tr('proxy')}: ${tr('host')}', c.proxyHost, (v) => c.proxyHost = v.trim())),
+                const SizedBox(width: 8),
+                SizedBox(width: 100, child: text(tr('port'), '${c.proxyPort}', (v) => c.proxyPort = int.tryParse(v) ?? 1080, type: TextInputType.number)),
+              ]),
+              text('${tr('proxy')}: ${tr('user')}', c.proxyUser, (v) => c.proxyUser = v),
+              text('${tr('proxy')}: ${tr('password')}', c.proxyPassword, (v) => c.proxyPassword = v, secret: true),
+            ],
+            Text(tr('passwordNote'), style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+            if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: TextStyle(color: cs.error))),
+          ]),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('cancel'))),
+        TextButton(onPressed: _busy ? null : () => _save(false), child: Text(tr('save'))),
+        FilledButton(
+            onPressed: _busy ? null : () => _save(true),
+            child: _busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Text(tr('connect'))),
+      ],
+    );
+  }
+}
+

@@ -1,0 +1,252 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ffi' hide Size;
+import 'dart:io';
+
+import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+
+class Volume {
+  Volume(this.path, this.label, this.free, this.total, {this.removable = false});
+  final String path, label;
+  final int free, total;
+  final bool removable;
+}
+
+class DropEvent {
+  DropEvent(this.kind, this.pos, this.paths, this.token, this.move);
+
+  /// over, leave or drop
+  final String kind;
+  final Offset pos;
+  final List<String> paths;
+
+  /// Android: content from another app, waiting to be saved with [Native.saveDrop].
+  final int? token;
+  final bool? move;
+}
+
+/// Doorway to the parts only the operating system can do. The other half is
+/// windows/runner/native.cpp and android/.../MainActivity.kt.
+class Native {
+  static const _ch = MethodChannel('ingun/native');
+  static final _drops = StreamController<DropEvent>.broadcast();
+  static Stream<DropEvent> get drops => _drops.stream;
+  static final openRequests = StreamController<String>.broadcast();
+
+  static bool get supported => Platform.isWindows || Platform.isAndroid;
+
+  static void init() {
+    if (!supported) return;
+    _ch.setMethodCallHandler((c) async {
+      final a = (c.arguments as Map?) ?? {};
+      if (c.method == 'openPath') {
+        openRequests.add(a['path'] as String);
+        return;
+      }
+      _drops.add(DropEvent(
+          c.method.replaceFirst('drag', '').toLowerCase(),
+          Offset((a['x'] as num? ?? 0).toDouble(), (a['y'] as num? ?? 0).toDouble()),
+          (a['paths'] as List?)?.cast<String>() ?? const [],
+          a['token'] as int?,
+          a['move'] as bool?));
+    });
+  }
+
+  static Future<T?> _call<T>(String m, [Map<String, Object?>? a]) async {
+    if (!supported) return null;
+    try {
+      return await _ch.invokeMethod<T>(m, a);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException catch (e) {
+      debugPrint('native $m: ${e.message}');
+      return null;
+    }
+  }
+
+  static Future<bool> hasStorageAccess() async => !Platform.isAndroid || (await _call<bool>('hasStorage') ?? false);
+  static Future<void> requestStorageAccess() => _call('requestStorage');
+
+  static Future<List<Volume>> volumes() async {
+    if (Platform.isWindows) return compute((_) => _windowsDrives(), null);
+    if (Platform.isAndroid) {
+      return [
+        for (final v in (await _call<List<dynamic>>('volumes') ?? []).cast<Map<dynamic, dynamic>>())
+          Volume(v['path'] as String, v['label'] as String, v['free'] as int, v['total'] as int,
+              removable: v['removable'] as bool)
+      ];
+    }
+    return [Volume('/', 'System', 0, 0)];
+  }
+
+  static Future<bool> openFile(String path) async {
+    if (Platform.isWindows) return _shellOpen(path);
+    if (Platform.isAndroid) return await _call<bool>('open', {'path': path}) ?? false;
+    await Process.start('xdg-open', [path], mode: ProcessStartMode.detached);
+    return true;
+  }
+
+  static Future<void> shareFiles(List<String> paths) => _call('share', {'paths': paths});
+  static Future<void> secondWindow() async {
+    if (Platform.isWindows) {
+      await Process.start(Platform.resolvedExecutable, [], mode: ProcessStartMode.detached);
+    } else {
+      await _call('secondWindow');
+    }
+  }
+
+  static Future<void> vpnSettings() async {
+    if (Platform.isWindows) {
+      _shellOpen('ms-settings:network-vpn');
+    } else {
+      await _call('vpnSettings');
+    }
+  }
+
+  static Future<void> openRecycleBin() async => _shellOpen('shell:RecycleBinFolder');
+
+  /// Picture of a file (video frame, PDF page, whatever the system can draw).
+  static Future<Uint8List?> thumbnail(String path, int size) => _call<Uint8List>('thumb', {'path': path, 'size': size});
+
+  /// Hands files to the system so they can be dropped into other apps.
+  static Future<void> startDrag(List<String> paths) => _call('startDrag', {'paths': paths});
+  static Future<bool> inSplitScreen() async => await _call<bool>('inMultiWindow') ?? false;
+
+  /// Saves what another app dropped; returns the new paths.
+  static Future<List<String>> saveDrop(int token, String dir) async =>
+      (await _call<List<dynamic>>('saveDrop', {'token': token, 'dir': dir}) ?? []).cast<String>();
+
+  static Future<List<String>> clipboardFiles() async =>
+      Platform.isWindows ? (await _call<List<dynamic>>('getClipboard') ?? []).cast<String>() : const [];
+  static Future<void> setClipboardFiles(List<String> paths, bool cut) async {
+    if (Platform.isWindows) await _call('setClipboard', {'paths': paths, 'cut': cut});
+  }
+
+  static Future<void> titleBar(bool dark) async {
+    if (Platform.isWindows) await _call('titleBar', {'dark': dark});
+  }
+
+  /// Keeps Android from suspending the app during transfers.
+  static Future<void> transferNotice(String? text, [int percent = 0]) async {
+    if (Platform.isAndroid) await _call('service', {'text': text, 'percent': percent});
+  }
+
+  static Future<String> deviceName() async =>
+      await _call<String>('deviceName') ?? Platform.localHostname;
+
+  /// Encrypts with a key tied to this user account (Windows DPAPI) or this
+  /// phone (Android Keystore).
+  static Future<String> protect(String s) async {
+    if (s.isEmpty) return '';
+    final b = await _call<Uint8List>('protect', {'data': utf8.encode(s)});
+    // Without system protection the password is not kept at all.
+    return b == null ? '' : base64.encode(b);
+  }
+
+  static Future<String> unprotect(String s) async {
+    if (s.isEmpty) return '';
+    final b = await _call<Uint8List>('unprotect', {'data': base64.decode(s)});
+    return b == null ? '' : utf8.decode(b);
+  }
+
+  static Map<String, String> knownFolders() {
+    final out = <String, String>{};
+    void add(String k, String path) {
+      if (Directory(path).existsSync()) out[k] = path;
+    }
+
+    if (Platform.isWindows) {
+      const ids = {
+        'home': '{5E6C858F-0E22-4760-9AFE-EA3317B67173}',
+        'desktop': '{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}',
+        'documents': '{FDD39AD0-238F-46AF-ADB4-6C85480369C7}',
+        'downloads': '{374DE290-123F-4565-9164-39C4925E467B}',
+        'pictures': '{33E28130-4E1E-4676-835A-98395C3BC3BB}',
+        'music': '{4BD8D571-6D19-48D3-BE97-422220080E43}',
+        'videos': '{18989B1D-99B5-455B-841C-AB7C74E4DDFC}',
+      };
+      for (final e in ids.entries) {
+        final path = _knownFolder(e.value);
+        if (path != null) add(e.key, path);
+      }
+    } else if (Platform.isLinux) {
+      final h = Platform.environment['HOME'] ?? '/';
+      add('home', h);
+      for (final (k, n) in [('desktop', 'Desktop'), ('documents', 'Documents'), ('downloads', 'Downloads'), ('pictures', 'Pictures')]) {
+        add(k, p.join(h, n));
+      }
+    }
+    return out;
+  }
+
+  static String? _knownFolder(String guid) {
+    final id = calloc<Uint8>(16), out = calloc<Pointer<Utf16>>();
+    final text = guid.toNativeUtf16();
+    try {
+      final ole = DynamicLibrary.open('ole32.dll'), sh = DynamicLibrary.open('shell32.dll');
+      ole.lookupFunction<Int32 Function(Pointer<Utf16>, Pointer<Uint8>), int Function(Pointer<Utf16>, Pointer<Uint8>)>('CLSIDFromString')(text, id);
+      final hr = sh.lookupFunction<Int32 Function(Pointer<Uint8>, Uint32, IntPtr, Pointer<Pointer<Utf16>>),
+          int Function(Pointer<Uint8>, int, int, Pointer<Pointer<Utf16>>)>('SHGetKnownFolderPath')(id, 0, 0, out);
+      if (hr != 0) return null;
+      final s = out.value.toDartString();
+      ole.lookupFunction<Void Function(Pointer<Utf16>), void Function(Pointer<Utf16>)>('CoTaskMemFree')(out.value);
+      return s;
+    } finally {
+      calloc.free(id);
+      calloc.free(out);
+      malloc.free(text);
+    }
+  }
+
+  static List<Volume> _windowsDrives() {
+    final k = DynamicLibrary.open('kernel32.dll');
+    final mask = k.lookupFunction<Uint32 Function(), int Function()>('GetLogicalDrives')();
+    final type = k.lookupFunction<Uint32 Function(Pointer<Utf16>), int Function(Pointer<Utf16>)>('GetDriveTypeW');
+    final info = k.lookupFunction<
+        Int32 Function(Pointer<Utf16>, Pointer<Utf16>, Uint32, Pointer<Void>, Pointer<Void>, Pointer<Void>, Pointer<Void>, Uint32),
+        int Function(Pointer<Utf16>, Pointer<Utf16>, int, Pointer<Void>, Pointer<Void>, Pointer<Void>, Pointer<Void>, int)>('GetVolumeInformationW');
+    final space = k.lookupFunction<Int32 Function(Pointer<Utf16>, Pointer<Uint64>, Pointer<Uint64>, Pointer<Uint64>),
+        int Function(Pointer<Utf16>, Pointer<Uint64>, Pointer<Uint64>, Pointer<Uint64>)>('GetDiskFreeSpaceExW');
+    final out = <Volume>[];
+    for (var i = 0; i < 26; i++) {
+      if (mask & (1 << i) == 0) continue;
+      final root = '${String.fromCharCode(65 + i)}:\\';
+      final r = root.toNativeUtf16(), label = calloc<Uint16>(262).cast<Utf16>();
+      final nums = calloc<Uint64>(3);
+      final t = type(r);
+      // Asking a sleeping network drive for its size can block for a minute.
+      var name = '', free = 0, total = 0;
+      if (t != 4) {
+        if (info(r, label, 261, nullptr, nullptr, nullptr, nullptr, 0) != 0) name = label.toDartString();
+        if (space(r, nums, nums + 1, nums + 2) != 0) {
+          free = nums[0];
+          total = nums[1];
+        }
+      }
+      malloc.free(r);
+      calloc.free(label);
+      calloc.free(nums);
+      if (t == 5 && total == 0) continue;
+      final d = root.substring(0, 2);
+      out.add(Volume(root, name.isEmpty ? d : '$name ($d)', free, total, removable: t == 2));
+    }
+    return out;
+  }
+
+  static bool _shellOpen(String what) {
+    final f = DynamicLibrary.open('shell32.dll').lookupFunction<
+        IntPtr Function(IntPtr, Pointer<Utf16>, Pointer<Utf16>, Pointer<Utf16>, Pointer<Utf16>, Int32),
+        int Function(int, Pointer<Utf16>, Pointer<Utf16>, Pointer<Utf16>, Pointer<Utf16>, int)>('ShellExecuteW');
+    final w = what.toNativeUtf16();
+    final dir = (what.contains(r'\') ? p.dirname(what) : '').toNativeUtf16();
+    try {
+      return f(0, nullptr, w, nullptr, dir, 1) > 32;
+    } finally {
+      malloc.free(w);
+      malloc.free(dir);
+    }
+  }
+}

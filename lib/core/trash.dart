@@ -1,0 +1,194 @@
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:ffi/ffi.dart';
+import 'package:path/path.dart' as p;
+
+/// Something in the bin that can be put back.
+class Trashed {
+  Trashed(this.original, this.stored, this.info, this.when);
+
+  /// Where it was, where it is now, and the bookkeeping file beside it.
+  final String original, stored, info;
+  final int when;
+}
+
+/// Windows uses the real Recycle Bin. Android has none for plain files, so
+/// deleted items wait in a hidden folder on the same storage.
+class Trash {
+  static const folder = '.IngUnTrash';
+
+  /// Storage roots on Android, set at start.
+  static List<String> volumes = [];
+
+  static String _volumeOf(String path) {
+    var best = '';
+    for (final v in volumes) {
+      if (p.isWithin(v, path) && v.length > best.length) best = v;
+    }
+    return best.isEmpty ? p.dirname(path) : best;
+  }
+
+  static Future<List<Trashed>> put(List<String> paths) async {
+    if (Platform.isWindows) {
+      final before = DateTime.now().millisecondsSinceEpoch - 2000;
+      final code = await Isolate.run(() => _recycle(paths));
+      if (code != 0) throw FileSystemException('Windows could not delete the files (code $code)');
+      final wanted = {for (final x in paths) x.toLowerCase()};
+      final seen = <String>{};
+      return [
+        for (final t in await _windowsBin(paths.map((x) => p.rootPrefix(x)).toSet()))
+          if (t.when >= before && wanted.contains(t.original.toLowerCase()) && seen.add(t.original.toLowerCase())) t
+      ];
+    }
+    final out = <Trashed>[];
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (var i = 0; i < paths.length; i++) {
+      final src = paths[i];
+      final bin = Directory(p.join(_volumeOf(src), folder))..createSync(recursive: true);
+      final nomedia = File(p.join(bin.path, '.nomedia'));
+      if (!nomedia.existsSync()) nomedia.createSync();
+      final id = '${now}_$i';
+      final stored = p.join(bin.path, id), info = '$stored.json';
+      File(info).writeAsStringSync(jsonEncode({'path': src, 'when': now}));
+      try {
+        _move(src, stored);
+      } catch (_) {
+        File(info).deleteSync();
+        rethrow;
+      }
+      out.add(Trashed(src, stored, info, now));
+    }
+    return out;
+  }
+
+  static void _move(String a, String b) {
+    if (FileSystemEntity.isDirectorySync(a)) {
+      Directory(a).renameSync(b);
+    } else {
+      File(a).renameSync(b);
+    }
+  }
+
+  static Future<void> restore(Trashed t) async {
+    if (FileSystemEntity.typeSync(t.original) != FileSystemEntityType.notFound) {
+      throw FileSystemException('Already exists', t.original);
+    }
+    Directory(p.dirname(t.original)).createSync(recursive: true);
+    _move(t.stored, t.original);
+    try {
+      File(t.info).deleteSync();
+    } catch (_) {}
+  }
+
+  static Future<List<Trashed>> list() async {
+    if (Platform.isWindows) return [];
+    final out = <Trashed>[];
+    for (final v in volumes) {
+      final d = Directory(p.join(v, folder));
+      if (!d.existsSync()) continue;
+      for (final f in d.listSync().whereType<File>().where((f) => f.path.endsWith('.json'))) {
+        try {
+          final j = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
+          out.add(Trashed(j['path'] as String, f.path.substring(0, f.path.length - 5), f.path, j['when'] as int));
+        } catch (_) {}
+      }
+    }
+    out.sort((a, b) => b.when.compareTo(a.when));
+    return out;
+  }
+
+  static Future<void> purge(Trashed t) => Isolate.run(() {
+        if (FileSystemEntity.isDirectorySync(t.stored)) {
+          Directory(t.stored).deleteSync(recursive: true);
+        } else if (File(t.stored).existsSync()) {
+          File(t.stored).deleteSync();
+        }
+        if (File(t.info).existsSync()) File(t.info).deleteSync();
+      });
+
+  /// Reads the bin's own records ($I files) to learn what went where.
+  static Future<List<Trashed>> _windowsBin(Set<String> roots) => Isolate.run(() {
+        final out = <Trashed>[];
+        for (final r in roots) {
+          final bin = Directory(p.join(r, r'$Recycle.Bin'));
+          List<FileSystemEntity> users;
+          try {
+            users = bin.listSync();
+          } catch (_) {
+            continue;
+          }
+          for (final u in users.whereType<Directory>()) {
+            try {
+              for (final f in u.listSync().whereType<File>()) {
+                final n = p.basename(f.path);
+                if (!n.startsWith(r'$I')) continue;
+                final t = parseInfo(f.readAsBytesSync(), f.path);
+                if (t != null) out.add(t);
+              }
+            } catch (_) {
+              // Another user's bin.
+            }
+          }
+        }
+        out.sort((a, b) => b.when.compareTo(a.when));
+        return out;
+      });
+
+  static Trashed? parseInfo(Uint8List b, String infoPath) {
+    if (b.length < 28) return null;
+    final d = ByteData.sublistView(b);
+    final v = d.getInt64(0, Endian.little);
+    final when = d.getInt64(16, Endian.little) ~/ 10000 - 11644473600000;
+    var at = 24;
+    var max = (b.length - at) ~/ 2;
+    if (v == 2) {
+      max = d.getInt32(24, Endian.little);
+      at = 28;
+    }
+    final u = <int>[];
+    for (var i = 0; i < max && at + i * 2 + 1 < b.length; i++) {
+      final c = d.getUint16(at + i * 2, Endian.little);
+      if (c == 0) break;
+      u.add(c);
+    }
+    final name = p.basename(infoPath);
+    return Trashed(String.fromCharCodes(u), p.join(p.dirname(infoPath), r'$R' + name.substring(2)), infoPath, when);
+  }
+
+  static int _recycle(List<String> paths) {
+    final fn = DynamicLibrary.open('shell32.dll')
+        .lookupFunction<Int32 Function(Pointer<_FileOp>), int Function(Pointer<_FileOp>)>('SHFileOperationW');
+    final joined = '${paths.join('\u0000')}\u0000';
+    final from = joined.toNativeUtf16();
+    final op = calloc<_FileOp>();
+    try {
+      op.ref
+        ..func = 3 // FO_DELETE
+        ..from = from
+        ..flags = 0x40 | 0x10 | 0x4 | 0x400; // undo, no confirm, silent, no error box
+      final r = fn(op);
+      return r != 0 ? r : (op.ref.aborted != 0 ? 1223 : 0);
+    } finally {
+      malloc.free(from);
+      calloc.free(op);
+    }
+  }
+}
+
+final class _FileOp extends Struct {
+  external Pointer<Void> hwnd;
+  @Uint32()
+  external int func;
+  external Pointer<Utf16> from;
+  external Pointer<Utf16> to;
+  @Uint16()
+  external int flags;
+  @Int32()
+  external int aborted;
+  external Pointer<Void> map;
+  external Pointer<Utf16> title;
+}
