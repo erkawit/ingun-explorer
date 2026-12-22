@@ -192,6 +192,20 @@ void main() {
     await pc.stop();
   });
 
+  test('announcing stays quiet', () async {
+    final x = NearbyService(id: DeviceId.create(), name: 'X', system: 'linux', folder: () => '${t.path}/in');
+    await x.start();
+    final own = await x.self();
+    // Its own announcement comes back to it, as from any other device.
+    for (var i = 0; i < 5; i++) {
+      x.heard(Datagram(utf8.encode(jsonEncode(own.toJson())), InternetAddress.loopbackIPv4, 1));
+    }
+    await Future<void>.delayed(const Duration(seconds: 5));
+    expect(x.devices, isEmpty);
+    expect(x.announced, lessThan(5));
+    await x.stop();
+  });
+
   test('another certificate is refused', () async {
     final wrong = NearbyDevice(fingerprint: a.id.fingerprint, name: 'B', system: 'linux', port: b.port, addresses: ['127.0.0.1']);
     expect(await NearbyService.reach(wrong), isNull);

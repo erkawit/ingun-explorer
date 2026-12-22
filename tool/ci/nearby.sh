@@ -45,6 +45,10 @@ ANDROID_SERIAL=$A python3 tool/ci/tap.py Disconnect; sleep 3
 tap $A Bob  # nothing is selected yet, so this only explains
 adb -s $A shell input keyevent BACK; sleep 1
 adb -s $B shell input keyevent BACK; sleep 1
+# At rest the app must not work: hundredths of a second in ten seconds.
+ticks() { adb -s $1 shell 'cat /proc/$(pidof com.ingun.explorer)/stat' | awk '{print $14 + $15}'; }
+sleep 5
+for s in $A $B; do t=$(ticks $s); sleep 10; u=$(( $(ticks $s) - t )); echo "At rest $s: $u" | tee -a shots/rest.txt; [ $u -lt 300 ] || end 1; done
 tap $A Downloads
 tap $A --hold photo.bin
 tap $A More; tap $A CloudShare; shot $A 2-choose

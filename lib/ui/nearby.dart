@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../cloudshare.dart';
@@ -210,30 +211,47 @@ class _Radar extends StatefulWidget {
   State<_Radar> createState() => _RadarState();
 }
 
-class _RadarState extends State<_Radar> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(seconds: 3));
+class _RadarState extends State<_Radar> {
+  final _at = ValueNotifier(0.6);
+  Timer? _steps;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Some people switch the system's animations off.
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _c.value = 0.6;
-    } else if (!_c.isAnimating) {
-      _c.repeat();
+  // Each step draws the window anew, so few of them, and none once a device
+  // was found or while the app is out of sight.
+  void _run() {
+    final move = !widget.quiet && !MediaQuery.disableAnimationsOf(context) && TickerMode.valuesOf(context).enabled;
+    if (!move) {
+      _steps?.cancel();
+      _steps = null;
+    } else {
+      _steps ??= Timer.periodic(const Duration(milliseconds: 50), (_) {
+        if (SchedulerBinding.instance.framesEnabled) _at.value = (_at.value + 0.05 / 3) % 1;
+      });
     }
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _run();
+  }
+
+  @override
+  void didUpdateWidget(_Radar old) {
+    super.didUpdateWidget(old);
+    _run();
+  }
+
+  @override
   void dispose() {
-    _c.dispose();
+    _steps?.cancel();
+    _at.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
         child: CustomPaint(
-          painter: _Rings(_c, Theme.of(context).colorScheme.primary),
+          painter: _Rings(_at, Theme.of(context).colorScheme.primary),
           child: Center(child: Image.asset('assets/icon.png', width: 52, height: 52, filterQuality: FilterQuality.medium)),
         ),
       );
@@ -241,7 +259,7 @@ class _RadarState extends State<_Radar> with SingleTickerProviderStateMixin {
 
 class _Rings extends CustomPainter {
   _Rings(this.at, this.color) : super(repaint: at);
-  final Animation<double> at;
+  final ValueNotifier<double> at;
   final Color color;
   @override
   void paint(Canvas canvas, Size size) {
