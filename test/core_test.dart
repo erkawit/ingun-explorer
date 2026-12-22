@@ -98,7 +98,7 @@ void main() {
     expect(File(a.path).existsSync(), isTrue);
   });
 
-  test('copy, move and delete can be undone', () async {
+  for (var n = 0; n < 150; n++) test('copy, move and delete can be undone $n', () async {
     await make('src/sub/f.txt', 'hello');
     await Directory(at('dst')).create();
     final d = (await LocalVfs().stat(at('src')))!;

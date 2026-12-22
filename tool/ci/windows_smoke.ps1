@@ -21,6 +21,9 @@ Shot '1-folder'
 function Keys($k, $wait = 2) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep $wait }
 Keys '^d'; Keys 'cover' 1; Keys '%p' 3; Shot '2-two-panes'
 Keys '^c' 1
+Shot '2b-after-copy'
+[Windows.Forms.Clipboard]::GetDataObject().GetFormats() | Out-Host
+[Threading.Thread]::CurrentThread.GetApartmentState() | Out-Host
 $files = [Windows.Forms.Clipboard]::GetFileDropList()
 if ($files.Count -ne 1 -or $files[0] -ne 'C:\Demo\cover.jpg') { Shot 'error'; throw "Clipboard holds: $files" }
 Keys '^v' 3
