@@ -4,10 +4,10 @@
 window.RELEASE = {
   published: true,
   repo: "https://github.com/erkawit/ingun-explorer",
-  version: "1.0.0",
-  windows: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.0/IngUn-Explorer-Setup.exe", portable: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.0/IngUn-Explorer-Portable.zip", size: "12.2 MB", requires: "Windows 10 (1809)+ 64-bit" },
-  mac: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.0/IngUn-Explorer.pkg", size: "21.6 MB", requires: "macOS 12+, Apple silicon / Intel" },
-  android: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.0/IngUn-Explorer.apk", size: "61.5 MB", requires: "Android 7+" },
+  version: "1.0.1",
+  windows: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/IngUn-Explorer-Setup.exe", portable: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/IngUn-Explorer-Portable.zip", size: "12.4 MB", requires: "Windows 10 (1809)+ 64-bit" },
+  mac: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/IngUn-Explorer.dmg", pkg: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/IngUn-Explorer.pkg", size: "21.9 MB", requires: "macOS 12+, Apple silicon / Intel" },
+  android: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.0.1/IngUn-Explorer.apk", size: "62.1 MB", requires: "Android 7+" },
   // [Thai, English, Windows, Mac, Android]: true, false or "untested" (built, not tried on a real device).
   features: [
     ["เปิดสองแผงในหน้าต่างเดียว", "Two panes in one window", true, true, true],

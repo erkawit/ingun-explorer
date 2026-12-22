@@ -109,4 +109,4 @@ table{width:100%;border-collapse:collapse;margin-top:28px}th,td{text-align:left;
 footer{padding:28px max(5vw,16px);border-top:1px solid var(--line)}footer .in{display:flex;flex-wrap:wrap;align-items:center;gap:8px 28px;font-size:15px;color:var(--soft)}footer p{margin-right:auto}footer a{padding:6px 0}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
-#zip{margin-top:12px}
+.alt{margin-top:12px}
