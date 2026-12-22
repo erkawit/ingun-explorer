@@ -15,6 +15,7 @@ adb install test.apk
 for i in 1 2 3; do head -c $((i * 200000)) /dev/urandom > "Report $i.pdf"; adb push "Report $i.pdf" $D/; done
 adb push assets/icon.png $D/cover.png
 adb push README.md $D/notes.md
+adb shell mkdir $D/Box
 adb shell cmd locale set-app-locales $P --locales th
 adb shell am start -W -n $P/.MainActivity; shot 1-permission 6
 adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
@@ -28,6 +29,10 @@ shot 5-pasted
 tap เพิ่มเติม; tap เลิกทำ; sleep 3
 ! has 'Report 1 (2).pdf'
 has 'Report 1.pdf'
+# An unselected file dragged onto a folder.
+tap --drag 'Report 2.pdf' Box; tap ย้ายมาที่นี่; sleep 2
+adb shell ls $D/Box | grep -qxF 'Report 2.pdf'
+! has 'Report 2.pdf'
 tap สองแผง; shot 6-two-panes
 adb shell cmd uimode night yes; shot 7-dark 3
 adb shell cmd uimode night no; sleep 2

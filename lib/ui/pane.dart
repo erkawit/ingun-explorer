@@ -348,7 +348,9 @@ class _ItemState extends State<_Item> {
     );
     if (e.isDir) w = DropZone(radius: 6, target: () => (pane.conn, e.path), child: w);
     w = FileDrag(
-      files: () => DragFiles.lazy(() => pane.selection, pane.conn),
+      // Asked for before onStart has selected an unselected row.
+      files: () => DragFiles.lazy(
+          () => pane.selected.contains(e.path) ? pane.selection : [if (touchUi) ...pane.selection, e], pane.conn),
       onStart: () {
         if (!pane.selected.contains(e.path)) {
           touchUi && pane.selected.isNotEmpty ? pane.click(widget.index, toggle: true) : pane.click(widget.index);

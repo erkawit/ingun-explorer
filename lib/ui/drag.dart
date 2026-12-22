@@ -83,6 +83,7 @@ class _DropZoneState extends State<DropZone> {
   bool _ok(DragFiles d) {
     final t = widget.target();
     if (t == null || (widget.accept != null && !widget.accept!(d))) return false;
+    if (d.entries.isEmpty) return false;
     final same = d.conn?.id == t.$1?.id;
     // Dropping something where it already is, or into itself, is a slip.
     return !same || !d.entries.any((e) => e.path == t.$2 || app.vfs(d.conn).parent(e.path) == t.$2);
