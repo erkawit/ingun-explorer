@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide showSearch;
@@ -267,26 +268,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return LayoutBuilder(builder: (context, box) {
       final total = sideBySide ? box.maxWidth : box.maxHeight;
       final first = (total - 8) * _split;
-      final cs = Theme.of(context).colorScheme;
       return Flex(direction: sideBySide ? Axis.horizontal : Axis.vertical, children: [
         SizedBox(width: sideBySide ? first : null, height: sideBySide ? null : first, child: PaneView(key: ObjectKey(t.left), pane: t.left, side: 0)),
-        MouseRegion(
-          cursor: sideBySide ? SystemMouseCursors.resizeColumn : SystemMouseCursors.resizeRow,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onPanUpdate: (d) => setState(() => _split = (_split + (sideBySide ? d.delta.dx : d.delta.dy) / total).clamp(0.2, 0.8)),
-            onDoubleTap: () => setState(() => _split = 0.5),
-            child: SizedBox(
-              width: sideBySide ? 8 : null,
-              height: sideBySide ? null : 8,
-              child: Center(child: Container(width: sideBySide ? 2 : 36, height: sideBySide ? 36 : 2, color: cs.outlineVariant)),
-            ),
-          ),
-        ),
+        _divider(sideBySide, (d) => setState(() => _split = (_split + d / total).clamp(0.2, 0.8)), () => setState(() => _split = 0.5)),
         Expanded(child: PaneView(key: ObjectKey(t.right), pane: t.right, side: 1)),
       ]);
     });
   }
+
+  /// The gap between two areas: drag it to resize, double-click to reset.
+  Widget _divider(bool sideBySide, void Function(double) move, VoidCallback reset) => _Divider(sideBySide: sideBySide, move: move, reset: reset);
+
+  /// Leaves the file list room for its names.
+  double _previewWidth(Size size) => (size.width * app.previewPart).clamp(200, max(200, size.width - (app.sidebar ? 640 : 400)));
 
   Widget _wide(BuildContext context, Size size) {
     final cs = Theme.of(context).colorScheme;
@@ -342,9 +336,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Expanded(child: _panes(size.width >= size.height || size.width > 900)),
                 if (app.preview && size.width > 860) ...[
-                  const SizedBox(width: 8),
+                  _divider(true, (d) => app.change(() => app.previewPart = (_previewWidth(size) - d) / size.width), () => app.change(() => app.previewPart = 0.24)),
                   Container(
-                    width: (size.width * 0.24).clamp(230, 420),
+                    width: _previewWidth(size),
                     decoration: BoxDecoration(color: cs.surface, borderRadius: BorderRadius.circular(10), border: Border.all(color: cs.outlineVariant)),
                     clipBehavior: Clip.antiAlias,
                     child: PreviewPane(pane: app.pane),
@@ -503,4 +497,48 @@ class _Incoming extends StatelessWidget {
           );
         },
       );
+}
+
+class _Divider extends StatefulWidget {
+  const _Divider({required this.sideBySide, required this.move, required this.reset});
+  final bool sideBySide;
+  final void Function(double) move;
+  final VoidCallback reset;
+  @override
+  State<_Divider> createState() => _DividerState();
+}
+
+class _DividerState extends State<_Divider> {
+  bool _over = false, _held = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme, h = widget.sideBySide, on = _over || _held;
+    final thick = touchUi ? 16.0 : 8.0;
+    return MouseRegion(
+      cursor: h ? SystemMouseCursors.resizeColumn : SystemMouseCursors.resizeRow,
+      onEnter: (_) => setState(() => _over = true),
+      onExit: (_) => setState(() => _over = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (_) => setState(() => _held = true),
+        onPanUpdate: (d) => widget.move(h ? d.delta.dx : d.delta.dy),
+        onPanEnd: (_) => setState(() => _held = false),
+        onPanCancel: () => setState(() => _held = false),
+        onDoubleTap: widget.reset,
+        child: SizedBox(
+          width: h ? thick : null,
+          height: h ? null : thick,
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              width: h ? (on ? 4 : 2) : (on ? 56 : 36),
+              height: h ? (on ? 56 : 36) : (on ? 4 : 2),
+              decoration: BoxDecoration(color: on ? cs.primary : cs.outlineVariant, borderRadius: BorderRadius.circular(2)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

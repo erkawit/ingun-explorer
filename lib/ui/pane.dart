@@ -11,6 +11,7 @@ import '../core/natural.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
+import 'band.dart';
 import 'dialogs.dart';
 import 'nearby.dart';
 import 'drag.dart';
@@ -194,29 +195,39 @@ class PaneView extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context).scale(1);
     return Scrollbar(
       controller: pane.scroll,
-      child: ListView.builder(
-        controller: pane.scroll,
-        // A fixed height lets a folder of any size scroll at full speed.
-        itemExtent: rowHeight(scale),
-        itemCount: pane.entries.length,
-        itemBuilder: (context, i) => _Item(key: ValueKey(pane.entries[i].path), pane: pane, index: i),
+      child: _band(
+        (area, _) => rowsIn(area, rowHeight(scale), pane.entries.length),
+        ListView.builder(
+          controller: pane.scroll,
+          // A fixed height lets a folder of any size scroll at full speed.
+          itemExtent: rowHeight(scale),
+          itemCount: pane.entries.length,
+          itemBuilder: (context, i) => _Item(key: ValueKey(pane.entries[i].path), pane: pane, index: i),
+        ),
       ),
     );
   }
+
+  Widget _band(Iterable<int> Function(Rect area, double width) hits, Widget list) =>
+      touchUi ? list : SelectionBand(pane: pane, hits: hits, child: list);
 
   static double rowHeight(double scale) => touchUi ? 22 + 34 * scale : 10 + 22 * scale;
 
   Widget _grid(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(1);
+    final layout = SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 124, mainAxisExtent: 92 + 38 * scale, crossAxisSpacing: 4, mainAxisSpacing: 4);
     return Scrollbar(
       controller: pane.scroll,
-      child: GridView.builder(
-        controller: pane.scroll,
-        padding: const EdgeInsets.all(8),
-        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 124, mainAxisExtent: 92 + 38 * scale, crossAxisSpacing: 4, mainAxisSpacing: 4),
-        itemCount: pane.entries.length,
-        itemBuilder: (context, i) => _Item(key: ValueKey(pane.entries[i].path), pane: pane, index: i, tile: true),
+      child: _band(
+        (area, width) => tilesIn(area, layout, 8, width, pane.entries.length),
+        GridView.builder(
+          controller: pane.scroll,
+          padding: const EdgeInsets.all(8),
+          gridDelegate: layout,
+          itemCount: pane.entries.length,
+          itemBuilder: (context, i) => _Item(key: ValueKey(pane.entries[i].path), pane: pane, index: i, tile: true),
+        ),
       ),
     );
   }
@@ -286,6 +297,7 @@ class _ItemState extends State<_Item> {
   bool _hover = false;
   int _lastTap = 0;
   bool _late = false;
+  final _iconKey = GlobalKey(), _nameKey = GlobalKey();
 
   Pane get pane => widget.pane;
 
@@ -310,6 +322,14 @@ class _ItemState extends State<_Item> {
     if (_late && !twice) {
       pane.click(widget.index);
     }
+  }
+
+  /// A selected item moves from anywhere on it. Any other moves by its icon or
+  /// its name; pulling on the empty part draws a selection instead.
+  bool _grabs(Entry e, Offset at) {
+    if (touchUi || pane.selected.contains(e.path)) return true;
+    final parts = [_iconKey, _nameKey].map((k) => k.currentContext?.findRenderObject()).whereType<RenderBox>();
+    return parts.isEmpty || parts.any((b) => (Offset.zero & b.size).inflate(4).contains(b.globalToLocal(at)));
   }
 
   void _down(PointerDownEvent ev, Entry e) {
@@ -351,6 +371,7 @@ class _ItemState extends State<_Item> {
     );
     if (e.isDir) w = DropZone(radius: 6, target: () => (pane.conn, e.path), child: w);
     w = FileDrag(
+      grabs: (at) => _grabs(e, at),
       // Asked for before onStart has selected an unselected row.
       files: () => DragFiles.lazy(
           () => pane.selected.contains(e.path) ? pane.selection : [if (touchUi) ...pane.selection, e], pane.conn),
@@ -401,9 +422,14 @@ class _ItemState extends State<_Item> {
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Row(children: [
-            _icon(e, touchUi ? 30 : 20),
+            KeyedSubtree(key: _iconKey, child: _icon(e, touchUi ? 30 : 20)),
             const SizedBox(width: 8),
-            Expanded(child: Text(e.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5))),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(e.name, key: _nameKey, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5)),
+              ),
+            ),
             if (c.type > 0) cell(c.type, e.isDir ? tr('folder') : e.ext.toUpperCase()),
             if (c.size > 0) cell(c.size, e.isDir ? '' : formatSize(e.size), end: true),
             if (c.date > 0) cell(c.date, formatDate(e.modified)),
@@ -442,9 +468,9 @@ class _ItemState extends State<_Item> {
         child: Padding(
           padding: const EdgeInsets.all(6),
           child: Column(children: [
-            Expanded(child: LayoutBuilder(builder: (_, b) => Center(child: _icon(e, b.maxHeight.clamp(20, 200))))),
+            Expanded(child: LayoutBuilder(builder: (_, b) => Center(child: KeyedSubtree(key: _iconKey, child: _icon(e, b.maxHeight.clamp(20, 200)))))),
             const SizedBox(height: 4),
-            Text(e.name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, height: 1.25)),
+            Text(e.name, key: _nameKey, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, height: 1.25)),
           ]),
         ),
       );

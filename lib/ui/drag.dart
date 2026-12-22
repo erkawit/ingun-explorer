@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -226,8 +227,11 @@ class _NativeDropsState extends State<NativeDrops> {
 /// Makes a row draggable. Leaving the window (PC) or being in split screen
 /// (Android) turns the drag into a system one, so other programs can take it.
 class FileDrag extends StatefulWidget {
-  const FileDrag({super.key, required this.files, required this.child, this.onStart});
+  const FileDrag({super.key, required this.files, required this.child, this.onStart, this.grabs});
   final DragFiles Function() files;
+
+  /// Whether a press at this place may start a drag; everywhere if null.
+  final bool Function(Offset global)? grabs;
   final VoidCallback? onStart;
   final Widget child;
   @override
@@ -271,7 +275,8 @@ class _FileDragState extends State<FileDrag> {
         child: widget.child,
       );
     }
-    return Draggable<DragFiles>(
+    return _MouseDrag(
+      grabs: (at) => widget.grabs?.call(at) ?? true,
       data: widget.files(),
       dragAnchorStrategy: pointerDragAnchorStrategy,
       feedback: feedback,
@@ -288,4 +293,28 @@ class _FileDragState extends State<FileDrag> {
       child: widget.child,
     );
   }
+}
+
+class _MouseDrag extends Draggable<DragFiles> {
+  const _MouseDrag({
+    required this.grabs,
+    required super.data,
+    required super.feedback,
+    required super.child,
+    super.dragAnchorStrategy,
+    super.onDragStarted,
+    super.onDragUpdate,
+  });
+  final bool Function(Offset global) grabs;
+
+  @override
+  MultiDragGestureRecognizer createRecognizer(GestureMultiDragStartCallback onStart) => _GrabRecognizer(grabs)..onStart = onStart;
+}
+
+class _GrabRecognizer extends ImmediateMultiDragGestureRecognizer {
+  _GrabRecognizer(this.grabs);
+  final bool Function(Offset global) grabs;
+
+  @override
+  bool isPointerAllowed(PointerDownEvent event) => super.isPointerAllowed(event) && grabs(event.position);
 }

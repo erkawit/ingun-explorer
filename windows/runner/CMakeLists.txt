@@ -31,6 +31,16 @@ target_compile_definitions(radio PRIVATE "NOMINMAX" "WIN32_LEAN_AND_MEAN")
 target_link_libraries(radio PUBLIC windowsapp wlanapi)
 target_link_libraries(${BINARY_NAME} PRIVATE radio)
 
+# The PDF preview. C++/WinRT reports trouble with exceptions, which the standard
+# settings switch off, and needs C++20 for its coroutines, so this part is
+# built on its own.
+add_library(pdf STATIC "pdf.cpp")
+target_compile_features(pdf PRIVATE cxx_std_20)
+target_compile_options(pdf PRIVATE /W4 /wd4100 /EHsc /permissive- /bigobj)
+target_compile_definitions(pdf PRIVATE "NOMINMAX" "WIN32_LEAN_AND_MEAN" "UNICODE" "_UNICODE")
+target_link_libraries(pdf PUBLIC windowsapp shcore)
+target_link_libraries(${BINARY_NAME} PRIVATE pdf)
+
 # Add preprocessor definitions for the build version.
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION=\"${FLUTTER_VERSION}\"")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_MAJOR=${FLUTTER_VERSION_MAJOR}")

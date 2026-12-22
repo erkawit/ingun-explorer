@@ -17,7 +17,7 @@ const EN = {
   f3:"SMB, FTP, FTPS, IP Transfer, proxies and batch rename were tested on Linux with the same code that runs on every system. SMB works up to version 2.1.", f1:"What the first version does", f2:"Feature",
   d1:"Download IngUn Explorer", w1:"Download the file and open it", w2:"If Windows SmartScreen says the publisher is unknown, check that the file came from this page, then choose More info and Run anyway",
   k1:"Download the .pkg file and open it to install", k2:"If macOS blocks it, open System Settings, Privacy & Security, and choose Open Anyway. Apple has not notarized the installer yet",
-  a1:"Download the APK and tap to open it", a2:"If asked, allow your browser to install apps. You can turn this off again afterwards", src:"Source code on GitHub", top:"Back to top"
+  a1:"Download the APK and tap to open it", a2:"If asked, allow your browser to install apps. You can turn this off again afterwards", dn:"One coffee buys this project a little more time...", db:"Donate with Buy Me a Coffee", src:"Source code on GitHub", top:"Back to top"
 };
 const nodes = [...document.querySelectorAll("[data-i]")], TH = {};
 nodes.forEach(n => TH[n.dataset.i] = n.textContent);
@@ -85,7 +85,6 @@ const PHONE = {
   "3-preview": ["แตะค้างเพื่อเลือกไฟล์ แล้วกดปุ่มดูด่วนเพื่อดูภาพหรือข้อความ", "Press and hold to select a file, then use the quick look button to see the image or text."]
 };
 const DEVICES = [["mac", "Mac", "Mac", "Mac"], ["windows", "Windows", "Windows", "Windows"], ["android", "มือถือ แท็บเล็ต", "Phone, tablet", "Android"]];
-const BACK = [2, 0, 0, 0, 0, 0, 0]; // scene shown on the larger computer behind, while the front one shows the chosen scene
 let scene = 0, device = 0;
 const shots = (box, i) => {
   const s = box.dataset.s, [img, , , t1, t2] = TOUR[i], dir = s === "mac" ? "" : s + "/", name = DEVICES.find(d => d[0] === s)[3];
@@ -103,7 +102,7 @@ const show = (i, focus) => {
   scene = i;
   [...$("tabs").children].forEach((b, n) => { b.setAttribute("aria-selected", n === i); b.tabIndex = n === i ? 0 : -1; if (n === i && focus) { b.focus({ preventScroll: true }); $("tabs").scrollTo({ left: b.offsetLeft - $("tabs").offsetLeft - ($("tabs").clientWidth - b.offsetWidth) / 2, behavior: "smooth" }) } });
   $("track").setAttribute("aria-labelledby", "tab" + i);
-  document.querySelectorAll("#track .shot").forEach(b => shots(b, b.hasAttribute("data-back") ? BACK[i] : i));
+  document.querySelectorAll("#track .shot").forEach(b => shots(b, i));
   about();
 };
 const slide = n => { device = Math.max(0, Math.min(DEVICES.length - 1, n)); $("track").scrollTo({ left: device * $("track").clientWidth, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); about() };

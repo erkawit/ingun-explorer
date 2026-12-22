@@ -267,16 +267,21 @@ class _SetupPageState extends State<SetupPage> with SingleTickerProviderStateMix
     ]);
   }
 
-  Widget _main(String text, VoidCallback f) => FilledButton(
-        onPressed: f,
-        autofocus: true,
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(150, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 26),
-          textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+  // Keyed by its text: a new button takes the focus again, where one reused
+  // from the step before would not.
+  Widget _main(String text, VoidCallback f) => _Focused(
+        key: ValueKey(text),
+        builder: (node) => FilledButton(
+          onPressed: f,
+          focusNode: node,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(150, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 26),
+            textStyle: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          child: Text(text),
         ),
-        child: Text(text),
       );
 
   Widget _quiet(String text, VoidCallback f) => TextButton(
@@ -367,4 +372,33 @@ class _SetupPageState extends State<SetupPage> with SingleTickerProviderStateMix
                 ]),
               ),
       );
+}
+
+/// Gives its button the keyboard as soon as it is on screen, whatever had it.
+class _Focused extends StatefulWidget {
+  const _Focused({super.key, required this.builder});
+  final Widget Function(FocusNode node) builder;
+  @override
+  State<_Focused> createState() => _FocusedState();
+}
+
+class _FocusedState extends State<_Focused> {
+  final _node = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _node.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_node);
 }

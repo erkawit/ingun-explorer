@@ -1,9 +1,15 @@
-# IngUn Explorer 1.1.0
+# IngUn Explorer 1.2.0
 
 - **CloudShare:** send files straight to devices around you. Drag them onto a device in the sidebar, or choose "Send with CloudShare", and the other side accepts. No pairing, no address, no shared network needed.
   - Devices find each other with Bluetooth, and over the network when they share one.
   - Files travel over Wi-Fi, encrypted. Without a common network, an Android phone or a Windows PC opens a temporary one for the transfer; two Macs link directly.
   - Both devices need IngUn Explorer open with CloudShare on.
+
+# IngUn Explorer 1.1.0
+
+- **Read documents in the preview:** PDF, Word, Excel, PowerPoint, OpenDocument, RTF and CSV files, without opening another app. PDF pages can be zoomed.
+- **Resize the preview:** drag the line beside it; double-click the line to go back.
+- **Select with the mouse:** pull a rectangle over files on Windows and Mac, then drag them all from anywhere on the selection. Ctrl, Command or Shift adds to it.
 
 # IngUn Explorer 1.0.1
 

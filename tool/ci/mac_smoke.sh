@@ -35,6 +35,7 @@ keys 'keystroke "f" using command down'
 keys 'keystroke "cover"' 3
 shot 3-search
 keys 'key code 53'
+for e in pdf docx pptx; do keys "keystroke \"sample.$e\""; keys 'key code 49' 4; shot "5-$e"; keys 'key code 53'; done
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 3
 shot 4-dark
 ps -o rss= -p $P | awk '{printf "Memory: %d MB\n", $1/1024}'
