@@ -12,6 +12,7 @@ import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
 import 'dialogs.dart';
+import 'nearby.dart';
 import 'drag.dart';
 import 'preview.dart';
 import 'theme.dart';
@@ -76,6 +77,7 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
       if (s.isNotEmpty) ...[
         const PopupMenuDivider(),
         item(tr(s.length > 1 ? 'batchRename' : 'rename'), Icons.drive_file_rename_outline, () => renameSelection(context, pane), keys: 'F2'),
+        item(tr('csSend'), Icons.wifi_tethering, () => showNearby(context, files: s, from: pane.conn)),
         if (Platform.isAndroid && pane.conn == null && s.every((e) => !e.isDir))
           item(tr('share'), Icons.share_outlined, () => Native.shareFiles([for (final e in s) e.path])),
         item(tr('delete'), Icons.delete_outline, () => confirmDelete(context, pane), keys: 'Del'),

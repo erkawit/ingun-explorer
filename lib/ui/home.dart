@@ -5,10 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide showSearch;
 
 import '../core/native.dart';
+import '../core/natural.dart';
 import '../core/transfer.dart';
 import '../i18n.dart';
 import '../state.dart';
 import 'dialogs.dart';
+import 'nearby.dart';
 import 'drag.dart';
 import 'pane.dart';
 import 'preview.dart';
@@ -449,6 +451,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           CheckedPopupMenuItem(value: () => app.setView(() => app.showHidden = !app.showHidden), checked: app.showHidden, child: Text(tr('hiddenFiles'))),
           const PopupMenuDivider(),
           PopupMenuItem(value: Native.secondWindow, child: Text(tr('secondWindow'))),
+          PopupMenuItem(value: () => showNearby(context, files: app.pane.selection, from: app.pane.conn), child: const Text('CloudShare')),
           PopupMenuItem(value: () => showShare(context), child: Text(tr('ipTransfer'))),
           PopupMenuItem(value: () => showSettings(context), child: Text(tr('settings'))),
         ],
@@ -456,7 +459,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Widget _progress() {
     final j = app.jobs.where((j) => j.state == JobState.running || j.state == JobState.paused).firstOrNull;
-    if (j == null) return const SizedBox();
+    if (j == null) return const _Incoming();
     final cs = Theme.of(context).colorScheme;
     return InkWell(
       onTap: () => showTransfers(context),
@@ -478,3 +481,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 }
 
+
+/// Files arriving from a nearby device.
+class _Incoming extends StatelessWidget {
+  const _Incoming();
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: app.share,
+        builder: (context, _) {
+          final i = app.share.incoming;
+          if (i == null) return const SizedBox();
+          final all = i.offer.bytes;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${tr('csReceiving', [i.offer.from])}   ${formatSize(i.bytes)} / ${formatSize(all)}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              const SizedBox(height: 4),
+              LinearProgressIndicator(value: all == 0 ? null : (i.bytes / all).clamp(0, 1).toDouble(), minHeight: 4, borderRadius: BorderRadius.circular(2)),
+            ]),
+          );
+        },
+      );
+}

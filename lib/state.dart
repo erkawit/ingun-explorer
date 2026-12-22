@@ -17,6 +17,7 @@ import 'core/search.dart';
 import 'core/transfer.dart';
 import 'core/trash.dart';
 import 'core/vfs.dart';
+import 'cloudshare.dart';
 import 'i18n.dart';
 
 enum SortKey { name, size, modified, type }
@@ -305,6 +306,11 @@ class AppState extends ChangeNotifier {
   int sharePort = 42042;
   String deviceName = '';
 
+  final share = CloudShare();
+
+  /// CloudShare was opened once, and with that switched on.
+  bool shareSeen = false;
+
   /// Messages for the snack bar.
   final messages = StreamController<String>.broadcast();
   void say(String s) => messages.add(s);
@@ -342,6 +348,7 @@ class AppState extends ChangeNotifier {
   }
 
   void startServices() {
+    if (share.on && volumes.isNotEmpty) unawaited(share.start());
     if (search.building || search.ready || volumes.isEmpty) return;
     search.onChange = notifyListeners;
     final roots = Platform.isLinux
@@ -371,6 +378,7 @@ class AppState extends ChangeNotifier {
       'theme': theme.name, 'textScale': textScale, 'bold': bold, 'language': language, 'hidden': showHidden,
       'grid': grid, 'preview': preview, 'sidebar': sidebar, 'sort': sort.name, 'desc': sortDesc,
       'share': {'folder': shareFolder, 'readOnly': shareReadOnly, 'port': sharePort},
+      'cloudShare': {'on': share.on, 'seen': shareSeen},
       'connections': [
         for (final c in connections) {...c.toJson(), 'secret': _secrets[c.id]?.$1 ?? '', 'proxySecret': _secrets[c.id]?.$2 ?? ''}
       ],
@@ -414,6 +422,9 @@ class AppState extends ChangeNotifier {
       shareFolder = sh['folder'] as String;
       shareReadOnly = sh['readOnly'] as bool;
       sharePort = sh['port'] as int;
+      final near = j['cloudShare'] as Map<String, dynamic>? ?? const {};
+      share.on = near['on'] == true;
+      shareSeen = near['seen'] == true;
       for (final c in (j['connections'] as List).cast<Map<String, dynamic>>()) {
         final s = ConnSpec.fromJson(c);
         _secrets[s.id] = (c['secret'] as String, c['proxySecret'] as String);
@@ -588,7 +599,7 @@ class AppState extends ChangeNotifier {
     try {
       await s.start();
       server = s;
-      _notice();
+      notice();
     } catch (e) {
       say(describeError(e));
     }
@@ -599,7 +610,7 @@ class AppState extends ChangeNotifier {
   Future<void> stopSharing() async {
     await server?.stop();
     server = null;
-    _notice();
+    notice();
     notifyListeners();
   }
 
@@ -618,7 +629,7 @@ class AppState extends ChangeNotifier {
     jobs.add(job);
     job.onChange = () {
       notifyListeners();
-      _notice();
+      notice();
     };
     notifyListeners();
     _pump();
@@ -648,8 +659,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Drops what was kept for a connection that will not come back.
+  void forget(ConnSpec c) => _vfs.remove(c.id)?.close();
+
   int _lastNotice = 0;
-  void _notice() {
+  void notice() {
     if (!Platform.isAndroid) return;
     final act = jobs.where((j) => j.active).toList();
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -657,7 +671,10 @@ class AppState extends ChangeNotifier {
     // Quick copies need no notification, nor the question for permission.
     if (act.isNotEmpty && act.every((j) => j.age.inMilliseconds < 1500)) return;
     _lastNotice = now;
-    if (act.isEmpty) {
+    final inn = share.incoming;
+    if (act.isEmpty && inn != null) {
+      unawaited(Native.transferNotice(tr('csReceiving', [inn.offer.from]), inn.offer.bytes == 0 ? 0 : (inn.bytes * 100 ~/ inn.offer.bytes).clamp(0, 100)));
+    } else if (act.isEmpty) {
       unawaited(Native.transferNotice(server == null ? null : tr('ipTransfer')));
     } else {
       final pr = act.first.progress;

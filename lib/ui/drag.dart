@@ -27,13 +27,16 @@ class DragFiles {
 /// A place files can be dropped on, both from inside the app and from other
 /// programs. Zones may nest (a folder row inside a pane); the innermost wins.
 class DropZone extends StatefulWidget {
-  const DropZone({super.key, required this.target, required this.child, this.radius = 0, this.accept});
+  const DropZone({super.key, required this.target, required this.child, this.radius = 0, this.accept, this.onFiles});
 
   /// Destination folder; null while nothing can be dropped here.
   final (ConnSpec?, String)? Function() target;
   final Widget child;
   final double radius;
   final bool Function(DragFiles)? accept;
+
+  /// Takes the files instead of copying them to [target].
+  final Future<void> Function(DragFiles)? onFiles;
   @override
   State<DropZone> createState() => _DropZoneState();
 }
@@ -94,7 +97,12 @@ class _DropZoneState extends State<DropZone> {
         onWillAcceptWithDetails: (d) => _ok(d.data),
         onAcceptWithDetails: (d) {
           final t = widget.target();
-          if (t != null) unawaited(dropFiles(context, d.data, t.$1, t.$2));
+          final take = widget.onFiles;
+          if (take != null) {
+            unawaited(take(d.data));
+          } else if (t != null) {
+            unawaited(dropFiles(context, d.data, t.$1, t.$2));
+          }
         },
         builder: (context, hot, _) {
           final on = hot.isNotEmpty || _native;
@@ -194,12 +202,20 @@ class _NativeDropsState extends State<NativeDrops> {
         return;
       }
       final items = [for (final x in paths) ?await LocalVfs().stat(x)];
+      final take = z?.widget.onFiles;
+      if (items.isNotEmpty && take != null) {
+        await take(DragFiles(items, null));
+        await Directory(dir).delete(recursive: true);
+        return;
+      }
       if (items.isNotEmpty) await app.transfer(items, null, t.$1, t.$2, move: true, record: false);
       return;
     }
     final items = [for (final x in paths) ?await LocalVfs().stat(x)];
     final d = DragFiles(items, null);
     if (items.isEmpty || z == null || !z._ok(d) || !mounted) return;
+    final take = z.widget.onFiles;
+    if (take != null) return take(d);
     await dropFiles(context, d, t.$1, t.$2, move: e.move);
   }
 

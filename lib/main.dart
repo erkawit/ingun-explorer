@@ -11,6 +11,7 @@ import 'i18n.dart';
 import 'setup/setup_page.dart';
 import 'state.dart';
 import 'ui/home.dart';
+import 'ui/nearby.dart';
 import 'ui/theme.dart';
 
 Future<void> main(List<String> args) async {
@@ -83,7 +84,7 @@ class _IngUnAppState extends State<IngUnApp> with WidgetsBindingObserver {
                   textScaler: TextScaler.linear((mq.textScaler.scale(100) / 100 * app.textScale).clamp(0.7, 2.4)),
                   boldText: mq.boldText || app.bold,
                 ),
-                child: child!,
+                child: NearbyPrompts(child: child!),
               );
             },
             home: const HomePage(),

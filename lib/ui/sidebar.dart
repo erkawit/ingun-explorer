@@ -9,6 +9,7 @@ import '../i18n.dart';
 import '../state.dart';
 import 'dialogs.dart';
 import 'drag.dart';
+import 'nearby.dart';
 import 'pane.dart';
 import 'sheets.dart';
 
@@ -104,8 +105,34 @@ class Sidebar extends StatelessWidget {
                 child: Icon(Icons.more_horiz, size: 16, color: cs.onSurfaceVariant),
               ),
             ),
+          _title(context, 'CloudShare'),
+          ListenableBuilder(
+            listenable: app.share,
+            builder: (context, _) => Column(children: [
+              for (final d in app.share.devices)
+                _Row(
+                  icon: systemIcon(d.system),
+                  label: d.name,
+                  onTap: () {
+                    onPick?.call();
+                    final s = app.pane.selection;
+                    s.isEmpty ? showNearby(context) : app.share.send(d, s, app.pane.conn);
+                  },
+                  drop: () => (_nearby, '/'),
+                  onFiles: (f) => app.share.send(d, f.entries, f.conn),
+                ),
+              _Row(
+                  icon: Icons.radar,
+                  label: tr('nearby'),
+                  selected: app.share.on,
+                  onTap: () {
+                    onPick?.call();
+                    showNearby(context);
+                  }),
+            ]),
+          ),
           _Row(
-              icon: Icons.wifi_tethering,
+              icon: Icons.lan_outlined,
               label: tr('ipTransfer'),
               selected: app.server != null,
               onTap: () {
@@ -179,8 +206,11 @@ class Sidebar extends StatelessWidget {
   }
 }
 
+/// Stands for "another device" where a drop asks for its destination.
+final _nearby = ConnSpec(id: 'nearby', kind: ConnKind.peer);
+
 class _Row extends StatelessWidget {
-  const _Row({required this.icon, required this.label, required this.onTap, this.selected = false, this.trailing, this.onMiddle, this.drop});
+  const _Row({required this.icon, required this.label, required this.onTap, this.selected = false, this.trailing, this.onMiddle, this.drop, this.onFiles});
   final IconData icon;
   final String label;
   final bool selected;
@@ -188,6 +218,7 @@ class _Row extends StatelessWidget {
   final VoidCallback? onMiddle;
   final Widget? trailing;
   final (ConnSpec?, String)? Function()? drop;
+  final Future<void> Function(DragFiles)? onFiles;
 
   @override
   Widget build(BuildContext context) {
@@ -217,6 +248,6 @@ class _Row extends StatelessWidget {
         ),
       ),
     );
-    return drop == null ? w : DropZone(radius: 7, target: drop!, child: w);
+    return drop == null ? w : DropZone(radius: 7, target: drop!, onFiles: onFiles, child: w);
   }
 }
