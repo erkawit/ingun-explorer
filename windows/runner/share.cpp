@@ -1,6 +1,7 @@
 #include "share.h"
 
 #include <windows.h>
+#include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl_core.h>
 #include <cstdlib>
