@@ -123,7 +123,7 @@ void main() {
       expect(File(target).lengthSync(), lessThan(big.length));
       expect(seen.every((x) => x >= 0 && x <= 1), isTrue);
       if (Platform.isLinux || Platform.isMacOS) {
-        final t = Process.runSync('unzip', ['-t', target]);
+        final t = Process.runSync('unzip', ['-tq', target], stdoutEncoding: latin1);
         expect(t.exitCode, 0, reason: '${t.stdout}${t.stderr}');
         final py = Process.runSync('python3', ['-c', 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print(len(z.namelist()))', target]);
         expect('${py.stdout}'.trim(), '7', reason: '${py.stderr}');
