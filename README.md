@@ -1,3 +1,5 @@
+<img src="design/logo-mark.png" width="120" alt="">
+
 # IngUn Explorer
 
 โปรแกรมจัดการไฟล์สำหรับ Windows และ Android ที่เน้นความเร็ว หน้าตาสะอาด และโอนไฟล์ได้ทุกช่องทาง

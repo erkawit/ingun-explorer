@@ -41,6 +41,7 @@ tap ค้นหา; adb shell input text cover; shot 8-search 3
 adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 2
 adb shell am start -n $P/.MainActivity
 tap เพิ่มเติม; tap 'โอนผ่าน IP'; shot 9-ip-transfer
+adb shell input keyevent HOME; sleep 2; adb shell input swipe 540 1900 540 500 300; shot 10-launcher 3
 alive
 # Everything the app logged, to catch errors the pictures do not show.
 adb logcat -d -s flutter:V AndroidRuntime:E > shots/log.txt
