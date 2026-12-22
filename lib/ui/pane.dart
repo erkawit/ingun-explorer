@@ -14,6 +14,7 @@ import '../state.dart';
 import 'dialogs.dart';
 import 'drag.dart';
 import 'preview.dart';
+import 'share.dart';
 import 'theme.dart';
 import 'keys.dart';
 
@@ -38,11 +39,11 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
   final tab = app.tab;
   final one = s.length == 1 ? s.first : null;
   final canPaste = !pane.isHome && (app.clip != null || Platform.isWindows || Platform.isMacOS);
-  PopupMenuItem<VoidCallback> item(String label, IconData icon, VoidCallback f, {String? keys}) => PopupMenuItem(
+  PopupMenuItem<VoidCallback> item(String label, IconData icon, VoidCallback f, {String? keys, Color? color}) => PopupMenuItem(
         value: f,
         height: touchUi ? 46 : 34,
         child: Row(children: [
-          Icon(icon, size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          Icon(icon, size: 18, color: color ?? Theme.of(context).colorScheme.onSurfaceVariant),
           const SizedBox(width: 12),
           Expanded(child: Text(label)),
           if (keys != null && !touchUi) Text(keysText(keys), style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
@@ -76,9 +77,10 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
       if (s.isNotEmpty) ...[
         const PopupMenuDivider(),
         item(tr(s.length > 1 ? 'batchRename' : 'rename'), Icons.drive_file_rename_outline, () => renameSelection(context, pane), keys: 'F2'),
-        if (Platform.isAndroid && pane.conn == null && s.every((e) => !e.isDir))
-          item(tr('share'), Icons.share_outlined, () => Native.shareFiles([for (final e in s) e.path])),
         item(tr('delete'), Icons.delete_outline, () => confirmDelete(context, pane), keys: 'Del'),
+        const PopupMenuDivider(),
+        for (final (label, icon, color, run) in shareActions)
+          if (icon != Icons.copy) item(label, icon, () => run(context, pane), color: color),
       ] else if (!pane.isHome) ...[
         item(tr('newFolder'), Icons.create_new_folder_outlined, () => newFolderIn(context, pane), keys: 'Ctrl+Shift+N'),
         item(tr('selectAll'), Icons.select_all, pane.selectAll, keys: 'Ctrl+A'),

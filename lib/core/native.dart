@@ -99,7 +99,6 @@ class Native {
   static Future<void> minimizeWindow() => _call('minimizeWindow');
   static Future<String?> pickFolder(String start) => _call<String>('pickFolder', {'path': start});
 
-  static Future<void> shareFiles(List<String> paths) => _call('share', {'paths': paths});
   static Future<void> secondWindow() async {
     if (Platform.isWindows) {
       await Process.start(Platform.resolvedExecutable, [], mode: ProcessStartMode.detached);

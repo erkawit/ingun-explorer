@@ -63,6 +63,11 @@ final class Native: NSObject, NSDraggingSource {
       if let e = NSApp.currentEvent { view?.window?.performDrag(with: e) }
     case "deviceName": result(Host.current().localizedName ?? ProcessInfo.processInfo.hostName)
     case "thumb": thumbnail(path, a["size"] as? Int ?? 256, result)
+    case "openApp": result(Share.open(a["app"] as? String ?? ""))
+    case "shareSheet": result(Share.sheet(paths, in: view))
+    case "mailTo":
+      result(Share.mail(paths, to: a["to"] as? [String] ?? [], subject: a["subject"] as? String ?? "", text: a["text"] as? String ?? ""))
+    case "openUrl": result(Share.url(a["url"] as? String ?? ""))
     case "startDrag":
       // Answer first; the drag then follows the mouse on its own.
       result(nil)

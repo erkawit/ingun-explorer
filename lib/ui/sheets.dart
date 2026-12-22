@@ -16,6 +16,8 @@ import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
 import 'dialogs.dart';
+import 'share.dart';
+import 'share_text.dart';
 import 'theme.dart';
 
 const appVersion = '1.0.1';
@@ -80,6 +82,9 @@ Future<void> showSettings(BuildContext context) => _panel(
             ),
             const SizedBox(height: 8),
             SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('hiddenFiles')), value: app.showHidden, onChanged: (v) => app.setView(() => app.showHidden = v)),
+            label(ts('accounts')),
+            const ShareAccountsList(),
+            const SizedBox(height: 12),
             const Divider(),
             ListTile(
               contentPadding: EdgeInsets.zero,
