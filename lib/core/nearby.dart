@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:path/path.dart' as p;
 
 import 'device_id.dart';
+import 'door.dart';
 import 'peer.dart';
 import 'radio.dart';
 import 'transfer.dart' show partSuffix;
@@ -98,7 +98,7 @@ class Incoming {
 
   /// Where the files ended up.
   List<String> saved = [];
-  late final PeerServer _server;
+  final String _key = _random(24).toUpperCase();
   Timer? _idle;
 }
 
@@ -135,7 +135,7 @@ class NearbyService {
   static const _quiet = Duration(minutes: 2);
   static const _patience = Duration(minutes: 1);
 
-  HttpServer? _http;
+  Door? _door;
   RawDatagramSocket? _ear;
   Timer? _beacon;
   bool _visible = true;
@@ -144,20 +144,25 @@ class NearbyService {
   final devices = <String, NearbyDevice>{};
   Offer? _open;
 
-  int get port => _http?.port ?? 0;
-  bool get running => _http != null;
+  int get port => _door?.port ?? 0;
+  bool get running => _door != null;
 
   Future<NearbyDevice> self() async =>
       NearbyDevice(fingerprint: id.fingerprint, name: name, system: system, port: port, addresses: await localAddresses(), hosting: radio?.hosting ?? 0);
 
   /// With [visible] off the device only looks for others.
   Future<void> start({bool beacon = true, bool visible = true, bool ask = false}) async {
-    if (_http != null) return;
+    if (_door != null) return;
     _visible = visible;
-    final h = await HttpServer.bindSecure(InternetAddress.anyIPv4, 0, id.context);
-    h.autoCompress = false;
-    _http = h;
-    h.listen((r) => unawaited(_handle(r)), onError: (Object _) {});
+    final h = await Door.open(id, (m) => _answer(m, private: true));
+    h.onBytes = (session, n) {
+      final s = _sessions[session];
+      if (s == null) return;
+      s.bytes = n;
+      _rest(s);
+      onIncoming?.call(s);
+    };
+    _door = h;
     _beacon = Timer.periodic(const Duration(seconds: 2), (_) => _tick(beacon));
     if (beacon) await _listen();
     unawaited(_tick(beacon));
@@ -265,13 +270,12 @@ class NearbyService {
     _ear?.close();
     _ear = null;
     if (_open != null) _close(_open!);
-    final h = _http;
-    _http = null;
     await radio?.stop();
     for (final k in _sessions.keys.toList()) {
       await _finish(k, complete: false);
     }
-    await h?.close(force: true);
+    _door?.close();
+    _door = null;
     devices.clear();
     radioState = RadioState.off;
   }
@@ -431,36 +435,6 @@ class NearbyService {
 
   // ---- receiving
 
-  Future<void> _handle(HttpRequest r) async {
-    final s = _sessions[r.headers.value(sessionHeader)];
-    if (s != null) {
-      _rest(s);
-      return s._server.handle(r);
-    }
-    final res = r.response;
-    try {
-      if (r.method != 'POST' || r.uri.path != '/nearby') {
-        res.statusCode = 404;
-      } else {
-        final raw = BytesBuilder();
-        await for (final d in r) {
-          raw.add(d);
-          if (raw.length > 8192) throw const FormatException();
-        }
-        final m = jsonDecode(utf8.decode(raw.takeBytes())) as Map<String, dynamic>;
-        res.write(jsonEncode(await _answer(m, private: true)));
-      }
-    } catch (_) {
-      try {
-        res.statusCode = 400;
-      } catch (_) {}
-    } finally {
-      try {
-        await res.close();
-      } catch (_) {}
-    }
-  }
-
   /// Answers one message. [private] tells that it came over the encrypted
   /// link; Bluetooth messages can be overheard, so no secret goes that way.
   Future<Map<String, Object?>> _answer(Map<String, dynamic> m, {bool private = false}) async {
@@ -516,7 +490,7 @@ class NearbyService {
       case 'claim' when private && o != null && o._yes == true && _hash(m['ticket'] as String) == o._ticket:
         _open = null;
         return _session(o);
-      case 'finish' when private && _sessions[m['session']]?._server.code == m['key'] && m['key'] != null:
+      case 'finish' when private && _sessions[m['session']]?._key == m['key'] && m['key'] != null:
         await _finish(m['session'] as String, complete: m['complete'] == true);
         return {'ok': true};
     }
@@ -541,23 +515,13 @@ class NearbyService {
   Map<String, Object?> _session(Offer o) {
     final session = _random(24), dest = Directory(folder())..createSync(recursive: true);
     final s = Incoming._(o, dest.createTempSync('.ingun-'));
-    s._server = PeerServer(
-        root: s.dir.path,
-        // Pairing codes compare in capitals.
-        code: _random(24).toUpperCase(),
-        deviceName: name,
-        onBytes: (n) {
-          s.bytes += n;
-          _rest(s);
-          onIncoming?.call(s);
-        },
-        // Files may grow a little between the offer and the sending, and a
-        // broken transfer starts over.
-        limit: o.bytes * 3 + (64 << 20));
+    // Files may grow a little between the offer and the sending, and a broken
+    // transfer starts over.
+    _door!.allow(session, folder: s.dir.path, key: s._key, name: name, limit: o.bytes * 3 + (64 << 20));
     _sessions[session] = s;
     _rest(s);
     onIncoming?.call(s);
-    return {'session': session, 'key': s._server.code};
+    return {'session': session, 'key': s._key};
   }
 
   /// Ends a transfer that has gone silent, keeping what arrived whole.
@@ -572,6 +536,7 @@ class NearbyService {
   Future<void> _finish(String key, {required bool complete}) async {
     final s = _sessions.remove(key);
     if (s == null) return;
+    _door?.end(key);
     s._idle?.cancel();
     Timer(const Duration(seconds: 1), _unlink);
     final to = s.dir.parent.path;
