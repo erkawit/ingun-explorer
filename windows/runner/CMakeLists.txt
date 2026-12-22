@@ -21,6 +21,15 @@ add_executable(${BINARY_NAME} WIN32
 # that need different build settings.
 apply_standard_settings(${BINARY_NAME})
 
+# CloudShare's Bluetooth and Wi-Fi. C++/WinRT reports trouble with exceptions,
+# which the standard settings switch off, so this part is built on its own.
+add_library(radio STATIC "radio.cpp")
+target_compile_features(radio PUBLIC cxx_std_17)
+target_compile_options(radio PRIVATE /W4 /wd4100 /EHsc /permissive- /bigobj)
+target_compile_definitions(radio PRIVATE "NOMINMAX" "WIN32_LEAN_AND_MEAN")
+target_link_libraries(radio PUBLIC windowsapp wlanapi)
+target_link_libraries(${BINARY_NAME} PRIVATE radio)
+
 # Add preprocessor definitions for the build version.
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION=\"${FLUTTER_VERSION}\"")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_MAJOR=${FLUTTER_VERSION_MAJOR}")

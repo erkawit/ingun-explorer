@@ -57,12 +57,14 @@ class MainActivity : FlutterActivity() {
     private val pool = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
     private lateinit var channel: MethodChannel
+    private var radio: Radio? = null
     private val drops = HashMap<Int, Pair<List<Uri>, DragAndDropPermissions?>>()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ingun/native")
         channel.setMethodCallHandler(::onCall)
+        radio = Radio(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ingun/radio"))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,7 +72,23 @@ class MainActivity : FlutterActivity() {
         window.decorView.setOnDragListener(::onDrag)
     }
 
+    override fun onStart() {
+        super.onStart()
+        radio?.foreground(true)
+    }
+
+    override fun onStop() {
+        radio?.foreground(false)
+        super.onStop()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == Radio.PERMISSIONS) radio?.answered()
+    }
+
     override fun onDestroy() {
+        radio?.close()
         pool.shutdown()
         super.onDestroy()
     }

@@ -1,14 +1,62 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ingun_explorer/core/device_id.dart';
 import 'package:ingun_explorer/core/local_fs.dart';
 import 'package:ingun_explorer/core/nearby.dart';
 import 'package:ingun_explorer/core/peer.dart';
+import 'package:ingun_explorer/core/radio.dart';
 import 'package:ingun_explorer/core/transfer.dart';
 import 'package:ingun_explorer/core/vfs.dart';
 import 'package:path/path.dart' as p;
+
+/// Two radios in one room. The "network" appears when one hosts and the other
+/// joins: only then does the receiver give out an address that works.
+class FakeRadio extends Radio {
+  FakeRadio(this.hosting);
+  @override
+  final int hosting;
+  late FakeRadio other;
+  final log = <String>[];
+  bool joinWorks = true;
+  static bool up = false;
+  @override
+  Future<RadioState> start({required bool visible, required bool ask}) async => RadioState.on;
+  @override
+  Future<void> stop() async {}
+  @override
+  Future<Map<String, dynamic>> call(String radio, Map<String, Object?> message) async {
+    log.add('${message['do']}');
+    final bytes = utf8.encode(jsonEncode(message));
+    expect(bytes.length, lessThan(480), reason: 'fits one Bluetooth message: $message');
+    final answer = utf8.encode(jsonEncode(await other.onCall!(jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>)));
+    expect(answer.length, lessThan(480));
+    return jsonDecode(utf8.decode(answer)) as Map<String, dynamic>;
+  }
+
+  @override
+  Future<TempNet?> host() async {
+    log.add('hosting');
+    return TempNet('DIRECT-x', 'secret');
+  }
+
+  @override
+  Future<bool> join(TempNet net) async {
+    expect(net.password, 'secret');
+    log.add('joined');
+    return up = joinWorks;
+  }
+
+  @override
+  Future<void> leave() async => log.add('left');
+  @override
+  Future<int?> tunnel(String name) async => null;
+  @override
+  Future<void> expose(String name, int port) async {}
+}
 
 void main() {
   late Directory t;
@@ -54,7 +102,7 @@ void main() {
       if (i.done && !done.isCompleted) done.complete(i);
     };
     expect(await NearbyService.reach(target), '127.0.0.1');
-    final c = await a.offer(target, '127.0.0.1', count: 2, first: 'รูป.bin', bytes: 3000005, onCode: (x) => shown = x);
+    final c = await a.offer(target, count: 2, first: 'รูป.bin', bytes: 3000005, onCode: (x) => shown = x);
     expect(seen, shown);
     final vfs = LocalVfs();
     final job = TransferJob(JobSpec(sources: await vfs.list(src.path), from: null, to: c, destDir: '/', move: false), 'x');
@@ -73,14 +121,14 @@ void main() {
 
   test('a declined offer sends nothing', () async {
     b.onOffer = (o) => o.decline();
-    await expectLater(a.offer(target, '127.0.0.1', count: 1, first: 'x', bytes: 1), throwsA(isA<Declined>()));
+    await expectLater(a.offer(target, count: 1, first: 'x', bytes: 1), throwsA(isA<Declined>()));
     expect(Directory('${t.path}/in').listSync(), isEmpty);
   });
 
   test('withdrawing an offer closes the question', () async {
     final asked = Completer<Offer>(), stop = Completer<void>();
     b.onOffer = asked.complete;
-    final f = expectLater(a.offer(target, '127.0.0.1', count: 1, first: 'x', bytes: 1, cancelled: stop.future), throwsA(isA<Declined>()));
+    final f = expectLater(a.offer(target, count: 1, first: 'x', bytes: 1, cancelled: stop.future), throwsA(isA<Declined>()));
     final o = await asked.future;
     stop.complete();
     await f;
@@ -110,5 +158,68 @@ void main() {
     expect(a.devices.length, 1);
     a.found(NearbyDevice(fingerprint: a.id.fingerprint, name: 'me', system: 'linux', port: 1, addresses: []));
     expect(a.devices.length, 1);
+  });
+
+  for (final (mine, theirs, joins) in [(2, 0, 'receiver'), (0, 2, 'sender'), (1, 2, 'sender')]) {
+    test('without a shared network the $joins joins ($mine, $theirs)', () async {
+      FakeRadio.up = false;
+      final ra = FakeRadio(mine), rb = FakeRadio(theirs);
+      ra.other = rb;
+      rb.other = ra;
+      final x = NearbyService(id: DeviceId.create(), name: 'X' * 80, system: 'android', folder: () => '${t.path}/in', radio: ra);
+      final y = NearbyService(id: DeviceId.create(), name: 'ย' * 40, system: 'windows', folder: () => '${t.path}/in', radio: rb);
+      await x.start(beacon: false);
+      await y.start(beacon: false);
+      final d = NearbyDevice.parse((await y.self()).toJson()..['ips'] = ['127.0.0.9'])!
+        ..radio = 'y'
+        ..addresses = [];
+      y.onOffer = (o) => o.accept();
+      final steps = <SendStep>[];
+      final c = await x.offer(d, count: 1, first: 'ก' * 200, bytes: 1, onStep: steps.add);
+      expect(steps, [SendStep.asking, SendStep.linking]);
+      expect((joins == 'sender' ? ra : rb).log, contains('joined'));
+      expect((joins == 'sender' ? rb : ra).log, contains('hosting'));
+      expect(await Vfs.open(c).list('/'), isEmpty);
+      await x.finish(c, complete: true);
+      await Future<void>.delayed(const Duration(milliseconds: 1300));
+      expect(ra.log.last, 'left');
+      expect(rb.log.last, 'left');
+      await x.stop();
+      await y.stop();
+    });
+  }
+
+  test('a network that cannot be joined is reported', () async {
+    final ra = FakeRadio(2), rb = FakeRadio(0)..joinWorks = false;
+    ra.other = rb;
+    rb.other = ra;
+    final x = NearbyService(id: DeviceId.create(), name: 'X', system: 'android', folder: () => '${t.path}/in', radio: ra);
+    final y = NearbyService(id: DeviceId.create(), name: 'Y', system: 'macos', folder: () => '${t.path}/in', radio: rb);
+    await x.start(beacon: false);
+    await y.start(beacon: false);
+    final d = (await y.self())
+      ..radio = 'y'
+      ..addresses = [];
+    y.onOffer = (o) => o.accept();
+    await expectLater(x.offer(d, count: 1, first: 'f', bytes: 1), throwsA(isA<Unreachable>()));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(ra.log.last, 'left');
+    expect(rb.log.last, 'left');
+    await x.stop();
+    await y.stop();
+  });
+
+  test('secrets do not go over Bluetooth', () async {
+    final r = FakeRadio(0), q = FakeRadio(0);
+    r.other = q;
+    q.other = r;
+    final y = NearbyService(id: DeviceId.create(), name: 'Y', system: 'macos', folder: () => '${t.path}/in', radio: q);
+    await y.start(beacon: false);
+    y.onOffer = (o) => o.accept();
+    String h(String s) => sha256.convert(utf8.encode(s)).toString();
+    final hello = await r.call('y', {'do': 'hello', 'commit': h('n${h('t')}')});
+    await r.call('y', {'do': 'offer', 'id': hello['id'], 'nonce': 'n', 'ticket': h('t'), 'name': 'x', 'os': 'x', 'count': 1, 'first': 'f', 'bytes': 1});
+    expect(await r.call('y', {'do': 'claim', 'id': hello['id'], 'ticket': 't'}), isEmpty);
+    await y.stop();
   });
 }

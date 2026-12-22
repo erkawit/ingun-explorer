@@ -15,6 +15,7 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     Native.shared.attach(flutterViewController)
+    Radio.shared.attach(flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }

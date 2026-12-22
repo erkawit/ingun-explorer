@@ -40,6 +40,12 @@
 	<string>IngUn Explorer shows and organizes the files on this network drive.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>IngUn Explorer connects to file servers and other devices on your network.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>CloudShare uses Bluetooth to find nearby devices you can send files to.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_ingunshare._tcp</string>
+	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
