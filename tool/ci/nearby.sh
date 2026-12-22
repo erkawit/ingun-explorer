@@ -16,6 +16,7 @@ adb -s $B wait-for-device
 for i in $(seq 90); do [ "$(adb -s $B shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
 for s in $A $B; do
   adb -s $s shell settings put global hide_error_dialogs 1
+  adb -s $s shell settings put global transition_animation_scale 0
   adb -s $s install test.apk
   # Two phones are much for the runner, and a home screen that stops answering covers the app.
   adb -s $s shell pm disable-user --user 0 com.google.android.apps.nexuslauncher

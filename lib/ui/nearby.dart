@@ -211,7 +211,18 @@ class _Radar extends StatefulWidget {
 }
 
 class _RadarState extends State<_Radar> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
+  late final _c = AnimationController(vsync: this, duration: const Duration(seconds: 3));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Some people switch the system's animations off.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.value = 0.6;
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
 
   @override
   void dispose() {

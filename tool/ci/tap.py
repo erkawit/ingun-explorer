@@ -18,8 +18,8 @@ def find(want):
     seen = ""
     # The first reading only wakes the app's accessibility tree.
     for _ in range(8):
-        adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
-        seen = adb("exec-out", "cat", "/sdcard/ui.xml")
+        adb("shell", "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+        seen = adb("exec-out", "cat", "/sdcard/ui.xml") or seen
         for node in re.findall(r"<node[^>]*>", seen):
             text = " ".join(re.findall(r'(?:text|content-desc)="([^"]*)"', node))
             box = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
