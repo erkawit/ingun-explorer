@@ -73,3 +73,11 @@ Keys '^f'; Keys 'cover' 4; Shot '3-search'; Keys '{ESC}'
 $m = Get-Process -Id $p.Id
 "Memory: {0:N0} MB" -f ($m.WorkingSet64 / 1MB)
 Stop-Process $p
+# Once more with Windows set to dark.
+Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize AppsUseLightTheme 0
+$p = Start-Process build\windows\x64\runner\Release\IngUnExplorer.exe 'C:\Demo' -PassThru
+Start-Sleep 8
+if ($p.HasExited) { throw "The app closed with code $($p.ExitCode)" }
+(New-Object -ComObject WScript.Shell).AppActivate($p.Id) | Out-Null
+Keys 'cover' 1; Keys '^d'; Shot '4-dark'
+Stop-Process $p
