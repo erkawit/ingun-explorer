@@ -11,6 +11,8 @@
 namespace dt = winrt::Windows::ApplicationModel::DataTransfer;
 namespace st = winrt::Windows::Storage;
 
+#include <cstdio>
+static void Log(const char* s, long hr = 0) { FILE* f = nullptr; if (fopen_s(&f, "C:\\Users\\Public\\share.log", "a") == 0 && f) { fprintf(f, "%s %08lx\n", s, hr); fclose(f); } }
 namespace {
 
 winrt::event_token g_requested{};
@@ -28,14 +30,20 @@ winrt::fire_and_forget Show(HWND window, std::vector<std::wstring> paths, std::w
     // The window keeps one manager, so the files of the last time must go.
     if (g_requested) manager.DataRequested(g_requested);
     g_requested = manager.DataRequested([items, title](const dt::DataTransferManager&, const dt::DataRequestedEventArgs& e) {
+      Log("requested");
+      try {
       auto data = e.Request().Data();
       data.Properties().Title(title);
       data.SetStorageItems(items, true);
       data.RequestedOperation(dt::DataPackageOperation::Copy);
+      Log("filled");
+      } catch (const winrt::hresult_error& x) { Log("handler", x.code()); }
     });
     winrt::check_hresult(interop->ShowShareUIForWindow(window));
     shown = true;
-  } catch (const winrt::hresult_error&) {
+    Log("shown");
+  } catch (const winrt::hresult_error& x) {
+    Log("failed", x.code());
   }
   // A file that could not be opened leaves us on another thread.
   co_await ui;
