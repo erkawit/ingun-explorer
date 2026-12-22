@@ -1,3 +1,10 @@
+# IngUn Explorer 1.2.0
+
+- **IP Transfer is encrypted:** each device first proves that it knows the code. Both devices need version 1.2.0 or newer.
+- **IP Transfer shares for download only** unless you switch that off.
+- **NAS and Windows shares:** connections with a name and password are signed, so nobody on the network can change files on the way. SMB 1 servers need "Allow old, less safe servers" in the connection's settings.
+- **Files from other devices** are marked, so Windows and macOS check them before they open. The settings can switch this off.
+
 # IngUn Explorer 1.1.0
 
 - **Read documents in the preview:** PDF, Word, Excel, PowerPoint, OpenDocument, RTF and CSV files, without opening another app. PDF pages can be zoomed.

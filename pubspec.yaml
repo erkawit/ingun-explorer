@@ -1,7 +1,7 @@
 name: ingun_explorer
 description: "IngUn Explorer: fast two-pane file manager for Windows, Mac and Android."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
-version: 1.1.0+3
+version: 1.2.0+4
 
 environment:
   sdk: ^3.14.4
@@ -12,6 +12,7 @@ dependencies:
   ffi: ^2.2.0
   path: ^1.9.1
   crypto: ^3.0.8
+  pointycastle: ^3.9.1
   xml: ^6.6.1
   path_provider: ^2.1.7
   smb_connect:

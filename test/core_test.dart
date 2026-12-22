@@ -5,7 +5,9 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ingun_explorer/core/ftp.dart';
+import 'package:ingun_explorer/core/device_id.dart';
 import 'package:ingun_explorer/core/local_fs.dart';
+import 'package:ingun_explorer/core/mark.dart';
 import 'package:ingun_explorer/core/natural.dart';
 import 'package:ingun_explorer/core/rename.dart';
 import 'package:ingun_explorer/core/search.dart';
@@ -283,6 +285,18 @@ void main() {
     expect(t.when, DateTime.utc(2026).millisecondsSinceEpoch);
   });
 
+  test('files from another device carry a mark, on the systems that check it', () async {
+    final dir = await Directory.systemTemp.createTemp('ingun');
+    addTearDown(() => dir.delete(recursive: true));
+    final f = await File(p.join(dir.path, 'a.txt')).writeAsString('x');
+    markForeign(f.path);
+    expect(await f.readAsString(), 'x');
+    if (Platform.isWindows) expect(File('${f.path}:Zone.Identifier').readAsStringSync(), contains('ZoneId=3'));
+    if (Platform.isMacOS) expect(Process.runSync('xattr', ['-p', 'com.apple.quarantine', f.path]).stdout, startsWith('0081;'));
+    final moved = await f.rename(p.join(dir.path, 'b.txt'));
+    if (Platform.isWindows) expect(File('${moved.path}:Zone.Identifier').existsSync(), isTrue);
+  });
+
   test('text in several encodings', () {
     expect(decodeText(Uint8List.fromList([0xFF, 0xFE, 0x01, 0x0E])), 'ก');
     expect(decodeText(Uint8List.fromList([0xA1, 0x41])), 'กA');
@@ -301,7 +315,8 @@ void main() {
       '../up.txt', '../../victim.txt', victim.path, '..', '.', '', 'x/y.txt', 'nul\u0000.txt',
       if (Platform.isWindows) ...[r'..\up.txt', r'..\..\victim.txt', r'C:\up.txt', 'C:up.txt', 'a.txt:stream', 'con', 'nul.txt'],
     ];
-    final server = await HttpServer.bind('127.0.0.1', 0);
+    final id = DeviceId.create();
+    final server = await HttpServer.bindSecure('127.0.0.1', 0, id.context);
     addTearDown(() => server.close(force: true));
     server.listen((r) async {
       final at = r.uri.queryParameters['path'] ?? '/';
@@ -315,7 +330,7 @@ void main() {
               : []));
       await r.response.close();
     });
-    final from = ConnSpec(id: 'x', kind: ConnKind.peer, host: '127.0.0.1', port: server.port, password: 'ABCD2345');
+    final from = ConnSpec(id: 'x', kind: ConnKind.peer, host: '127.0.0.1', port: server.port, password: 'ABCD2345', fingerprint: id.fingerprint);
     Future<JobResult> go(List<Entry> e, {List<String>? names}) =>
         CopyEngine(JobSpec(sources: e, from: from, to: null, destDir: into.path, move: false, conflict: Conflict.replace, names: names), (_) {}).run();
 

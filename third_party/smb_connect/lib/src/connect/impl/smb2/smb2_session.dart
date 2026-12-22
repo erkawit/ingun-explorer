@@ -103,6 +103,12 @@ class Smb2Session extends SmbSession {
             "Context is established SessionId=$sessionId (${sessionId.toRadixString(16)}), SessionKey=${sessionKey?.toHexString()}");
       }
       bool signed = response2.isSigned();
+      if (transport.isSigningEnforced() &&
+          (signingKey == null || response2.isLoggedInAsGuest())) {
+        throw SmbAuthException(
+            "The server let you in as a guest, which cannot be protected. "
+            "Check the name and password, or leave both empty");
+      }
       if (!anonymous && (isSignatureSetupRequired() || signed)) {
         if (signingKey != null) {
           Smb2SigningDigest dgst = Smb2SigningDigest(

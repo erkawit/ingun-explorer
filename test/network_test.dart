@@ -143,6 +143,59 @@ void main() {
     await v.close();
     await roundTrip(smb(), '/share');
   }, timeout: const Timeout(Duration(minutes: 2)));
+  test('SMB answers changed on the way are noticed', () async {
+    final s = await ServerSocket.bind('127.0.0.1', 0);
+    addTearDown(s.close);
+    void Function(Uint8List)? change;
+    var changed = 0;
+    s.listen((c) async {
+      final r = await Socket.connect('127.0.0.1', 4445);
+      c.listen(r.add, onDone: r.destroy, onError: (_) => r.destroy());
+      r.listen((d) {
+        if (change != null && d.length > 5000 && d[4] == 0xFE) {
+          d = Uint8List.fromList(d);
+          change(d);
+          changed++;
+        }
+        c.add(d);
+      }, onDone: c.destroy, onError: (_) => c.destroy());
+    });
+    final data = Uint8List(60000);
+    for (final how in <void Function(Uint8List)?>[
+      null,
+      (d) => d[d.length - 100] ^= 1,
+      // Claims not to be signed.
+      (d) => d[20] &= ~8,
+      // Claims to be a late answer.
+      (d) => d[20] = (d[20] & ~8) | 2,
+    ]) {
+      change = null;
+      final v = Vfs.open(smb()..port = s.port);
+      await v.write('/share/signed', Stream.value(data));
+      change = how;
+      final got = v.read('/share/signed').fold<int>(0, (a, b) => a + b.length).timeout(const Duration(seconds: 8));
+      how == null ? expect(await got, 60000) : await expectLater(got, throwsA(isNot(isA<TimeoutException>())));
+      await v.close().catchError((_) {});
+    }
+    expect(changed, greaterThanOrEqualTo(3));
+  }, timeout: const Timeout(Duration(minutes: 1)));
+  test('SMB guests are welcome only when asked for', () async {
+    Future<void> list(ConnSpec c) async {
+      final v = Vfs.open(c);
+      try {
+        expect(await v.list('/share'), isA<List<Entry>>());
+      } finally {
+        await v.close().catchError((_) {});
+      }
+    }
+
+    await list(smb()..user = ''..password = '');
+    await list(smb()..oldServer = true);
+    // The server turns a name it doesn't know into a guest.
+    await expectLater(list(smb()..user = 'nobody-here'), throwsA(isA<VfsException>().having((e) => e.message, 'message', contains('guest'))));
+    await list(smb()..user = 'nobody-here'..oldServer = true);
+    await expectLater(list(smb()..password = 'no'), throwsA(isA<VfsException>()));
+  });
   ConnSpec peer([String code = 'abcd2345']) =>
       ConnSpec(id: 'p', kind: ConnKind.peer, host: '127.0.0.1', port: server.port, password: code);
   test('IP transfer', () => roundTrip(peer(), '/'));
@@ -183,8 +236,8 @@ void main() {
 
   test('peer rejects wrong codes, replays and escapes', () async {
     await expectLater(Vfs.open(peer('WRONG')).list('/'), throwsA(isA<VfsException>()));
-    final h = HttpClient();
-    expect((await (await h.getUrl(Uri.parse('http://127.0.0.1:${server.port}/list?path=/'))).close()).statusCode, 403);
+    final h = HttpClient()..badCertificateCallback = (_, _, _) => true;
+    expect((await (await h.getUrl(Uri.parse('https://127.0.0.1:${server.port}/list?path=/'))).close()).statusCode, 403);
     await File(p.join(tmp.path, 'secret')).writeAsString('x');
     await Link(p.join(server.root, 'out')).create(tmp.path);
     final v = Vfs.open(peer());
