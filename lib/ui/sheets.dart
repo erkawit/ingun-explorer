@@ -20,7 +20,7 @@ import 'share.dart';
 import 'share_text.dart';
 import 'theme.dart';
 
-const appVersion = '1.1.0';
+const appVersion = '1.2.0';
 
 Future<void> _panel(BuildContext context, String title, Widget child, {double width = 480, List<Widget> actions = const []}) => showDialog<void>(
       context: context,
@@ -296,7 +296,7 @@ class _ShareState extends State<_Share> {
                 decoration: BoxDecoration(color: cs.primary.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(10)),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(tr('pairingCode'), style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-                  SelectableText('${s.code.substring(0, 4)} ${s.code.substring(4)}', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: 2)),
+                  SelectableText(groupedCode(s.code), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: 1.5)),
                   const SizedBox(height: 8),
                   Text(tr('address'), style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
                   for (final ip in _ips) SelectableText('$ip:${s.port}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),

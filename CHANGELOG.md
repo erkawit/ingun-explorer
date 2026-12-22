@@ -1,10 +1,16 @@
+# IngUn Explorer 1.2.0
+
+- **Share from the preview or the right-click menu:** Line, Telegram, email, any other app, copy, and compress to ZIP, for one file or many. Folders and files on a server work too.
+- **Saved accounts:** Telegram chats through your own bot, Gmail with an app password, and work mail over SMTP. Sign-ins are encrypted by the system and stay on the device.
+
 # IngUn Explorer 1.1.0
 
 - **Read documents in the preview:** PDF, Word, Excel, PowerPoint, OpenDocument, RTF and CSV files, without opening another app. PDF pages can be zoomed.
 - **Resize the preview:** drag the line beside it; double-click the line to go back.
 - **Select with the mouse:** pull a rectangle over files on Windows and Mac, then drag them all from anywhere on the selection. Ctrl, Command or Shift adds to it.
-- **Share from the preview or the right-click menu:** Line, Telegram, email, any other app, copy, and compress to ZIP, for one file or many. Folders and files on a server work too.
-- **Saved accounts:** Telegram chats through your own bot, Gmail with an app password, and work mail over SMTP. Sign-ins are encrypted by the system and stay on the device.
+- **Security:** fixes from our own security test. Everyone should update.
+- **IP Transfer:** pairing codes now have 16 characters. Type them with or without the spaces.
+- **Mac:** the disk image explains what to do if macOS blocks the app.
 
 # IngUn Explorer 1.0.1
 

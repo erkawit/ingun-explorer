@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -55,7 +56,10 @@ class Grid extends Block {
 }
 
 class GridCell {
-  GridCell(this.blocks, {this.span = 1, this.color});
+  GridCell(this.blocks, {int span = 1, this.color}) : span = span.clamp(1, mostCells);
+
+  /// Word allows no more in a row; a document may claim anything.
+  static const mostCells = 63;
   final List<Block> blocks;
   final int span;
   final int? color;
@@ -149,8 +153,18 @@ extension on XmlNode {
 }
 
 XmlDocument? _xml(Zip z, String name) {
-  final b = z.read(name);
+  // As a tree it takes some fifty times the memory.
+  final b = z.read(name, most: Platform.isAndroid ? 6 << 20 : 16 << 20);
   return b == null ? null : XmlDocument.parse(utf8.decode(b, allowMalformed: true));
+}
+
+/// A picture, or null if it is missing or too large to show.
+Uint8List? _image(Zip z, String name) {
+  try {
+    return z.read(name);
+  } on FormatException {
+    return null;
+  }
 }
 
 /// Links from one part to others, by id, as full paths.
@@ -450,7 +464,7 @@ class _Docx {
     for (final b in [...d.deep('blip'), ...d.deep('imagedata')]) {
       final to = _links0[b.at('embed') ?? b.at('id')];
       if (to == null || !_drawable(to)) continue;
-      final bytes = z.read(to);
+      final bytes = _image(z, to);
       if (bytes != null) after.add(Picture(bytes, width: wide == null ? null : wide / 12700));
     }
   }
@@ -468,7 +482,7 @@ class _Docx {
         if (merge == null || merge.at('val') == 'restart') _blocks(c, inside);
         cells.add(GridCell(inside, span: int.tryParse(pr?.kid('gridSpan')?.at('val') ?? '') ?? 1, color: _hex(pr?.kid('shd')?.at('fill'))));
       }
-      if (cells.isNotEmpty) rows.add(cells);
+      if (cells.isNotEmpty) rows.add(cells.take(GridCell.mostCells).toList());
     }
     if (rows.isNotEmpty) out.add(Grid(rows, widths.any((w) => w <= 0) ? const [] : widths));
   }
@@ -720,7 +734,7 @@ class _Pptx {
         case 'pic':
           final box = _box(e.path(['spPr', 'xfrm']), at), to = links[e.path(['blipFill', 'blip'])?.at('embed')];
           if (box == null || to == null || !_drawable(to)) continue;
-          final b = z.read(to);
+          final b = _image(z, to);
           if (b != null) out.add(SlideItem(box.$1, box.$2, box.$3, box.$4, picture: b));
         case 'graphicFrame':
           _frame(e, out, at);
@@ -932,7 +946,7 @@ class _Odf {
   void _picture(XmlElement f, List<Block> out) {
     final name = f.kid('image')?.at('href');
     if (name != null && _drawable(name)) {
-      final b = z.read(name);
+      final b = _image(z, name);
       if (b != null) out.add(Picture(b, width: _points(f.at('width'))));
     }
     final box = f.kid('text-box');
@@ -978,7 +992,7 @@ class _Odf {
               _blocks(c, inside, 0);
               cells.add(GridCell(inside, span: int.tryParse(c.at('number-columns-spanned') ?? '') ?? 1));
             }
-            if (cells.isNotEmpty) rows.add(cells);
+            if (cells.isNotEmpty) rows.add(cells.take(GridCell.mostCells).toList());
           }
           if (rows.isNotEmpty) out.add(Grid(rows, const []));
         case 'section' || 'text-box' || 'index-body' || 'table-of-content':
