@@ -23,6 +23,7 @@ void main() {
   // The test font is far wider than real text, so measure with a real one.
   setUpAll(() async {
     final f = File('${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf');
+    await (FontLoader('Anuphan')..addFont(File('assets/fonts/Anuphan-Regular.ttf').readAsBytes().then(ByteData.sublistView))).load();
     await (FontLoader('Roboto')..addFont(f.readAsBytes().then(ByteData.sublistView))).load();
   });
   setUp(() => app = AppState('/nowhere'));

@@ -2,6 +2,7 @@
 
 - New installers in the app's own style for Windows and Mac: an animated introduction, options, progress and a finish screen, in 12 languages, light and dark.
 - The Mac download is now a disk image, `IngUn-Explorer.dmg`. Open it and double-click the icon. `IngUn-Explorer.pkg` stays for managed Macs and scripts.
+- A loopless Thai typeface, Anuphan, throughout the app.
 - Transfer speed no longer jumps after short bursts.
 
 # IngUn Explorer 1.0.0

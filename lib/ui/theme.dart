@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/vfs.dart';
+import '../state.dart';
 
 ThemeData buildTheme(Brightness b) {
+  // Anuphan has no Cyrillic, and Russian in two styles would look broken.
+  final russian = app.lang == 'ru';
   final dark = b == Brightness.dark;
   final accent = dark ? const Color(0xFF5EEAD4) : const Color(0xFF0F766E);
   final cs = ColorScheme.fromSeed(seedColor: const Color(0xFF0F766E), brightness: b).copyWith(
@@ -19,6 +22,8 @@ ThemeData buildTheme(Brightness b) {
   );
   return ThemeData(
     colorScheme: cs,
+    fontFamily: russian ? null : 'Anuphan',
+    fontFamilyFallback: russian ? const ['Anuphan'] : null,
     brightness: b,
     scaffoldBackgroundColor: cs.surfaceContainerLow,
     splashFactory: NoSplash.splashFactory,

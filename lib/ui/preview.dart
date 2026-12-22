@@ -103,7 +103,7 @@ class _PreviewBodyState extends State<PreviewBody> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(14),
             child: SelectableText('${decodeText(b)}${e.size > b.length ? '\n…' : ''}',
-                style: const TextStyle(fontFamily: 'monospace', fontFamilyFallback: ['Consolas', 'Noto Sans Thai', 'Leelawadee UI'], fontSize: 13, height: 1.45)),
+                style: const TextStyle(fontFamily: 'monospace', fontFamilyFallback: ['Consolas', 'Menlo', 'Anuphan'], fontSize: 13, height: 1.45)),
           ),
         );
       }
