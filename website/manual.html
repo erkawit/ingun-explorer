@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>คู่มือใช้งาน IngUn Explorer</title>
+<meta name="description" content="คู่มือใช้งาน IngUn Explorer แบบอ่านง่ายและลองเล่นได้ ตั้งแต่ติดตั้ง ย้ายไฟล์สองแผง ค้นหา เปลี่ยนชื่อหลายไฟล์ ไปจนถึงต่อ NAS และส่งไฟล์ข้ามเครื่อง">
+<meta property="og:title" content="คู่มือใช้งาน IngUn Explorer">
+<meta property="og:description" content="อ่านง่าย ลองเล่นได้ สำหรับ Windows, Mac และ Android">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ingun-explorer.vercel.app/manual">
+<meta property="og:image" content="https://ingun-explorer.vercel.app/img/og.png">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="favicon-48.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/anuphan-thai-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="manual.css">
+<script>try{const t=localStorage.theme;if(t)document.documentElement.dataset.theme=t}catch{}</script>
+</head>
+<body>
+<a class="skip" href="#page" id="skip"></a>
+<header>
+  <a class="logo" href="/"><img src="img/logo.png" alt="" width="40" height="40"><span>IngUn <b>Explorer</b></span></a>
+  <span class="here" id="here"></span>
+  <a class="link" href="/#download" id="get"></a>
+  <button class="tog" id="lang" type="button"></button>
+  <button class="tog sq" id="theme" type="button"></button>
+</header>
+<div class="shell">
+  <aside id="side">
+    <div class="find"><input type="search" id="q" autocomplete="off" spellcheck="false"><button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="toc"></button></div>
+    <div id="toc">
+      <nav id="nav"></nav>
+      <div id="hits" hidden></div>
+      <div class="score" id="score"></div>
+    </div>
+  </aside>
+  <main id="page" tabindex="-1"></main>
+  <aside id="on"></aside>
+</div>
+<noscript><p style="padding:40px">คู่มือนี้ต้องเปิดใช้ JavaScript / This guide needs JavaScript. <a href="https://github.com/erkawit/ingun-explorer#readme">README</a></p></noscript>
+<script src="manual-text.js"></script>
+<script src="manual.js"></script>
+</body>
+</html>
