@@ -18,7 +18,28 @@ Start-Sleep 12
 if ($p.HasExited) { throw "The app closed with code $($p.ExitCode)" }
 (New-Object -ComObject WScript.Shell).AppActivate($p.Id) | Out-Null
 Shot '1-folder'
-function Keys($k, $wait = 2) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep $wait }
+Add-Type @'
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class Ui {
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr x);
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  // Real scan codes, as a keyboard sends; SendKeys leaves them out.
+  static void Key(byte vk, bool up) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), up ? 2u : 0u, UIntPtr.Zero); System.Threading.Thread.Sleep(30); }
+  public static void Press(byte mod, byte vk) { if (mod != 0) Key(mod, false); Key(vk, false); Key(vk, true); if (mod != 0) Key(mod, true); }
+  public static string Front() { var s = new StringBuilder(200); GetWindowText(GetForegroundWindow(), s, 200); return s.ToString(); }
+}
+'@
+"In front: $([Ui]::Front())"
+# '^d' is Ctrl+D, '%p' is Alt+P, '{ESC}' is Escape, anything else is typed.
+function Keys($k, $wait = 2) {
+  if ($k -eq '{ESC}') { [Ui]::Press(0, 27) }
+  elseif ($k[0] -eq '^') { [Ui]::Press(17, [byte][char]"$($k[1])".ToUpper()) }
+  elseif ($k[0] -eq '%') { [Ui]::Press(18, [byte][char]"$($k[1])".ToUpper()) }
+  else { foreach ($c in $k.ToUpper().ToCharArray()) { [Ui]::Press(0, [byte]$c) } }
+  Start-Sleep $wait
+}
 Keys '^d'; Keys 'cover' 1; Keys '%p' 3; Shot '2-two-panes'
 Keys '^c' 1
 $files = [Windows.Forms.Clipboard]::GetFileDropList()

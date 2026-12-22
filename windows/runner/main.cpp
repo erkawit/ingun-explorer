@@ -28,6 +28,19 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(60, 40);
   Win32Window::Size size(1280, 800);
+  // Small laptop screens: fit between the edges of the desktop. Create()
+  // scales these sizes, so measure in the same unscaled units.
+  RECT work;
+  if (SystemParametersInfo(SPI_GETWORKAREA, 0, &work, 0)) {
+    const double scale = GetDpiForSystem() / 96.0;
+    const auto w = static_cast<unsigned int>((work.right - work.left) / scale);
+    const auto h = static_cast<unsigned int>((work.bottom - work.top) / scale);
+    if (w < size.width + origin.x || h < size.height + origin.y) {
+      origin = Win32Window::Point(10, 10);
+      size.width = min(size.width, w - 20);
+      size.height = min(size.height, h - 20);
+    }
+  }
   if (!window.Create(L"IngUn Explorer", origin, size)) {
     return EXIT_FAILURE;
   }

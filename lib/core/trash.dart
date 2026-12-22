@@ -29,7 +29,8 @@ class Trash {
     for (final v in volumes) {
       if (p.isWithin(v, path) && v.length > best.length) best = v;
     }
-    return best.isEmpty ? p.dirname(path) : best;
+    // Ordinary users cannot write at the top of a Linux disk.
+    return best.isEmpty || best == '/' ? p.dirname(path) : best;
   }
 
   static Future<List<Trashed>> put(List<String> paths) async {
