@@ -21,7 +21,7 @@ class LanSystem {
       final r = await Process.run(
         Platform.isMacOS ? '/sbin/ping' : (Platform.isAndroid ? '/system/bin/ping' : 'ping'),
         // A Mac counts -W in milliseconds, the others in seconds.
-        ['-n', '-c', '1', '-W', Platform.isMacOS ? '900' : '1', ip],
+        ['-n', '-c', '1', '-W', ...(Platform.isMacOS ? ['900', '-t', '1'] : ['1']), ip],
         environment: {'LC_ALL': 'C'},
       );
       if (r.exitCode != 0) return null;
