@@ -65,7 +65,10 @@ C
 chown root "$D/vsftpd.conf"
 "${VSFTPD:-vsftpd}" "$D/vsftpd.conf"
 
-# A third one, which closes its data connections differently.
+# A third one, which closes its data connections differently. From 1.3.9 on,
+# its LIST and transfer commands are modules of their own.
+MODS=
+for m in ls xfer; do [ -f /usr/lib/proftpd/mod_$m.so ] && MODS+="LoadModule mod_$m.c"$'\n'; done
 cat > "$D/proftpd.conf" <<C
 ServerName test
 ServerType standalone
@@ -78,6 +81,7 @@ ScoreboardFile none
 RequireValidShell off
 ModulePath /usr/lib/proftpd
 LoadModule mod_tls.c
+$MODS
 AllowOverwrite on
 AllowStoreRestart on
 TLSEngine on

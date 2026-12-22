@@ -3,6 +3,8 @@
 #include <windows.h>
 #include <ole2.h>
 
+#include <algorithm>
+
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -37,8 +39,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     const auto h = static_cast<unsigned int>((work.bottom - work.top) / scale);
     if (w < size.width + origin.x || h < size.height + origin.y) {
       origin = Win32Window::Point(10, 10);
-      size.width = min(size.width, w - 20);
-      size.height = min(size.height, h - 20);
+      size.width = std::min(size.width, w - 20);
+      size.height = std::min(size.height, h - 20);
     }
   }
   if (!window.Create(L"IngUn Explorer", origin, size)) {
