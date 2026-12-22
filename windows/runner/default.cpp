@@ -14,7 +14,7 @@ constexpr wchar_t kWinE[] = L"Software\\Classes\\CLSID\\{52205fd8-5dfb-447d-801a
 constexpr wchar_t kUninstall[] =
     L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{6E1E2B57-3C0C-4E0B-9C53-1A6E0F2D7A41}_is1";
 
-std::wstring Shell(const wchar_t* kind) { return std::wstring(L"Software\\Classes\\") + kind + L"\\shell"; }
+std::wstring ShellKey(const wchar_t* kind) { return std::wstring(L"Software\\Classes\\") + kind + L"\\shell"; }
 std::wstring WinECommand() { return std::wstring(kWinE) + L"\\shell\\opennewwindow\\command"; }
 
 std::optional<std::wstring> Read(const std::wstring& key, const wchar_t* name) {
@@ -47,7 +47,7 @@ bool TurnOn() {
   const std::wstring exe = L"\"" + Exe() + L"\"";
   bool ok = true;
   for (const wchar_t* kind : {L"Directory", L"Drive"}) {
-    const std::wstring shell = Shell(kind), verb = shell + L"\\" + kVerb;
+    const std::wstring shell = ShellKey(kind), verb = shell + L"\\" + kVerb;
     auto before = Read(shell, nullptr);
     if (before && !before->empty() && *before != kVerb) Write(kSaved, kind, *before);
     // The command first: a default that names nothing would open nothing.
@@ -61,7 +61,7 @@ bool TurnOn() {
 
 void TurnOff() {
   for (const wchar_t* kind : {L"Directory", L"Drive"}) {
-    const std::wstring shell = Shell(kind);
+    const std::wstring shell = ShellKey(kind);
     // Someone may have chosen another program since; that choice stays.
     if (Read(shell, nullptr).value_or(L"") == kVerb) {
       auto before = Read(kSaved, kind);
@@ -99,7 +99,7 @@ bool DefaultAvailable() {
   return _wcsicmp(dir->c_str(), exe.substr(0, exe.rfind(L'\\') + 1).c_str()) == 0;
 }
 
-bool DefaultIsOn() { return Read(Shell(L"Directory"), nullptr).value_or(L"") == kVerb; }
+bool DefaultIsOn() { return Read(ShellKey(L"Directory"), nullptr).value_or(L"") == kVerb; }
 
 bool SetDefault(bool on) {
   if (on && !DefaultAvailable()) return false;
