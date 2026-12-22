@@ -1,12 +1,12 @@
 // Single place for release facts.
 // published: false hides every download link. Set it to true once the files are on the GitHub release.
 window.RELEASE = {
-  published: false,
+  published: true,
   repo: "https://github.com/erkawit/ingun-explorer",
   version: "1.0.0",
-  windows: { url: "https://github.com/erkawit/ingun-explorer/releases/latest/download/IngUn-Explorer-Setup.exe", portable: "https://github.com/erkawit/ingun-explorer/releases/latest/download/IngUn-Explorer-Portable.zip", size: "", requires: "Windows 10 (1809)+ 64-bit" },
+  windows: { url: "https://github.com/erkawit/ingun-explorer/releases/latest/download/IngUn-Explorer-Setup.exe", portable: "https://github.com/erkawit/ingun-explorer/releases/latest/download/IngUn-Explorer-Portable.zip", size: "12.2 MB", requires: "Windows 10 (1809)+ 64-bit" },
   mac: { url: "https://github.com/erkawit/ingun-explorer/releases/latest/download/IngUn-Explorer.pkg", size: "21.6 MB", requires: "macOS 12+, Apple silicon / Intel" },
-  android: { url: "https://github.com/erkawit/ingun-explorer/releases/latest/download/IngUn-Explorer.apk", size: "61 MB", requires: "Android 7+" },
+  android: { url: "https://github.com/erkawit/ingun-explorer/releases/latest/download/IngUn-Explorer.apk", size: "61.5 MB", requires: "Android 7+" },
   // [Thai, English, Windows, Mac, Android]: true, false or "untested" (built, not tried on a real device).
   features: [
     ["เปิดสองแผงในหน้าต่างเดียว", "Two panes in one window", true, true, true],
