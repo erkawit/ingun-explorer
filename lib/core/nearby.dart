@@ -198,21 +198,35 @@ class NearbyService {
       ear.listen((e) {
         if (e != RawSocketEvent.read) return;
         final d = ear.receive();
-        if (d == null) return;
-        try {
-          final n = NearbyDevice.parse(jsonDecode(utf8.decode(d.data)));
-          if (n == null) return;
-          final fresh = !devices.containsKey(n.fingerprint);
-          found(n..addresses = {d.address.address, ...n.addresses}.toList());
-          // Broadcasts may get through in one direction only.
-          if (fresh && _visible) unawaited(_announce(to: d.address));
-        } on FormatException {
-          // Someone else's traffic.
-        }
+        if (d != null) heard(d);
       }, onError: (Object _) {});
     } on SocketException {
       // Another program holds the port; Bluetooth may still find devices.
     }
+  }
+
+  /// Something came in on the beacon port.
+  void heard(Datagram d) {
+    final NearbyDevice? n;
+    try {
+      final j = jsonDecode(utf8.decode(d.data));
+      if (j is Map && j['app'] == 'ingun' && j['ask'] == 1) {
+        if (_visible && mayTell(d.address)) {
+          answered++;
+          unawaited(_announce(to: d.address));
+        }
+        return;
+      }
+      n = NearbyDevice.parse(j);
+    } on FormatException {
+      return; // Someone else's traffic.
+    }
+    // Broadcasts come back to whoever sent them. Answering those would never end.
+    if (n == null || n.fingerprint == id.fingerprint) return;
+    final fresh = !devices.containsKey(n.fingerprint);
+    found(n..addresses = {d.address.address, ...n.addresses}.toList());
+    // Broadcasts may get through in one direction only.
+    if (fresh && _visible && mayTell(d.address)) unawaited(_announce(to: d.address));
   }
 
   Future<void> _tick(bool beacon) async {
@@ -301,7 +315,10 @@ class NearbyService {
 
   /// A PC can sit on several networks at once, and a broadcast leaves through
   /// only one of them, so each address sends its own.
+  /// How often it announced itself; for tests.
+  int announced = 0;
   Future<void> _announce({InternetAddress? to}) async {
+    announced++;
     final me = await self();
     final msg = utf8.encode(jsonEncode(me.toJson()));
     for (final a in me.addresses) {
@@ -319,6 +336,33 @@ class NearbyService {
         s.close();
       } catch (_) {}
     }
+  }
+
+  final _told = <String, DateTime>{};
+
+  /// How many questions got an answer.
+  int answered = 0;
+
+  /// Whether to answer something [a] sent. The answer is larger than the
+  /// question, so a forged sender must not turn this into a flood: local
+  /// addresses only, and each at most once a second.
+  bool mayTell(InternetAddress a) {
+    final b = a.rawAddress;
+    if (b.length != 4) return false;
+    if (!(b[0] == 10 || b[0] == 172 && b[1] >> 4 == 1 || b[0] == 192 && b[1] == 168 || b[0] == 169 && b[1] == 254)) return false;
+    final now = DateTime.now();
+    _told.removeWhere((_, t) => now.difference(t) >= const Duration(seconds: 1));
+    if (_told.length >= 64 || _told.containsKey(a.address)) return false;
+    _told[a.address] = now;
+    return true;
+  }
+
+  /// Asks the device at [ip] to announce itself, where broadcasts may not
+  /// reach. Only one that can receive files now answers.
+  void ask(String ip) {
+    try {
+      _ear?.send(utf8.encode(jsonEncode({'app': 'ingun', 'ask': 1})), InternetAddress(ip), beaconPort);
+    } catch (_) {}
   }
 
   /// A device was heard, over the network or over Bluetooth.

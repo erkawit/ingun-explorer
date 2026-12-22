@@ -24,6 +24,7 @@ Future<void> main(List<String> args) async {
   }
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(['smb_connect'], await rootBundle.loadString('third_party/smb_connect/LICENSE'));
+    yield LicenseEntryWithLineBreaks(['oui-data'], await rootBundle.loadString('assets/makers.LICENSE'));
     yield LicenseEntryWithLineBreaks(['Anuphan'], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
   await AppState.load();

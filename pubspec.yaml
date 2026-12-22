@@ -30,6 +30,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon.png
+    - assets/makers.gz
+    - assets/makers.LICENSE
     - third_party/smb_connect/LICENSE
     - assets/fonts/OFL.txt
   fonts:

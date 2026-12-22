@@ -71,3 +71,18 @@ Keys 'notes' 1; Keys '{ENTER}' 6; Shot '6-open-chosen'
 if ([Ui]::Front() -notmatch 'notes.*Notepad') { throw 'The chosen program did not open the file' }
 Get-Process *notepad* | Stop-Process -Force
 Stop-Process $p
+# At rest the app must not work, with CloudShare on as well.
+$file = Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Filter ingun.json -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+foreach ($on in $false, $true) {
+  $j = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+  $j.cloudShare = @{ on = $on; seen = $true }
+  $j | ConvertTo-Json -Depth 20 | Set-Content $file -Encoding utf8NoBOM
+  $p = Start-Process build\windows\x64\runner\Release\IngUnExplorer.exe 'C:\Demo' -PassThru
+  Start-Sleep 25  # names are being indexed at first
+  $a = (Get-Process -Id $p.Id).TotalProcessorTime.TotalSeconds; Start-Sleep 15
+  $n = Get-Process -Id $p.Id
+  $use = ($n.TotalProcessorTime.TotalSeconds - $a) / 15 * 100
+  "At rest, CloudShare ${on}: {0:N1}% of one processor, {1:N0} MB, listening: {2}" -f $use, ($n.WorkingSet64 / 1MB), @(Get-NetUDPEndpoint -LocalPort 42044 -ErrorAction SilentlyContinue).Count
+  Stop-Process $p; Start-Sleep 2
+  if ($use -gt 15) { throw 'The app works while nothing happens' }
+}

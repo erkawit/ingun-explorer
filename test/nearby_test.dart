@@ -192,6 +192,20 @@ void main() {
     await pc.stop();
   });
 
+  test('announcing stays quiet', () async {
+    final x = NearbyService(id: DeviceId.create(), name: 'X', system: 'linux', folder: () => '${t.path}/in');
+    await x.start();
+    final own = await x.self();
+    // Its own announcement comes back to it, as from any other device.
+    for (var i = 0; i < 5; i++) {
+      x.heard(Datagram(utf8.encode(jsonEncode(own.toJson())), InternetAddress.loopbackIPv4, 1));
+    }
+    await Future<void>.delayed(const Duration(seconds: 5));
+    expect(x.devices, isEmpty);
+    expect(x.announced, lessThan(5));
+    await x.stop();
+  });
+
   test('another certificate is refused', () async {
     final wrong = NearbyDevice(fingerprint: a.id.fingerprint, name: 'B', system: 'linux', port: b.port, addresses: ['127.0.0.1']);
     expect(await NearbyService.reach(wrong), isNull);
@@ -278,5 +292,44 @@ void main() {
     await r.call('y', {'do': 'offer', 'id': hello['id'], 'nonce': 'n', 'ticket': h('t'), 'name': 'x', 'os': 'x', 'count': 1, 'first': 'f', 'bytes': 1});
     expect(await r.call('y', {'do': 'claim', 'id': hello['id'], 'ticket': 't'}), isEmpty);
     await y.stop();
+  });
+
+  test('a question is answered only to local devices, and once a second', () async {
+    final x = NearbyService(id: DeviceId.create(), name: 'X', system: 'windows', folder: () => '${t.path}/in');
+    for (final far in ['8.8.8.8', '172.32.0.1', '127.0.0.1', '::1']) {
+      expect(x.mayTell(InternetAddress(far)), false, reason: far);
+    }
+    final near = InternetAddress('192.168.1.5');
+    expect(x.mayTell(near), true);
+    expect(x.mayTell(near), false);
+    expect(x.mayTell(InternetAddress('10.0.0.5')), true);
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    expect(x.mayTell(near), true);
+    // However many senders are made up, the answers stay few.
+    expect([for (var i = 0; i < 250; i++) x.mayTell(InternetAddress('10.1.1.$i'))].where((v) => v).length, lessThan(65));
+  });
+
+  test('a device that is asked announces itself', () async {
+    final own = [for (final a in await localAddresses()) if (NearbyService(id: DeviceId.create(), name: '', system: '', folder: () => '').mayTell(InternetAddress(a))) a];
+    if (own.isEmpty) return markTestSkipped('no local network here');
+    // Two on one device can't share a port on every system, so this one asks by hand.
+    final x = NearbyService(id: DeviceId.create(), name: 'X', system: 'windows', folder: () => '${t.path}/in');
+    await x.start();
+    final s = await RawDatagramSocket.bind(own.first, 0);
+    final before = x.answered;
+    s.send(utf8.encode('{"app":"ingun","ask":1}'), InternetAddress(own.first), NearbyService.beaconPort);
+    s.send(utf8.encode('{"app":"ingun","ask":1}'), InternetAddress(own.first), NearbyService.beaconPort);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(x.answered - before, 1);
+    s.close();
+    await x.stop();
+    final hidden = NearbyService(id: DeviceId.create(), name: 'H', system: 'windows', folder: () => '${t.path}/in');
+    await hidden.start(visible: false);
+    final q = await RawDatagramSocket.bind(own.first, 0);
+    q.send(utf8.encode('{"app":"ingun","ask":1}'), InternetAddress(own.first), NearbyService.beaconPort);
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(hidden.answered, 0);
+    q.close();
+    await hidden.stop();
   });
 }
