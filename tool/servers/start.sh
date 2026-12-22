@@ -24,10 +24,12 @@ cat > "$D/smb.conf" <<C
   security = user
   server role = standalone server
   server min protocol = SMB2
+  map to guest = Bad User
 [share]
   path = $D/smb
   read only = no
   force user = root
+  guest ok = yes
 C
 id ingun >/dev/null 2>&1 || useradd -M -s /usr/sbin/nologin ingun
 printf 'secret\nsecret\n' | smbpasswd -c "$D/smb.conf" -a -s ingun

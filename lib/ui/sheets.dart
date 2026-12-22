@@ -82,6 +82,8 @@ Future<void> showSettings(BuildContext context) => _panel(
             ),
             const SizedBox(height: 8),
             SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('hiddenFiles')), value: app.showHidden, onChanged: (v) => app.setView(() => app.showHidden = v)),
+            if (Platform.isWindows || Platform.isMacOS)
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('markForeign')), value: app.markForeign, onChanged: (v) => app.change(() => app.markForeign = v)),
             label(ts('accounts')),
             const ShareAccountsList(),
             const SizedBox(height: 12),

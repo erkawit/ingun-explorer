@@ -1,16 +1,35 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import 'device_id.dart';
 import 'local_fs.dart';
+import 'mark.dart';
 import 'net.dart';
 import 'vfs.dart';
 
 const _auth = 'x-ingun-auth';
+const sessionHeader = 'x-ingun-session';
+
+String certificateId(X509Certificate c) => sha256.convert(c.der).toString();
+
+/// An encrypted socket to the one device that owns the expected certificate.
+Future<SecureSocket> pinned(String host, int port, String fingerprint, {Duration timeout = const Duration(seconds: 15)}) async {
+  final s = await SecureSocket.connect(host, port,
+      timeout: timeout, context: SecurityContext(withTrustedRoots: false), onBadCertificate: (c) => certificateId(c) == fingerprint);
+  final c = s.peerCertificate;
+  if (c == null || certificateId(c) != fingerprint) {
+    s.destroy();
+    throw VfsException('This is not the expected device', permanent: true);
+  }
+  return s;
+}
 
 /// A pairing code in groups of four, the way people read and type it.
 String groupedCode(String code) => [for (var i = 0; i < code.length; i += 4) code.substring(i, min(i + 4, code.length))].join(' ');
@@ -20,23 +39,46 @@ String _plainCode(String typed) => typed.replaceAll(RegExp(r'[\s-]'), '').toUppe
 String _sign(String code, String method, String uri, String nonce, int time) =>
     Hmac(sha256, utf8.encode(code)).convert(utf8.encode('$method\n$uri\n$nonce\n$time')).toString();
 
+/// Shows that whoever owns this certificate also knows the pairing code.
+String _proof(String code, String nonce, String certificate) =>
+    Hmac(sha256, utf8.encode(code)).convert(utf8.encode('hello\n$nonce\n$certificate')).toString();
+
+bool _same(String a, String b) {
+  var diff = a.length ^ b.length;
+  for (var i = 0; i < min(a.length, b.length); i++) {
+    diff |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+  }
+  return diff == 0;
+}
+
 /// Device-to-device sharing ("IP Transfer"): this device offers one folder to
-/// others that know its address and pairing code. Requests are signed, so the
-/// code itself never crosses the network; file contents are not encrypted.
+/// others that know its address and pairing code. Everything is encrypted. The
+/// server first proves that it knows the code, and binds that proof to its
+/// certificate, so nobody in between can pose as it. Requests are signed, and
+/// the code itself never crosses the network.
 class PeerServer {
-  PeerServer({required this.root, required this.code, required this.deviceName, this.port = 42042, this.readOnly = false});
+  PeerServer({required this.root, required this.code, required this.deviceName, this.port = 42042, this.readOnly = false, this.mark = true, this.onBytes, this.limit});
   String root;
   final String code;
   final String deviceName;
   int port;
   final bool readOnly;
-  HttpServer? _http;
+
+  /// Note on files that arrive that they are foreign.
+  final bool mark;
+
+  /// CloudShare: told about every piece that arrives, and the most to accept.
+  final void Function(int)? onBytes;
+  final int? limit;
+  int _received = 0;
+  SendPort? _stop;
+  String _certificate = '';
   RawDatagramSocket? _udp;
   Timer? _beacon;
   final _seen = <String, int>{};
   final _fails = <String, (int, int)>{};
 
-  bool get running => _http != null;
+  bool get running => _stop != null;
 
   /// Long enough that nobody can find it by trying, not even from a request
   /// they caught on the network.
@@ -47,11 +89,17 @@ class PeerServer {
   }
 
   Future<void> start({bool announce = true}) async {
-    final h = await HttpServer.bind(InternetAddress.anyIPv4, port);
-    port = h.port;
-    h.autoCompress = false;
-    _http = h;
-    h.listen((r) => unawaited(_handle(r)), onError: (Object _) {});
+    // On an isolate of its own: encrypted data comes in thousands of small
+    // pieces, and on the main one each would wait for the window to draw.
+    final inbox = ReceivePort();
+    await Isolate.spawn(_run, (inbox.sendPort, root, code, deviceName, port, readOnly, mark), errorsAreFatal: false, debugName: 'share');
+    switch (await inbox.first) {
+      case (final int bound, final SendPort stop):
+        port = bound;
+        _stop = stop;
+      case final String error:
+        throw VfsException(error);
+    }
     if (!announce) return;
     try {
       final u = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
@@ -75,9 +123,34 @@ class PeerServer {
     _beacon?.cancel();
     _udp?.close();
     _udp = null;
-    final h = _http;
-    _http = null;
-    await h?.close(force: true);
+    final s = _stop;
+    _stop = null;
+    if (s == null) return;
+    final closed = ReceivePort();
+    s.send(closed.sendPort);
+    await closed.first;
+  }
+
+  static Future<void> _run((SendPort, String, String, String, int, bool, bool) a) async {
+    final (out, root, code, name, port, readOnly, mark) = a;
+    final server = PeerServer(root: root, code: code, deviceName: name, readOnly: readOnly, mark: mark);
+    final HttpServer h;
+    try {
+      // A new certificate each time, like the code.
+      final id = DeviceId.create();
+      server._certificate = id.fingerprint;
+      h = await HttpServer.bindSecure(InternetAddress.anyIPv4, port, id.context);
+    } catch (e) {
+      out.send(describeError(e));
+      return;
+    }
+    h.autoCompress = false;
+    h.listen((r) => unawaited(server.handle(r)), onError: (Object _) {});
+    final inbox = ReceivePort();
+    out.send((h.port, inbox.sendPort));
+    final done = await inbox.first as SendPort;
+    await h.close(force: true);
+    done.send(null);
   }
 
   bool _allowed(HttpRequest r) {
@@ -90,12 +163,8 @@ class PeerServer {
     if (parts.length == 3) {
       final t = int.tryParse(parts[1]) ?? 0;
       final want = _sign(code, r.method, r.uri.toString(), parts[0], t);
-      var diff = want.length ^ parts[2].length;
-      for (var i = 0; i < min(want.length, parts[2].length); i++) {
-        diff |= want.codeUnitAt(i) ^ parts[2].codeUnitAt(i);
-      }
       // Clocks differ between devices, so freshness comes from the nonce.
-      ok = diff == 0 && !_seen.containsKey(parts[0]);
+      ok = _same(want, parts[2]) && !_seen.containsKey(parts[0]);
       if (ok) {
         _seen[parts[0]] = now;
         if (_seen.length > 200000) _seen.remove(_seen.keys.first);
@@ -132,9 +201,15 @@ class PeerServer {
     return full;
   }
 
-  Future<void> _handle(HttpRequest r) async {
+  /// Answers one request. CloudShare calls this from its own server.
+  Future<void> handle(HttpRequest r) async {
     final res = r.response;
     try {
+      if (_certificate.isNotEmpty && r.uri.path == '/hello') {
+        final nonce = r.uri.queryParameters['nonce'] ?? '';
+        nonce.length < 16 || nonce.length > 64 ? res.statusCode = 400 : res.write(_proof(code, nonce, _certificate));
+        return;
+      }
       if (!_allowed(r)) {
         res.statusCode = 403;
         return;
@@ -168,11 +243,12 @@ class PeerServer {
           res.bufferOutput = false;
           await res.addStream(fs.read(path, start: start));
         case 'PUT /file':
-          await fs.write(path, r, start: int.tryParse(q['start'] ?? '0') ?? 0);
+          await fs.write(path, _count(r), start: int.tryParse(q['start'] ?? '0') ?? 0);
           if (r.contentLength >= 0) {
             final want = (int.tryParse(q['start'] ?? '0') ?? 0) + r.contentLength;
             if (await File(longPath(path)).length() != want) throw const FileSystemException('Incomplete upload');
           }
+          if (mark) markForeign(path);
         case 'POST /mkdir':
           await fs.mkdir(path);
         case 'POST /rename':
@@ -201,6 +277,13 @@ class PeerServer {
       } catch (_) {}
     }
   }
+
+  Stream<List<int>> _count(Stream<List<int>> data) => data.map((d) {
+        _received += d.length;
+        if (limit != null && _received > limit!) throw const FileSystemException('More data than announced');
+        onBytes?.call(d.length);
+        return d;
+      });
 
   void _fail(HttpResponse res, int code, String msg) {
     try {
@@ -244,7 +327,7 @@ class PeerVfs extends Vfs {
     // The dialer decides on proxies; environment variables must not.
     _http.findProxy = (_) => 'DIRECT';
     _http.connectionFactory = (uri, _, _) async {
-      final f = _dialer.connect(spec.host, spec.port);
+      final f = spec.fingerprint.isEmpty ? _secured() : pinned(spec.host, spec.port, spec.fingerprint);
       return ConnectionTask.fromSocket(f, () => f.then((s) => s.destroy(), onError: (_) {}));
     };
   }
@@ -252,14 +335,67 @@ class PeerVfs extends Vfs {
   final Dialer _dialer;
   final _http = HttpClient();
   final _rnd = Random.secure();
+  String? _certificate;
+  Future<void>? _known;
+
+  String _nonce() => base64Url.encode(List.generate(18, (_) => _rnd.nextInt(256)));
+
+  /// Whatever certificate comes first must be proven by [_hello], and no other
+  /// one is accepted after it.
+  Future<Socket> _secured() async {
+    final s = await _dialer.connect(spec.host, spec.port);
+    try {
+      final t = await SecureSocket.secure(s,
+          host: spec.host, context: SecurityContext(withTrustedRoots: false), onBadCertificate: (_) => true).timeout(const Duration(seconds: 15));
+      final c = t.peerCertificate, id = c == null ? '' : certificateId(c);
+      if (id.isEmpty || id != (_certificate ??= id)) {
+        t.destroy();
+        throw VfsException('This is not the expected device', permanent: true);
+      }
+      return t;
+    } on TlsException {
+      s.destroy();
+      // Up to 1.1 the other side doesn't encrypt; going along would let anyone
+      // in between switch the encryption off.
+      throw VfsException('Update IngUn Explorer on the other device', permanent: true);
+    } catch (_) {
+      s.destroy();
+      rethrow;
+    }
+  }
+
+  /// Nothing is asked or sent before the other side has shown it knows the code.
+  Future<void> _hello() async {
+    final nonce = _nonce();
+    final r = await _http.openUrl('GET', Uri(scheme: 'http', host: spec.host, port: spec.port, path: '/hello', queryParameters: {'nonce': nonce}));
+    final res = await r.close();
+    final said = BytesBuilder();
+    await for (final d in res) {
+      said.add(d);
+      if (said.length > 256) break;
+    }
+    if (!_same(_proof(_plainCode(spec.password), nonce, _certificate ?? ''), utf8.decode(said.takeBytes(), allowMalformed: true))) {
+      throw VfsException('Wrong pairing code', permanent: true);
+    }
+  }
 
   Future<HttpClientRequest> _req(String method, String path, Map<String, String> q) async {
+    if (spec.fingerprint.isEmpty) {
+      await (_known ??= _hello().catchError((Object e) {
+        // A lost connection may work next time; a wrong code never will.
+        if (e is! VfsException) _known = _certificate = null;
+        throw e;
+      }));
+    }
+    // The socket above is already encrypted.
     final uri = Uri(scheme: 'http', host: spec.host, port: spec.port, path: path, queryParameters: q);
     final r = await _http.openUrl(method, uri);
-    final nonce = base64Url.encode(List.generate(18, (_) => _rnd.nextInt(256)));
+    final nonce = _nonce();
     final t = DateTime.now().millisecondsSinceEpoch;
     final rel = '${r.uri.path}?${r.uri.query}';
-    r.headers.set(_auth, '$nonce:$t:${_sign(_plainCode(spec.password), method, rel, nonce, t)}');
+    final session = spec.fingerprint.isNotEmpty, code = session ? spec.password : _plainCode(spec.password);
+    if (session) r.headers.set(sessionHeader, spec.user);
+    r.headers.set(_auth, '$nonce:$t:${_sign(code, method, rel, nonce, t)}');
     return r;
   }
 

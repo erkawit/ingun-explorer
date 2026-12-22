@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:smb_connect/src/exceptions.dart';
 import 'package:smb_connect/src/connect/impl/base_configuration.dart';
 import 'package:smb_connect/src/configuration.dart';
 import 'package:smb_connect/src/connect/impl/smb1/smb1_connect.dart';
@@ -65,12 +66,13 @@ abstract class SmbConnect {
     String host, {
     int port = 445,
     InternetAddress? sourceAddress,
+    bool requireSigning = false,
     Function(SmbConnect)? onDisconnect,
   }) async {
-    SmbTransport transport = SmbTransport(config, host, port)
+    SmbTransport transport = SmbTransport(config, host, port, requireSigning)
       ..sourceAddress = sourceAddress;
     if (!await transport.ensureConnected()) {
-      throw "Can't connect to $host";
+      throw transport.connectError ?? "Can't connect to $host";
     }
     SmbConnect connect;
     if (!transport.isSMB2()) {
@@ -80,6 +82,10 @@ abstract class SmbConnect {
     }
     final session = connect.initSession();
     await session.setup();
+    if (requireSigning && session.getDigest() == null) {
+      await transport.close();
+      throw SmbAuthException("The server does not sign its answers");
+    }
 
     if (onDisconnect != null) {
       transport.onDisconnect = (_) {
@@ -99,6 +105,8 @@ abstract class SmbConnect {
     bool debugPrint = false,
     bool debugPrintLowLevel = false,
     bool forceSmb1 = false,
+    bool requireSigning = false,
+    bool allowSmb1 = true,
     Function(SmbConnect)? onDisconnect,
   }) async {
     final creds = _buildCredentials(username, password, domain);
@@ -112,12 +120,15 @@ abstract class SmbConnect {
           debugPrint: debugPrint,
           debugPrintLowLevel: debugPrintLowLevel,
           forceSmb1: forceSmb1,
+          minimumVersion:
+              allowSmb1 ? DialectVersion.SMB1 : DialectVersion.SMB202,
           maximumVersion:
               forceSmb1 ? DialectVersion.SMB1 : DialectVersion.SMB210,
         ),
         host,
         port: port,
         sourceAddress: sourceAddress,
+        requireSigning: requireSigning,
         onDisconnect: onDisconnect);
   }
 

@@ -31,6 +31,10 @@ class SmbVfs extends Vfs {
         username: spec.user.isEmpty ? 'guest' : spec.user,
         password: spec.password,
         domain: spec.domain,
+        // Signatures stop others on the network from changing files on the way.
+        // A guest has no key to sign with.
+        requireSigning: spec.user.isNotEmpty && !spec.oldServer,
+        allowSmb1: spec.oldServer,
         onDisconnect: (_) => _pending = null,
       ).timeout(const Duration(seconds: 25));
     } on SocketException {
@@ -38,6 +42,9 @@ class SmbVfs extends Vfs {
     } on TimeoutException {
       rethrow;
     } catch (e) {
+      if (e is SmbConnectException && !spec.oldServer && e.message.contains('SMB2')) {
+        throw VfsException('This server is very old (SMB 1). Allow old servers in the settings of this connection', permanent: true);
+      }
       throw VfsException('SMB sign-in failed: $e', permanent: true);
     }
   }
