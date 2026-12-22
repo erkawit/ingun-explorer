@@ -22,6 +22,9 @@ typedef DcerpcException = Exception;
 class SmbConnectException extends Error {
   String message;
   SmbConnectException(this.message, [Object? e]);
+
+  @override
+  String toString() => message;
 }
 
 class NbtException extends SmbConnectException {
@@ -170,4 +173,7 @@ class SmbException extends Error {
 
   SmbException.code(int code, String? message)
       : this(message ?? "Error code: $code");
+
+  @override
+  String toString() => message;
 }

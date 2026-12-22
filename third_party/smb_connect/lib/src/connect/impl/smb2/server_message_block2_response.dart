@@ -150,7 +150,7 @@ abstract class ServerMessageBlock2Response extends ServerMessageBlock2
     // make sure that validation is performed in any case
     Smb2SigningDigest? dgst = getDigest();
     if (dgst != null &&
-        !async &&
+        !(async && getErrorCode() == NtStatus.NT_STATUS_PENDING) &&
         (Configuration.isRequireSecureNegotiate ||
             getErrorCode() == NtStatus.NT_STATUS_OK)) {
       // We only read what we were waiting for, so first guess would be no.

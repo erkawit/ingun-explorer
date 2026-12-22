@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:pointycastle/export.dart';
 import 'package:smb_connect/src/exceptions.dart';
 import 'package:smb_connect/src/connect/impl/smb2/smb2_constants.dart';
@@ -13,7 +14,20 @@ import 'smb3_key_derivation.dart';
 class Smb2SigningDigest implements SMBSigningDigest {
   static const int SIGNATURE_OFFSET = 48;
   static const int SIGNATURE_LENGTH = 16;
-  late final Mac _digest;
+  Mac? _digest;
+
+  /// SMB 2.x; several times faster than pointycastle's HMAC.
+  crypto.Hmac? _hmac;
+
+  Uint8List _mac(Uint8List data, int offset, int length) {
+    final part = Uint8List.sublistView(data, offset, offset + length);
+    if (_hmac != null) return Uint8List.fromList(_hmac!.convert(part).bytes);
+    final m = _digest!..reset();
+    m.update(part, 0, length);
+    final out = Uint8List(m.macSize);
+    m.doFinal(out, 0);
+    return out;
+  }
 
   Smb2SigningDigest(
       Uint8List sessionKey, int dialect, Uint8List? preauthIntegrityHash) {
@@ -22,9 +36,8 @@ class Smb2SigningDigest implements SMBSigningDigest {
     switch (dialect) {
       case Smb2Constants.SMB2_DIALECT_0202:
       case Smb2Constants.SMB2_DIALECT_0210:
-        m = Mac("SHA-256/HMAC");
-        signingKey = sessionKey;
-        break;
+        _hmac = crypto.Hmac(crypto.sha256, sessionKey);
+        return;
       case Smb2Constants.SMB2_DIALECT_0300:
       case Smb2Constants.SMB2_DIALECT_0302:
         signingKey = Smb3KeyDerivation.deriveSigningKey(
@@ -50,8 +63,6 @@ class Smb2SigningDigest implements SMBSigningDigest {
   @override
   void sign(Uint8List data, int offset, int length,
       CommonServerMessageBlock? request, CommonServerMessageBlock? response) {
-    _digest.reset();
-
     // zero out signature field
     int index = offset + SIGNATURE_OFFSET;
     for (int i = 0; i < SIGNATURE_LENGTH; i++) {
@@ -63,10 +74,7 @@ class Smb2SigningDigest implements SMBSigningDigest {
     int flags = oldFlags | Smb2Constants.SMB2_FLAGS_SIGNED;
     SMBUtil.writeInt4(flags, data, offset + 16);
 
-    _digest.update(data, offset, length);
-
-    Uint8List sig = Uint8List(_digest.macSize);
-    _digest.doFinal(sig, 0);
+    Uint8List sig = _mac(data, offset, length);
     byteArrayCopy(
         src: sig,
         srcOffset: 0,
@@ -78,8 +86,6 @@ class Smb2SigningDigest implements SMBSigningDigest {
   @override
   bool verify(Uint8List data, int offset, int length, int extraPad,
       CommonServerMessageBlock msg) {
-    _digest.reset();
-
     int flags = SMBUtil.readInt4(data, offset + 16);
     if ((flags & Smb2Constants.SMB2_FLAGS_SIGNED) == 0) {
       // log.error("The server did not sign a message we expected to be signed");
@@ -99,11 +105,8 @@ class Smb2SigningDigest implements SMBSigningDigest {
       data[index + i] = 0;
     }
 
-    _digest.update(data, offset, length);
-
     Uint8List cmp = Uint8List(SIGNATURE_LENGTH);
-    Uint8List sig2 = Uint8List(_digest.macSize);
-    _digest.doFinal(sig2, 0);
+    Uint8List sig2 = _mac(data, offset, length);
     byteArrayCopy(
         src: sig2,
         srcOffset: 0,

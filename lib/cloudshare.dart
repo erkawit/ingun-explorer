@@ -55,6 +55,7 @@ class CloudShare extends ChangeNotifier {
       final s = NearbyService(
           id: await DeviceId.load(File(p.join(app.dataDir, 'device.json'))),
           name: app.deviceName,
+          mark: () => app.markForeign,
           system: Platform.operatingSystem,
           folder: () => dir,
           radio: NativeRadio.supported ? NativeRadio() : null);

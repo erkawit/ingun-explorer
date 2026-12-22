@@ -53,7 +53,7 @@ class Door {
     return ready.future;
   }
 
-  void allow(String session, {required String folder, required String key, required String name, required int limit}) => _out.send((session, folder, key, name, limit));
+  void allow(String session, {required String folder, required String key, required String name, required int limit, bool mark = true}) => _out.send((session, folder, key, name, limit, mark));
   void end(String session) => _out.send(session);
 
   void close() {
@@ -87,13 +87,14 @@ class Door {
       switch (m) {
         case (final int n, final Map<String, Object?>? r):
           asked.remove(n)?.complete(r);
-        case (final String s, final String folder, final String key, final String name, final int limit):
+        case (final String s, final String folder, final String key, final String name, final int limit, final bool mark):
           bytes[s] = 0;
           sessions[s] = PeerServer(
               root: folder,
               code: key,
               deviceName: name,
               limit: limit,
+              mark: mark,
               onBytes: (n) {
                 bytes[s] = (bytes[s] ?? 0) + n;
                 report(s);

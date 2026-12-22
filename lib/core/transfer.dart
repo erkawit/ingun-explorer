@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import 'local_fs.dart';
 import 'mac_copy.dart';
+import 'mark.dart';
 import 'rename.dart';
 import 'vfs.dart';
 import 'win_copy.dart';
@@ -20,7 +21,7 @@ enum Conflict { replace, skip, keepBoth }
 /// What the transfer isolate needs to know; plain data only.
 class JobSpec {
   JobSpec({required this.sources, required this.from, required this.to, required this.destDir, required this.move,
-      this.conflict = Conflict.keepBoth, this.parallel = 4, this.names});
+      this.conflict = Conflict.keepBoth, this.parallel = 4, this.names, this.mark = true});
   final List<Entry> sources;
   final ConnSpec? from, to;
   final String destDir;
@@ -32,6 +33,9 @@ class JobSpec {
 
   /// Names at the destination when they differ from the sources.
   final List<String>? names;
+
+  /// Note on files from another device that they are foreign.
+  final bool mark;
 }
 
 class Progress {
@@ -519,6 +523,7 @@ class CopyEngine {
         final old = _clean ? null : await dst.stat(f.dst);
         if (old != null) await dst.delete(old);
       }
+      if (spec.mark && spec.from != null && spec.to == null) markForeign(tmp);
       await dst.rename(tmp, f.dst);
       if (spec.to == null && f.src.modified > 0) {
         try {

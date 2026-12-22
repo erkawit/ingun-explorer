@@ -118,9 +118,12 @@ enum SendStep { asking, linking }
 /// same four digits. The sender commits to its half of the digits before it
 /// sees the other half, so someone in between cannot try until they match.
 class NearbyService {
-  NearbyService({required this.id, required this.name, required this.system, required this.folder, this.radio});
+  NearbyService({required this.id, required this.name, required this.system, required this.folder, this.radio, this.mark});
   final DeviceId id;
   final String name, system;
+
+  /// Whether to note on files that arrive that they are foreign.
+  final bool Function()? mark;
   final Radio? radio;
 
   /// Where received files go.
@@ -532,7 +535,7 @@ class NearbyService {
     final s = Incoming._(o, dest.createTempSync('.ingun-'));
     // Files may grow a little between the offer and the sending, and a broken
     // transfer starts over.
-    _door!.allow(session, folder: s.dir.path, key: s._key, name: name, limit: o.bytes * 3 + (64 << 20));
+    _door!.allow(session, folder: s.dir.path, key: s._key, name: name, limit: o.bytes * 3 + (64 << 20), mark: mark?.call() ?? true);
     _sessions[session] = s;
     _rest(s);
     onIncoming?.call(s);

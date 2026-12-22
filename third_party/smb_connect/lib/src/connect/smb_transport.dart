@@ -84,6 +84,12 @@ class SmbTransport {
         false, //_signingEnforced = forceSigning || config.isSigningEnforced();
   ]);
 
+  /// What ended the connection for good.
+  Object? _failed;
+
+  /// Why [ensureConnected] returned false.
+  Object? connectError;
+
   Future close() async {
     if (config.debugPrint) {
       print("Smb transport close called");
@@ -133,7 +139,7 @@ class SmbTransport {
       }
       return true;
     } catch (e) {
-      print(e);
+      connectError = e;
       return false;
     }
   }
@@ -152,7 +158,15 @@ class SmbTransport {
       while (key != null) {
         var completer = responses.remove(key);
         if (completer != null) {
-          await _doRecv(completer.response);
+          try {
+            await _doRecv(completer.response);
+          } catch (e) {
+            // Unreadable or altered on the way: nothing after it can be trusted.
+            _failed = e;
+            completer.completer.completeError(e);
+            await disconnect(true);
+            return;
+          }
           completer.response.setReceived();
           // bool isAsync = completer.response is ServerMessageBlock2 &&
           //     (completer.response as ServerMessageBlock2).async;
@@ -630,6 +644,7 @@ class SmbTransport {
   }) async {
     await sendrecvMutex.acquire();
     try {
+      if (_failed != null) throw _failed!;
       if (response == null) {
         if (request is request2.Request) {
           response = request.initResponse(config);
@@ -640,6 +655,10 @@ class SmbTransport {
         response.setCommand(request.getCommand());
       }
       response.reset();
+      // The reset forgets it, and then nothing would be verified.
+      if (request is ServerMessageBlock2Request) {
+        response.setDigest(request.getDigest());
+      }
       _negotiated?.setupRequest(request);
 
       for (var i = 0; i < 5; i++) {

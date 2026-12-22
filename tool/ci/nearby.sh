@@ -32,7 +32,8 @@ adb -s $A push photo.bin $D/
 sleep 40
 for s in $A $B; do
   adb -s $s shell am start -W -n $P/.MainActivity; sleep 8
-  tap $s More; tap $s CloudShare; sleep 4
+  # A tap can get lost while the phone is still busy starting.
+  for i in 1 2 3; do ANDROID_SERIAL=$s python3 tool/ci/tap.py More; ANDROID_SERIAL=$s python3 tool/ci/tap.py CloudShare && break; done; sleep 4
 done
 sleep 15
 shot $A 1-ann; shot $B 1-bob
