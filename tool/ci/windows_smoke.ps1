@@ -44,14 +44,31 @@ if ((Get-FileHash C:\Unpacked\cover.jpg).Hash -ne (Get-FileHash C:\Demo\cover.jp
 [Ui]::Click(805, 655); Start-Sleep 5; Shot '3-share-window'
 "After Other apps, in front: $([Ui]::Front())"
 Keys '{ESC}'; Remove-Item C:\Demo\cover.zip
+# The menu of cover.jpg: its first line opens the file, the second asks which program.
+Start-Sleep 2; [Ui]::RightClick(320, 272); Shot '6-open-menu'
+[Ui]::Click(380, 331); Start-Sleep 3; Shot '6-open-chooser'; Keys '{ESC}'
+$before = @(Get-Process | ForEach-Object Id)
+[Ui]::RightClick(320, 272); [Ui]::Click(380, 297); Start-Sleep 6; Shot '6-open-usual'
+$new = @(Get-Process | Where-Object { $_.Id -notin $before })
+"Opened cover.jpg, now in front: $([Ui]::Front()); started: $($new.ProcessName -join ', ')"
+if ([Ui]::Front() -eq 'IngUn Explorer') { throw 'The first line of the menu opened nothing' }
+$new | Where-Object MainWindowHandle -ne 0 | Stop-Process -Force -ErrorAction SilentlyContinue
 $m = Get-Process -Id $p.Id
 "Memory: {0:N0} MB" -f ($m.WorkingSet64 / 1MB)
 Stop-Process $p
-# Once more with Windows set to dark.
+# Once more with Windows set to dark, and Notepad chosen for .md files.
+$settings = (Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Filter ingun.json -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+$j = Get-Content $settings -Raw | ConvertFrom-Json
+$j.openWith = @{ md = "$env:WINDIR\System32\notepad.exe" }
+[IO.File]::WriteAllText($settings, ($j | ConvertTo-Json -Depth 20))
 Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize AppsUseLightTheme 0
 $p = Start-Process build\windows\x64\runner\Release\IngUnExplorer.exe 'C:\Demo' -PassThru
 Start-Sleep 8
 if ($p.HasExited) { throw "The app closed with code $($p.ExitCode)" }
 (New-Object -ComObject WScript.Shell).AppActivate($p.Id) | Out-Null
 Keys 'cover' 1; Keys '^d'; Shot '4-dark'
+Keys 'notes' 1; Keys '{ENTER}' 6; Shot '6-open-chosen'
+"Opened notes.md, now in front: $([Ui]::Front())"
+if ([Ui]::Front() -notmatch 'notes.*Notepad') { throw 'The chosen program did not open the file' }
+Get-Process *notepad* | Stop-Process -Force
 Stop-Process $p

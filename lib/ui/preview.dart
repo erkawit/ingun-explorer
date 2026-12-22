@@ -293,7 +293,7 @@ Future<void> quickLook(BuildContext context, Pane pane) async {
                   Expanded(child: Text(e.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
                   Text(e.isDir ? '' : formatSize(e.size), style: TextStyle(color: cs.onSurfaceVariant)),
                   if (pane.conn == null && !e.isDir)
-                    IconButton(tooltip: tr('open'), onPressed: () => Native.openFile(e.path), icon: const Icon(Icons.open_in_new, size: 20)),
+                    IconButton(tooltip: tr('open'), onPressed: () => app.openFile(e.path), icon: const Icon(Icons.open_in_new, size: 20)),
                   IconButton(tooltip: tr('close'), onPressed: () => Navigator.pop(c), icon: const Icon(Icons.close, size: 20)),
                 ]),
               ),

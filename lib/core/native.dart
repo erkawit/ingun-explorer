@@ -8,6 +8,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import 'apps.dart';
+
 class Volume {
   Volume(this.path, this.label, this.free, this.total, {this.removable = false});
   final String path, label;
@@ -39,7 +41,8 @@ class Native {
   /// Folders another program asked for; ones that come early wait for the window.
   static final openRequests = StreamController<String>();
 
-  static bool get supported => Platform.isWindows || Platform.isAndroid || Platform.isMacOS;
+  /// Whether this system has such a half. Tests that stand in for it say yes.
+  static bool supported = Platform.isWindows || Platform.isAndroid || Platform.isMacOS;
 
   static void init() {
     if (!supported) return;
@@ -90,6 +93,27 @@ class Native {
     if (Platform.isAndroid || Platform.isMacOS) return await _call<bool>('open', {'path': path}) ?? false;
     await Process.start('xdg-open', [path], mode: ProcessStartMode.detached);
     return true;
+  }
+
+  /// The program that opens files like [path]: the one called [id], or the
+  /// system's own choice. Null if it is gone or the system has none.
+  static Future<AppInfo?> appFor(String path, [String id = '']) async {
+    final m = await _call<Map<dynamic, dynamic>>('appFor', {'path': path, 'app': id});
+    return m == null ? null : AppInfo.of(m);
+  }
+
+  /// Programs that can open files like [path], the system's choice first. On
+  /// Android [all] adds the ones that did not ask for this kind of file.
+  static Future<List<AppInfo>> appsFor(String path, {bool all = false}) async => [
+        for (final m in await _call<List<dynamic>>('appsFor', {'path': path, 'all': all}) ?? const []) AppInfo.of(m as Map<dynamic, dynamic>)
+      ];
+
+  static Future<bool> openIn(String path, String id) async => await _call<bool>('openIn', {'path': path, 'app': id}) ?? false;
+
+  /// Asks for a program that is not in the list (Windows and Mac).
+  static Future<AppInfo?> pickApp() async {
+    final m = await _call<Map<dynamic, dynamic>>('pickApp');
+    return m == null ? null : AppInfo.of(m);
   }
 
   /// Whether a Mac started the app from its disk image, where it installs itself.

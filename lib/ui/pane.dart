@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/apps.dart';
 import '../core/native.dart';
 import '../core/natural.dart';
 import '../core/vfs.dart';
@@ -14,6 +15,7 @@ import '../state.dart';
 import 'band.dart';
 import 'dialogs.dart';
 import 'nearby.dart';
+import 'open_with.dart';
 import 'drag.dart';
 import 'preview.dart';
 import 'share.dart';
@@ -22,7 +24,8 @@ import 'keys.dart';
 
 final bool touchUi = Platform.isAndroid;
 
-Future<void> openEntry(BuildContext context, Pane pane, Entry e) async {
+/// Opens a folder, or a file in its usual program or the one called [using].
+Future<void> openEntry(BuildContext context, Pane pane, Entry e, {String? using}) async {
   if (e.isDir) return pane.go(pane.conn, e.path);
   if (pane.conn != null) {
     // Remote files open from a temporary copy; big ones are better copied
@@ -30,10 +33,10 @@ Future<void> openEntry(BuildContext context, Pane pane, Entry e) async {
     if (e.size > 200 * 1024 * 1024) return quickLook(context, pane);
     final dir = await Directory.systemTemp.createTemp('ingun');
     final r = await app.transfer([e], pane.conn, null, dir.path, move: false, record: false);
-    if (r.pairs.isNotEmpty) await Native.openFile(r.pairs.first.$2);
+    if (r.pairs.isNotEmpty && !await app.openFile(r.pairs.first.$2, using)) app.say(tr('cannotOpen'));
     return;
   }
-  if (!await Native.openFile(e.path)) app.say(tr('cannotOpen'));
+  if (!await app.openFile(e.path, using)) app.say(tr('cannotOpen'));
 }
 
 Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
@@ -41,23 +44,33 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
   final tab = app.tab;
   final one = s.length == 1 ? s.first : null;
   final canPaste = !pane.isHome && (app.clip != null || Platform.isWindows || Platform.isMacOS);
-  PopupMenuItem<VoidCallback> item(String label, IconData icon, VoidCallback f, {String? keys, Color? color}) => PopupMenuItem(
-        value: f,
-        height: touchUi ? 46 : 34,
-        child: Row(children: [
-          Icon(icon, size: 18, color: color ?? Theme.of(context).colorScheme.onSurfaceVariant),
-          const SizedBox(width: 12),
-          Expanded(child: Text(label)),
-          if (keys != null && !touchUi) Text(keysText(keys), style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        ]),
-      );
+  final faint = Theme.of(context).colorScheme.onSurfaceVariant;
+  Widget row(String label, Widget icon, String? keys) => Row(children: [
+        icon,
+        const SizedBox(width: 12),
+        Expanded(child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis)),
+        if (keys != null && !touchUi) Text(keysText(keys), style: TextStyle(fontSize: 12, color: faint)),
+      ]);
+  PopupMenuItem<VoidCallback> entry(Widget child, VoidCallback f) => PopupMenuItem(value: f, height: touchUi ? 46 : 34, child: child);
+  PopupMenuItem<VoidCallback> item(String label, IconData icon, VoidCallback f, {String? keys, Color? color}) =>
+      entry(row(label, Icon(icon, size: 18, color: color ?? faint), keys), f);
   final f = await showMenu<VoidCallback>(
     context: context,
     position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
     constraints: const BoxConstraints(minWidth: 260, maxWidth: 340),
     items: [
       if (one != null) ...[
-        item(tr('open'), Icons.open_in_new, () => openEntry(context, pane, one), keys: 'Enter'),
+        if (Native.supported && opensInApp(one)) ...[
+          entry(
+              UsualApp(
+                  entry: one,
+                  builder: (a) => a == null
+                      ? row(tr('open'), Icon(Icons.open_in_new, size: 18, color: faint), 'Enter')
+                      : row(to('openWith', [a.name]), AppIcon(app: a, size: 18), 'Enter')),
+              () => openEntry(context, pane, one)),
+          item(to('openOther'), Icons.apps, () => chooseApp(context, pane, one)),
+        ] else
+          item(tr('open'), Icons.open_in_new, () => openEntry(context, pane, one), keys: 'Enter'),
         if (one.isDir) item(tr('openNewTab'), Icons.tab, () => app.openTab(pane.conn, one.path)),
         if (one.isDir)
           item(tr('openOther'), Icons.vertical_split_outlined, () {

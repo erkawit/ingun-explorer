@@ -1,6 +1,7 @@
 """Finds something on the emulator's screen by its text and taps it.
 
 tap.py TEXT, tap.py --hold TEXT, or tap.py --drag TEXT ONTO_TEXT
+tap.py --end TEXT taps near the right end of it, where a file has its menu.
 tap.py --see TEXT only checks that it is there.
 """
 import re
@@ -14,7 +15,7 @@ def adb(*a):
 
 
 def find(want):
-    """The middle of the first thing whose text contains `want`."""
+    """The middle of the first thing whose text contains `want`, and a spot near its right end."""
     seen = ""
     # The first reading only wakes the app's accessibility tree.
     for _ in range(8):
@@ -25,24 +26,26 @@ def find(want):
             box = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
             if want in text and box:
                 l, t, r, b = map(int, box.groups())
-                return str((l + r) // 2), str((t + b) // 2)
+                return str((l + r) // 2), str((t + b) // 2), str(r - 90)
         time.sleep(1)
     labels = re.findall(r'(?:text|content-desc)="([^"]+)"', seen)
     sys.exit(f"Not on the screen: {want}\nThere is: {labels}")
 
 
 how, *names = sys.argv[1:] if sys.argv[1].startswith("--") else ["", *sys.argv[1:]]
-at = [xy for n in names for xy in find(n)]
+at = [find(n) for n in names]
 if how == "--see":
     sys.exit()
-if how == "--drag":
+if how == "--end":
+    adb("shell", "input", "tap", at[0][2], at[0][1])
+elif how == "--drag":
     # Not `input draganddrop`: it moves before the app counts a long press.
-    x1, y1, x2, y2 = map(int, at)
+    x1, y1, x2, y2 = map(int, at[0][:2] + at[1][:2])
     steps = [(x1 + (x2 - x1) * i // 5, y1 + (y2 - y1) * i // 5) for i in range(1, 6)]
     moves = "; ".join(f"input motionevent MOVE {x} {y}" for x, y in steps)
     adb("shell", f"input motionevent DOWN {x1} {y1}; sleep 1; {moves}; sleep 0.5; input motionevent UP {x2} {y2}")
 elif how == "--hold":
-    adb("shell", "input", "swipe", *at, *at, "900")
+    adb("shell", "input", "swipe", *at[0][:2], *at[0][:2], "900")
 else:
-    adb("shell", "input", "tap", *at)
+    adb("shell", "input", "tap", *at[0][:2])
 time.sleep(2)

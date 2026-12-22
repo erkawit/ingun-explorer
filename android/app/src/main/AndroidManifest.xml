@@ -80,6 +80,11 @@
         <meta-data android:name="flutterEmbedding" android:value="2"/>
     </application>
     <queries>
+        <!-- Apps that open files, for "open with". -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="content" android:mimeType="*/*"/>
+        </intent>
         <package android:name="jp.naver.line.android"/>
         <package android:name="org.telegram.messenger"/>
         <package android:name="org.telegram.messenger.web"/>

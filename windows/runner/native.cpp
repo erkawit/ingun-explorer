@@ -24,6 +24,7 @@
 #include <thread>
 #include <vector>
 
+#include "apps.h"
 #include "default.h"
 #include "share.h"
 
@@ -254,27 +255,18 @@ std::vector<uint8_t> Thumbnail(const std::wstring& path, int size) {
   if (FAILED(shell->GetImage({size, size}, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK, &bmp))) return out;
   ComPtr<IWICImagingFactory> wic;
   ComPtr<IWICBitmap> src;
-  ComPtr<IStream> stream;
-  ComPtr<IWICBitmapEncoder> enc;
-  ComPtr<IWICBitmapFrameEncode> frame;
   if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))) &&
-      SUCCEEDED(wic->CreateBitmapFromHBITMAP(bmp, nullptr, WICBitmapIgnoreAlpha, &src)) &&
-      SUCCEEDED(CreateStreamOnHGlobal(nullptr, TRUE, &stream)) &&
-      SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &enc)) &&
-      SUCCEEDED(enc->Initialize(stream.Get(), WICBitmapEncoderNoCache)) &&
-      SUCCEEDED(enc->CreateNewFrame(&frame, nullptr)) && SUCCEEDED(frame->Initialize(nullptr)) &&
-      SUCCEEDED(frame->WriteSource(src.Get(), nullptr)) && SUCCEEDED(frame->Commit()) && SUCCEEDED(enc->Commit())) {
-    HGLOBAL h = nullptr;
-    STATSTG st = {};
-    if (SUCCEEDED(GetHGlobalFromStream(stream.Get(), &h)) && SUCCEEDED(stream->Stat(&st, STATFLAG_NONAME))) {
-      if (auto* p = static_cast<uint8_t*>(GlobalLock(h))) {
-        out.assign(p, p + st.cbSize.QuadPart);
-        GlobalUnlock(h);
-      }
-    }
+      SUCCEEDED(wic->CreateBitmapFromHBITMAP(bmp, nullptr, WICBitmapIgnoreAlpha, &src))) {
+    out = PngOf(wic.Get(), src.Get());
   }
   DeleteObject(bmp);
   return out;
+}
+
+EncodableValue Encoded(const FileApp& a) {
+  return EncodableValue(EncodableMap{{EncodableValue("id"), EncodableValue(Narrow(a.id))},
+                                     {EncodableValue("name"), EncodableValue(Narrow(a.name))},
+                                     {EncodableValue("icon"), a.icon.empty() ? EncodableValue() : EncodableValue(a.icon)}});
 }
 
 struct Reply {
@@ -375,6 +367,32 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr
       }
       return png.empty() ? EncodableValue() : EncodableValue(png);
     });
+  } else if (name == "appFor" || name == "appsFor") {
+    auto path = Find(a, "path"), id = Find(a, "app");
+    if (!path) return result->Error("args");
+    const bool all = name == "appsFor";
+    std::wstring w = Wide(std::get<std::string>(*path)), app = id ? Wide(std::get<std::string>(*id)) : L"";
+    Background(std::move(result), [w, app, all] {
+      EncodableValue out;
+      if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return out;
+      if (all) {
+        EncodableList list;
+        for (const auto& x : AppsFor(w)) list.push_back(Encoded(x));
+        out = EncodableValue(list);
+      } else {
+        FileApp one;
+        if (AppFor(w, app, &one)) out = Encoded(one);
+      }
+      CoUninitialize();
+      return out;
+    });
+  } else if (name == "openIn") {
+    auto path = Find(a, "path"), id = Find(a, "app");
+    if (!path || !id) return result->Error("args");
+    result->Success(EncodableValue(OpenIn(g_window, Wide(std::get<std::string>(*path)), Wide(std::get<std::string>(*id)))));
+  } else if (name == "pickApp") {
+    FileApp one;
+    result->Success(PickApp(g_window, &one) ? Encoded(one) : EncodableValue());
   } else if (name == "pdfPages") {
     auto path = Find(a, "path");
     if (!path) return result->Error("args");

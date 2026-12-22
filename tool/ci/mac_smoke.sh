@@ -44,6 +44,40 @@ ps -o rss= -p $P | awk '{printf "Memory: %d MB\n", $1/1024}'
 kill -0 $P || fail "The app closed"
 kill $P
 sleep 2
+# The menu of a file, and a program chosen for its type.
+S=$(find "$HOME/Library" -name ingun.json 2>/dev/null | head -1)
+[ -n "$S" ] || fail "No settings were saved"
+python3 - "$S" <<'PY'
+import json, sys
+j = json.load(open(sys.argv[1]))
+j["openWith"] = {"md": "/System/Applications/TextEdit.app"}
+json.dump(j, open(sys.argv[1], "w"))
+PY
+"$APP/Contents/MacOS/IngUn Explorer" "$D" > shots/log-open.txt 2>&1 &
+P=$!
+sleep 10
+cat > mouse.swift <<'S'
+import CoreGraphics
+import Foundation
+// mouse right|left X Y
+let a = CommandLine.arguments, right = a[1] == "right"
+let at = CGPoint(x: Double(a[2])!, y: Double(a[3])!)
+let types: [CGEventType] = right ? [.mouseMoved, .rightMouseDown, .rightMouseUp] : [.mouseMoved, .leftMouseDown, .leftMouseUp]
+for t in types {
+  CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: at, mouseButton: right ? .right : .left)?.post(tap: .cghidEventTap)
+  usleep(150_000)
+}
+S
+swiftc mouse.swift -o mouse
+osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '$P') to true'; sleep 1
+./mouse right 400 314; sleep 3; shot 7-open-menu
+./mouse left 460 373; sleep 3; shot 7-open-chooser
+keys 'key code 53'; keys 'key code 53'
+keys 'keystroke "notes"'; keys 'keystroke return' 6; shot 7-open-chosen
+pgrep -x TextEdit || fail "The chosen program did not open the file"
+pkill -x TextEdit || true
+! grep -E "Unhandled Exception|EXCEPTION CAUGHT|Fatal" shots/log-open.txt
+kill $P; sleep 2
 # Folders that other programs open, with the switch on and off again.
 BIN="$APP/Contents/MacOS/IngUn Explorer"
 front() { lsappinfo info -only name "$(lsappinfo front)"; }

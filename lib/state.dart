@@ -320,6 +320,18 @@ class AppState extends ChangeNotifier {
   String shareCode = '';
   bool shareReadOnly = true;
 
+  /// Programs chosen here by file extension; the rest open as the system does.
+  final openers = <String, String>{};
+
+  /// Opens a file on this device in the program chosen for its type, or in
+  /// [id] this once; an empty [id] is the system's own choice.
+  Future<bool> openFile(String path, [String? id]) async {
+    final own = id ?? openers[Entry(path, p.basename(path), false, 0, 0).ext] ?? '';
+    if (own.isNotEmpty && await Native.openIn(path, own)) return true;
+    // A program that was removed since must not leave its files unopenable.
+    return id != null && id.isNotEmpty ? false : Native.openFile(path);
+  }
+
   /// Lets Windows and macOS check files from other devices before they run.
   bool markForeign = true;
   int sharePort = 42042;
@@ -396,7 +408,7 @@ class AppState extends ChangeNotifier {
     final j = {
       'theme': theme.name, 'textScale': textScale, 'bold': bold, 'language': language, 'hidden': showHidden,
       'grid': grid, 'preview': preview, 'previewPart': previewPart, 'sidebar': sidebar, 'sort': sort.name, 'desc': sortDesc,
-      'share': {'folder': shareFolder, 'downloadOnly': shareReadOnly, 'port': sharePort}, 'markForeign': markForeign,
+      'share': {'folder': shareFolder, 'downloadOnly': shareReadOnly, 'port': sharePort}, 'markForeign': markForeign, 'openWith': openers,
       'cloudShare': {'on': share.on, 'seen': shareSeen},
       'connections': [
         for (final c in connections) {...c.toJson(), 'secret': _secrets[c.id]?.$1 ?? '', 'proxySecret': _secrets[c.id]?.$2 ?? ''}
@@ -444,6 +456,7 @@ class AppState extends ChangeNotifier {
       shareReadOnly = sh['downloadOnly'] as bool? ?? true;
       markForeign = j['markForeign'] as bool? ?? true;
       sharePort = sh['port'] as int;
+      openers.addAll((j['openWith'] as Map<String, dynamic>? ?? const {}).cast<String, String>());
       final near = j['cloudShare'] as Map<String, dynamic>? ?? const {};
       share.on = near['on'] == true;
       shareSeen = near['seen'] == true;

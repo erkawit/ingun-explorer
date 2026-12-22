@@ -115,6 +115,9 @@ class MainActivity : FlutterActivity() {
                 }
                 "volumes" -> result.success(volumes())
                 "open" -> result.success(open(call.argument<String>("path")!!))
+                "appFor" -> background(result) { OpenWith.appFor(this, call.argument<String>("path")!!, call.argument<String>("app")!!) }
+                "appsFor" -> background(result) { OpenWith.appsFor(this, call.argument<String>("path")!!, call.argument<Boolean>("all")!!) }
+                "openIn" -> result.success(OpenWith.open(this, call.argument<String>("path")!!, call.argument<String>("app")!!))
                 "secondWindow" -> {
                     startActivity(
                         Intent(this, MainActivity::class.java).addFlags(
@@ -237,11 +240,8 @@ class MainActivity : FlutterActivity() {
     // ---- other apps
 
     private fun open(path: String): Boolean {
-        val i = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(Files.uri(this, path), Files.mime(path))
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         return try {
-            startActivity(i)
+            startActivity(OpenWith.view(this, path))
             true
         } catch (_: ActivityNotFoundException) {
             false

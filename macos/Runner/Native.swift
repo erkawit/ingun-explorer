@@ -42,6 +42,10 @@ final class Native: NSObject, NSDraggingSource {
     switch call.method {
     case "volumes": result(volumes())
     case "open": result(NSWorkspace.shared.open(URL(fileURLWithPath: path)))
+    case "appFor": result(Apps.appFor(path, a["app"] as? String ?? ""))
+    case "appsFor": background(result) { Apps.appsFor(path) }
+    case "openIn": Apps.open(path, a["app"] as? String ?? "") { result($0) }
+    case "pickApp": Apps.pick(view?.window) { result($0) }
     case "openTrash":
       let trash = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
       result(trash.map { NSWorkspace.shared.open($0) } ?? false)

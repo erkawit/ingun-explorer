@@ -25,15 +25,17 @@ public static class Ui {
     var s = new StringBuilder(200); GetClassName(i.focus, s, 200); return s.ToString();
   }
   public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(200); mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(500); }
+  public static void RightClick(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(200); mouse_event(8, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(16, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(2500); }
   // Real scan codes, as a keyboard sends; SendKeys leaves them out.
   static void Key(byte vk, bool up) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), up ? 2u : 0u, UIntPtr.Zero); System.Threading.Thread.Sleep(30); }
   public static void Press(byte mod, byte vk) { if (mod != 0) Key(mod, false); Key(vk, false); Key(vk, true); if (mod != 0) Key(mod, true); }
   public static string Front() { var s = new StringBuilder(200); GetWindowText(GetForegroundWindow(), s, 200); return s.ToString(); }
 }
 '@
-# '^d' is Ctrl+D, '%p' is Alt+P, '{ESC}' is Escape, anything else is typed.
+# '^d' is Ctrl+D, '%p' is Alt+P, '{ESC}' is Escape, '{ENTER}' is Enter, anything else is typed.
 function Keys($k, $wait = 2) {
   if ($k -eq '{ESC}') { [Ui]::Press(0, 27) }
+  elseif ($k -eq '{ENTER}') { [Ui]::Press(0, 13) }
   elseif ($k[0] -eq '^') { [Ui]::Press(17, [byte][char]"$($k[1])".ToUpper()) }
   elseif ($k[0] -eq '%') { [Ui]::Press(18, [byte][char]"$($k[1])".ToUpper()) }
   else { foreach ($c in $k.ToUpper().ToCharArray()) { [Ui]::Press(0, [byte]$c) } }

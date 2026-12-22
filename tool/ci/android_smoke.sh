@@ -46,6 +46,14 @@ tap --drag 'Report 2.pdf' Box; tap ย้ายมาที่นี่; sleep 2
 adb shell ls $D/Box | grep -qxF 'Report 2.pdf'
 ! has 'Report 2.pdf'
 for e in pdf docx; do tap --hold sample.$e; tap ดูด่วน; shot 11-$e 5; adb shell input keyevent BACK; sleep 1; tap ยกเลิก; done
+# A file's menu starts with the app that opens it; another can be chosen for good.
+tap --end cover.png; tap --see 'เปิดด้วยโปรแกรมอื่น'; shot 13-open-menu
+tap 'เปิดด้วยโปรแกรมอื่น'; shot 13-open-chooser
+tap 'แสดงแอพทั้งหมด'; shot 13-open-all 4
+tap 'ใช้กับ .png ทุกครั้ง'; shot 13-opened 5
+! adb shell dumpsys activity activities | grep -m1 topResumedActivity | grep $P
+adb shell am start -n $P/.MainActivity --activity-reorder-to-front; sleep 2
+tap --end cover.png; tap --see 'เปิดด้วย '; shot 13-open-again; adb shell input keyevent BACK; sleep 1; tap ยกเลิก
 tap สองแผง; shot 6-two-panes
 adb shell cmd uimode night yes; shot 7-dark 3
 adb shell cmd uimode night no; sleep 2
