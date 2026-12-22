@@ -39,7 +39,7 @@ keys 'key code 53'
 for e in pdf docx pptx; do keys "keystroke \"$e\""; keys 'key code 49' 4; shot "5-$e"; keys 'key code 53'; done
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 3
 shot 4-dark
-open 'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension'; sleep 8; shot 6-privacy; osascript -e 'quit app "System Settings"' || true
+open 'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension'; sleep 8; shot 6-privacy; open 'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security'; sleep 5; shot 6-privacy-security; osascript -e 'quit app "System Settings"' || true
 ps -o rss= -p $P | awk '{printf "Memory: %d MB\n", $1/1024}'
 kill -0 $P || fail "The app closed"
 kill $P
