@@ -10,6 +10,7 @@
 - **Read documents in the preview:** PDF, Word, Excel, PowerPoint, OpenDocument, RTF and CSV files, without opening another app. PDF pages can be zoomed.
 - **Resize the preview:** drag the line beside it; double-click the line to go back.
 - **Select with the mouse:** pull a rectangle over files on Windows and Mac, then drag them all from anywhere on the selection. Ctrl, Command or Shift adds to it.
+- **Security:** fixes from our own security test. Everyone should update.
 - **IP Transfer:** pairing codes now have 16 characters. Type them with or without the spaces.
 - **Mac:** the disk image explains what to do if macOS blocks the app.
 
