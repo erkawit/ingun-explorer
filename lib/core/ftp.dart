@@ -41,14 +41,21 @@ class FtpVfs extends Vfs {
       _signal();
     }
 
+    var rest = '';
     _sub = s
         .cast<List<int>>()
         .transform(_utf8 ? const Utf8Decoder(allowMalformed: true) : latin1.decoder)
-        .transform(const LineSplitter())
-        .listen((l) {
+        .listen((text) {
       if (!identical(_ctl, s)) return;
-      _lines.add(l);
-      _signal();
+      final lines = (rest + text).split('\n');
+      rest = lines.removeLast();
+      _lines.addAll([for (final l in lines) l.endsWith('\r') ? l.substring(0, l.length - 1) : l]);
+      // Answers are short; a server that never stops talking is cut off.
+      if (rest.length > 1 << 16 || _lines.length > 10000) {
+        s.destroy();
+        return ended();
+      }
+      if (lines.isNotEmpty) _signal();
     }, onError: (Object _) => ended(), onDone: ended);
   }
 
@@ -76,7 +83,7 @@ class FtpVfs extends Vfs {
     if (first.length > 3 && first[3] == '-') {
       while (true) {
         final l = await _line();
-        text.write('\n$l');
+        if (text.length < 1 << 20) text.write('\n$l');
         if (l.startsWith('$code ')) break;
       }
     }

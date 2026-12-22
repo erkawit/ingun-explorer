@@ -20,8 +20,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
       - run: flutter analyze lib test
@@ -41,8 +41,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
       - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart
@@ -74,9 +74,9 @@ jobs:
           $p = Start-Process $exe -PassThru; Start-Sleep 8
           if ($p.HasExited) { throw "The installed app closed with code $($p.ExitCode)" }
           Stop-Process $p
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: windows, path: dist/ }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with: { name: windows-pictures, path: shots/ }
       - name: Keep the latest pictures, away from the branches that Vercel builds
@@ -92,24 +92,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with: { distribution: temurin, java-version: 17 }
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
       - run: flutter build apk --release
-      - name: Sign
-        env:
-          INGUN_SIGNING_KEY: ${{ secrets.INGUN_SIGNING_KEY }}
-        run: |
-          mkdir dist
-          if [ -n "$INGUN_SIGNING_KEY" ]; then
-            bash tool/sign_apk.sh build/app/outputs/flutter-apk/app-release.apk "$PWD/dist/IngUn-Explorer.apk"
-          else
-            echo "::warning::No INGUN_SIGNING_KEY, so this build has no installable APK."
-            cp build/app/outputs/flutter-apk/app-release.apk dist/IngUn-Explorer-unsigned.apk
-          fi
       - name: Sign a throwaway copy for the emulator
         run: |
           keytool -genkeypair -keystore t.jks -storepass android -alias t -keyalg RSA -validity 10 -dname CN=t
@@ -120,7 +109,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Use the app on an emulator
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
           target: google_apis
@@ -128,9 +117,9 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: bash tool/ci/android_smoke.sh
-      - uses: actions/upload-artifact@v4
-        with: { name: android, path: dist/ }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: android-unsigned, path: build/app/outputs/flutter-apk/app-release.apk }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with: { name: android-pictures, path: shots/ }
       - name: Keep the latest pictures, away from the branches that Vercel builds
@@ -141,13 +130,35 @@ jobs:
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/pictures/android
 
+  # On its own, so that nobody else's code runs where the key is.
+  sign:
+    needs: android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: android-unsigned, path: in }
+      - name: Sign
+        env:
+          INGUN_SIGNING_KEY: ${{ secrets.INGUN_SIGNING_KEY }}
+        run: |
+          mkdir dist
+          if [ -n "$INGUN_SIGNING_KEY" ]; then
+            bash tool/sign_apk.sh in/app-release.apk "$PWD/dist/IngUn-Explorer.apk"
+          else
+            echo "::warning::No INGUN_SIGNING_KEY, so this build has no installable APK."
+            cp in/app-release.apk dist/IngUn-Explorer-unsigned.apk
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: android, path: dist/ }
+
   macos:
     runs-on: macos-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
       - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart
@@ -165,7 +176,7 @@ jobs:
           codesign --verify --deep --strict "/Applications/IngUn Explorer.app"
       - name: Use the installed app and take pictures
         run: bash tool/ci/mac_smoke.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: macos, path: dist/ }
       - name: Keep the latest pictures, away from the branches that Vercel builds
         if: always() && github.event_name != 'pull_request'
@@ -177,12 +188,12 @@ jobs:
   # Publishing a release on GitHub builds it and attaches the files.
   release:
     if: github.event_name == 'release'
-    needs: [test, windows, android, macos]
+    needs: [test, windows, sign, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { path: in }
       - name: Attach the files
         env:
