@@ -82,7 +82,7 @@ const TOUR = [
 // Android has no keyboard shortcuts and stacks its panes, so some scenes read differently there.
 const PHONE = {
   "1-two-panes": ["แผงบนกับแผงล่างเปิดคนละโฟลเดอร์ แตะค้างเพื่อเลือกไฟล์ แล้วคัดลอกหรือย้ายไปอีกแผง", "The top and bottom panes each hold a folder. Press and hold to select files, then copy or move them across."],
-  "3-preview": ["แตะไฟล์เพื่อดูภาพหรือข้อความได้ทันที", "Tap a file to see the image or text right away."]
+  "3-preview": ["แตะค้างเพื่อเลือกไฟล์ แล้วกดปุ่มดูด่วนเพื่อดูภาพหรือข้อความ", "Press and hold to select a file, then use the quick look button to see the image or text."]
 };
 const DEVICES = [["mac", "Mac", "Mac", "Mac"], ["windows", "Windows", "Windows", "Windows"], ["android", "มือถือ แท็บเล็ต", "Phone, tablet", "Android"]];
 const BACK = [2, 0, 0, 0, 0, 0, 0]; // scene shown on the larger computer behind, while the front one shows the chosen scene
