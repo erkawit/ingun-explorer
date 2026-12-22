@@ -854,6 +854,7 @@ class _Odf {
   _Odf(this.z);
   final Zip z;
   final _styles = <String, XmlElement>{};
+  final _numbered = <String>{};
   int _left = _mostBlocks;
 
   Office read(String ext) {
@@ -861,6 +862,12 @@ class _Odf {
     for (final root in [_xml(z, 'styles.xml')?.rootElement, x]) {
       for (final s in root?.deep('style') ?? const <XmlElement>[]) {
         _styles[s.at('name') ?? ''] = s;
+      }
+      for (final s in root?.deep('list-style') ?? const <XmlElement>[]) {
+        for (final l in s.kids('list-level-style-number')) {
+          // An empty format is a list without marks.
+          if ((l.at('num-format') ?? '').isNotEmpty) _numbered.add('${s.at('name')} ${l.at('level')}');
+        }
       }
     }
     final body = x.kid('body')!;
@@ -932,7 +939,7 @@ class _Odf {
     if (box != null) _blocks(box, out, 0);
   }
 
-  void _blocks(XmlElement parent, List<Block> out, int level, [String Function()? bullet]) {
+  void _blocks(XmlElement parent, List<Block> out, int level, [String Function()? bullet, String? list]) {
     for (final e in parent.kids()) {
       if (_left <= 0) return;
       switch (e.name.local) {
@@ -951,8 +958,13 @@ class _Odf {
           bullet = null;
           out.addAll(after);
         case 'list':
+          final style = e.at('style-name') ?? list;
+          final counts = _numbered.contains('$style ${level + 1}');
+          var n = 0;
           for (final i in e.kids('list-item')) {
-            _blocks(i, out, level + 1, () => '•');
+            n = int.tryParse(i.at('start-value') ?? '') ?? n + 1;
+            final mark = counts ? '$n.' : '•';
+            _blocks(i, out, level + 1, () => mark, style);
           }
         case 'table':
           final rows = <List<GridCell>>[];
