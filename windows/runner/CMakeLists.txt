@@ -58,3 +58,6 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
+
+target_compile_definitions(share PRIVATE "_CRT_SECURE_NO_WARNINGS")
+target_link_libraries(share PUBLIC shell32)

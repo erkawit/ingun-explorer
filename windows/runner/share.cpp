@@ -1,6 +1,7 @@
 #include "share.h"
 
 #include <shobjidl_core.h>
+#include <cstdlib>
 #include <unknwn.h>
 
 #include <winrt/Windows.ApplicationModel.DataTransfer.h>
@@ -18,6 +19,9 @@ namespace {
 winrt::event_token g_requested{};
 
 winrt::fire_and_forget Show(HWND window, std::vector<std::wstring> paths, std::wstring title, std::function<void(bool)> done) {
+  static dt::DataTransferManager keep{nullptr};
+  const char* ev = getenv("INGUN_V"); const int v = ev ? atoi(ev) : 0;
+  if (v & 8) SetCurrentProcessExplicitAppUserModelID(L"com.ingun.explorer");
   winrt::apartment_context ui;
   bool shown = false;
   try {
@@ -27,15 +31,18 @@ winrt::fire_and_forget Show(HWND window, std::vector<std::wstring> paths, std::w
     auto interop = winrt::get_activation_factory<dt::DataTransferManager, IDataTransferManagerInterop>();
     dt::DataTransferManager manager{nullptr};
     winrt::check_hresult(interop->GetForWindow(window, winrt::guid_of<dt::DataTransferManager>(), winrt::put_abi(manager)));
+    if (v & 1) keep = manager;
     // The window keeps one manager, so the files of the last time must go.
     if (g_requested) manager.DataRequested(g_requested);
-    g_requested = manager.DataRequested([items, title](const dt::DataTransferManager&, const dt::DataRequestedEventArgs& e) {
+    g_requested = manager.DataRequested([items, title, v](const dt::DataTransferManager&, const dt::DataRequestedEventArgs& e) {
       Log("requested");
       try {
       auto data = e.Request().Data();
       data.Properties().Title(title);
-      data.SetStorageItems(items, true);
-      data.RequestedOperation(dt::DataPackageOperation::Copy);
+      if (v & 16) data.Properties().ApplicationName(L"IngUn Explorer");
+      if (v & 32) data.Properties().Description(title);
+      if (v & 2) data.SetText(L"hello"); else data.SetStorageItems(items, !(v & 64));
+      if (!(v & 4)) data.RequestedOperation(dt::DataPackageOperation::Copy);
       Log("filled");
       } catch (const winrt::hresult_error& x) { Log("handler", x.code()); }
     });
