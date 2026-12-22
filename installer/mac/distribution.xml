@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>IngUn Explorer</title>
+    <background file="logo.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+    <background-darkAqua file="logo.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_localSystem="true"/>
+    <volume-check>
+        <allowed-os-versions><os-version min="12.0"/></allowed-os-versions>
+    </volume-check>
+    <choices-outline><line choice="app"/></choices-outline>
+    <choice id="app" title="IngUn Explorer"><pkg-ref id="com.ingun.explorer"/></choice>
+    <pkg-ref id="com.ingun.explorer" version="@VERSION@">app.pkg</pkg-ref>
+</installer-gui-script>

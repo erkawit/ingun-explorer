@@ -143,6 +143,25 @@ void main() {
     expect(into.errors, isNotEmpty);
   });
 
+  test('links stay links and nothing they point to is touched', () async {
+    await make('out/keep.txt', 'keep');
+    await make('app/Versions/A/lib', 'code');
+    await Link(at('app/Versions/Current')).create('A');
+    await Link(at('app/lib')).create('Versions/Current/lib');
+    await Link(at('app/out')).create(at('out'));
+    await Directory(at('to')).create();
+    final a = (await LocalVfs().stat(at('app')))!;
+    var r = await app.transfer([a], null, null, at('to'), move: false);
+    expect(r.errors, isEmpty);
+    expect(Link(at('to', 'app/lib')).targetSync(), 'Versions/Current/lib');
+    expect(Link(at('to', 'app/Versions/Current')).targetSync(), 'A');
+    expect(File(at('to', 'app/lib')).readAsStringSync(), 'code');
+    expect(Link(at('to', 'app/out')).targetSync(), at('out'));
+    r = await app.transfer([a], null, null, at('to'), move: false, conflict: Conflict.replace);
+    expect(r.errors, isEmpty);
+    expect(File(at('out/keep.txt')).readAsStringSync(), 'keep');
+  }, skip: Platform.isWindows);
+
   test('cancelling leaves no partial files', () async {
     final big = File(at('big'));
     final raf = await big.open(mode: FileMode.write);

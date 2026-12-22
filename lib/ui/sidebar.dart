@@ -84,7 +84,7 @@ class Sidebar extends StatelessWidget {
               label: tr(Platform.isWindows ? 'recycleBin' : 'trash'),
               onTap: () {
                 onPick?.call();
-                Platform.isWindows ? Native.openRecycleBin() : showTrash(context);
+                Platform.isWindows || Platform.isMacOS ? Native.openRecycleBin() : showTrash(context);
               }),
           _title(context, tr('connections'), Icons.add, tr('addConnection'),
               () => showDialog<void>(context: context, builder: (_) => const ConnectionDialog())),

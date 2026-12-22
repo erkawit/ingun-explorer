@@ -29,14 +29,15 @@ class DropEvent {
 }
 
 /// Doorway to the parts only the operating system can do. The other half is
-/// windows/runner/native.cpp and android/.../MainActivity.kt.
+/// windows/runner/native.cpp, macos/Runner/Native.swift and
+/// android/.../MainActivity.kt.
 class Native {
   static const _ch = MethodChannel('ingun/native');
   static final _drops = StreamController<DropEvent>.broadcast();
   static Stream<DropEvent> get drops => _drops.stream;
   static final openRequests = StreamController<String>.broadcast();
 
-  static bool get supported => Platform.isWindows || Platform.isAndroid;
+  static bool get supported => Platform.isWindows || Platform.isAndroid || Platform.isMacOS;
 
   static void init() {
     if (!supported) return;
@@ -72,7 +73,7 @@ class Native {
 
   static Future<List<Volume>> volumes() async {
     if (Platform.isWindows) return compute((_) => _windowsDrives(), null);
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid || Platform.isMacOS) {
       return [
         for (final v in (await _call<List<dynamic>>('volumes') ?? []).cast<Map<dynamic, dynamic>>())
           Volume(v['path'] as String, v['label'] as String, v['free'] as int, v['total'] as int,
@@ -84,7 +85,7 @@ class Native {
 
   static Future<bool> openFile(String path) async {
     if (Platform.isWindows) return _shellOpen(path);
-    if (Platform.isAndroid) return await _call<bool>('open', {'path': path}) ?? false;
+    if (Platform.isAndroid || Platform.isMacOS) return await _call<bool>('open', {'path': path}) ?? false;
     await Process.start('xdg-open', [path], mode: ProcessStartMode.detached);
     return true;
   }
@@ -93,6 +94,9 @@ class Native {
   static Future<void> secondWindow() async {
     if (Platform.isWindows) {
       await Process.start(Platform.resolvedExecutable, [], mode: ProcessStartMode.detached);
+    } else if (Platform.isMacOS) {
+      // …/IngUn Explorer.app/Contents/MacOS/IngUn Explorer
+      await Process.start('open', ['-n', p.dirname(p.dirname(p.dirname(Platform.resolvedExecutable)))]);
     } else {
       await _call('secondWindow');
     }
@@ -106,7 +110,18 @@ class Native {
     }
   }
 
-  static Future<void> openRecycleBin() async => _shellOpen('shell:RecycleBinFolder');
+  static Future<void> openRecycleBin() async {
+    if (Platform.isMacOS) {
+      await _call('openTrash');
+    } else {
+      _shellOpen('shell:RecycleBinFolder');
+    }
+  }
+
+  /// Mac: moves files to the Trash and tells where each one went.
+  static Future<List<String>> macTrash(List<String> paths) async =>
+      ((await _ch.invokeMethod<List<dynamic>>('trash', {'paths': paths})) ?? []).cast<String>();
+
 
   /// Picture of a file (video frame, PDF page, whatever the system can draw).
   static Future<Uint8List?> thumbnail(String path, int size) => _call<Uint8List>('thumb', {'path': path, 'size': size});
@@ -120,13 +135,13 @@ class Native {
       (await _call<List<dynamic>>('saveDrop', {'token': token, 'dir': dir}) ?? []).cast<String>();
 
   static Future<List<String>> clipboardFiles() async =>
-      Platform.isWindows ? (await _call<List<dynamic>>('getClipboard') ?? []).cast<String>() : const [];
+      Platform.isWindows || Platform.isMacOS ? (await _call<List<dynamic>>('getClipboard') ?? []).cast<String>() : const [];
   static Future<void> setClipboardFiles(List<String> paths, bool cut) async {
-    if (Platform.isWindows) await _call('setClipboard', {'paths': paths, 'cut': cut});
+    if (Platform.isWindows || Platform.isMacOS) await _call('setClipboard', {'paths': paths, 'cut': cut});
   }
 
   static Future<void> titleBar(bool dark) async {
-    if (Platform.isWindows) await _call('titleBar', {'dark': dark});
+    if (Platform.isWindows || Platform.isMacOS) await _call('titleBar', {'dark': dark});
   }
 
   /// Keeps Android from suspending the app during transfers.
@@ -137,8 +152,8 @@ class Native {
   static Future<String> deviceName() async =>
       await _call<String>('deviceName') ?? Platform.localHostname;
 
-  /// Encrypts with a key tied to this user account (Windows DPAPI) or this
-  /// phone (Android Keystore).
+  /// Encrypts with a key tied to this user account (Windows DPAPI, Mac
+  /// Keychain) or this phone (Android Keystore).
   static Future<String> protect(String s) async {
     if (s.isEmpty) return '';
     final b = await _call<Uint8List>('protect', {'data': utf8.encode(s)});
@@ -172,10 +187,10 @@ class Native {
         final path = _knownFolder(e.value);
         if (path != null) add(e.key, path);
       }
-    } else if (Platform.isLinux) {
+    } else if (Platform.isLinux || Platform.isMacOS) {
       final h = Platform.environment['HOME'] ?? '/';
       add('home', h);
-      for (final (k, n) in [('desktop', 'Desktop'), ('documents', 'Documents'), ('downloads', 'Downloads'), ('pictures', 'Pictures')]) {
+      for (final (k, n) in [('desktop', 'Desktop'), ('documents', 'Documents'), ('downloads', 'Downloads'), ('pictures', 'Pictures'), if (Platform.isMacOS) ...[('music', 'Music'), ('videos', 'Movies'), ('applications', '/Applications')]]) {
         add(k, p.join(h, n));
       }
     }

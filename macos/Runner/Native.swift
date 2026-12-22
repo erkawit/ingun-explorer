@@ -1,0 +1,232 @@
+import Cocoa
+import CryptoKit
+import FlutterMacOS
+import QuickLookThumbnailing
+
+/// The Mac half of lib/core/native.dart.
+final class Native: NSObject, NSDraggingSource {
+  static let shared = Native()
+  private var channel: FlutterMethodChannel?
+  private weak var view: NSView?
+
+  func attach(_ controller: FlutterViewController) {
+    view = controller.view
+    let c = FlutterMethodChannel(name: "ingun/native", binaryMessenger: controller.engine.binaryMessenger)
+    c.setMethodCallHandler { [weak self] call, result in self?.handle(call, result) }
+    channel = c
+    let target = DropView(frame: controller.view.bounds)
+    target.autoresizingMask = [.width, .height]
+    target.send = { [weak c] name, args in c?.invokeMethod(name, arguments: args) }
+    target.registerForDraggedTypes([.fileURL])
+    controller.view.addSubview(target)
+  }
+
+  func open(_ path: String) {
+    channel?.invokeMethod("openPath", arguments: ["path": path])
+  }
+
+  private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    let a = call.arguments as? [String: Any] ?? [:]
+    let path = a["path"] as? String ?? ""
+    let paths = a["paths"] as? [String] ?? []
+    switch call.method {
+    case "volumes": result(volumes())
+    case "open": result(NSWorkspace.shared.open(URL(fileURLWithPath: path)))
+    case "openTrash":
+      let trash = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+      result(trash.map { NSWorkspace.shared.open($0) } ?? false)
+    case "trash": moveToTrash(paths, result)
+    case "vpnSettings":
+      let new = URL(string: "x-apple.systempreferences:com.apple.NetworkExtensionSettingsUI.NESettingsUIExtension")!
+      let old = URL(string: "x-apple.systempreferences:com.apple.preference.network")!
+      if #available(macOS 13, *) { result(NSWorkspace.shared.open(new)) } else { result(NSWorkspace.shared.open(old)) }
+    case "getClipboard":
+      let urls = NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+      result((urls ?? []).map { $0.path })
+    case "setClipboard":
+      NSPasteboard.general.clearContents()
+      result(NSPasteboard.general.writeObjects(paths.map { NSURL(fileURLWithPath: $0) }))
+    case "titleBar":
+      view?.window?.appearance = NSAppearance(named: a["dark"] as? Bool == true ? .darkAqua : .aqua)
+      result(nil)
+    case "deviceName": result(Host.current().localizedName ?? ProcessInfo.processInfo.hostName)
+    case "thumb": thumbnail(path, a["size"] as? Int ?? 256, result)
+    case "startDrag":
+      // Answer first; the drag then follows the mouse on its own.
+      result(nil)
+      startDrag(paths)
+    case "protect", "unprotect":
+      guard let data = (a["data"] as? FlutterStandardTypedData)?.data else { return result(nil) }
+      do {
+        let key = try secretKey()
+        let out = call.method == "protect"
+          ? try AES.GCM.seal(data, using: key).combined!
+          : try AES.GCM.open(AES.GCM.SealedBox(combined: data), using: key)
+        result(FlutterStandardTypedData(bytes: out))
+      } catch {
+        result(FlutterError(code: "crypt", message: error.localizedDescription, details: nil))
+      }
+    default: result(FlutterMethodNotImplemented)
+    }
+  }
+
+  // MARK: files
+
+  private func volumes() -> [[String: Any]] {
+    let keys: Set<URLResourceKey> = [
+      .volumeLocalizedNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey,
+      .volumeAvailableCapacityForImportantUsageKey, .volumeIsInternalKey, .volumeIsBrowsableKey,
+    ]
+    let all = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: Array(keys), options: [.skipHiddenVolumes]) ?? []
+    return all.compactMap { url in
+      guard let v = try? url.resourceValues(forKeys: keys), v.volumeIsBrowsable != false else { return nil }
+      // The figure Finder shows counts space the system can clear by itself;
+      // other disks report 0 there.
+      let important = Int(v.volumeAvailableCapacityForImportantUsage ?? 0)
+      return [
+        "path": url.path,
+        "label": v.volumeLocalizedName ?? url.lastPathComponent,
+        "free": important > 0 ? important : v.volumeAvailableCapacity ?? 0,
+        "total": v.volumeTotalCapacity ?? 0,
+        "removable": url.path != "/" && v.volumeIsInternal != true,
+      ]
+    }
+  }
+
+  private func moveToTrash(_ paths: [String], _ result: @escaping FlutterResult) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      var out: [String] = []
+      var failure: Error?
+      for p in paths {
+        var to: NSURL?
+        do {
+          try FileManager.default.trashItem(at: URL(fileURLWithPath: p), resultingItemURL: &to)
+          out.append(to?.path ?? "")
+        } catch {
+          failure = error
+          break
+        }
+      }
+      DispatchQueue.main.async {
+        if let e = failure {
+          result(FlutterError(code: "trash", message: e.localizedDescription, details: out))
+        } else {
+          result(out)
+        }
+      }
+    }
+  }
+
+  private func thumbnail(_ path: String, _ size: Int, _ result: @escaping FlutterResult) {
+    let r = QLThumbnailGenerator.Request(
+      fileAt: URL(fileURLWithPath: path), size: CGSize(width: size, height: size), scale: 1, representationTypes: .thumbnail)
+    QLThumbnailGenerator.shared.generateBestRepresentation(for: r) { rep, _ in
+      let png = rep.flatMap { NSBitmapImageRep(cgImage: $0.cgImage).representation(using: .png, properties: [:]) }
+      DispatchQueue.main.async { result(png.map { FlutterStandardTypedData(bytes: $0) }) }
+    }
+  }
+
+  // MARK: dragging out
+
+  private func startDrag(_ paths: [String]) {
+    guard let view = view, let window = view.window, NSEvent.pressedMouseButtons & 1 == 1, !paths.isEmpty else { return }
+    let at = window.mouseLocationOutsideOfEventStream
+    guard let event = NSEvent.mouseEvent(
+      with: .leftMouseDragged, location: at, modifierFlags: NSEvent.modifierFlags, timestamp: ProcessInfo.processInfo.systemUptime,
+      windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+    let p = view.convert(at, from: nil)
+    let items = paths.enumerated().map { i, path -> NSDraggingItem in
+      let item = NSDraggingItem(pasteboardWriter: NSURL(fileURLWithPath: path))
+      let shift = CGFloat(min(i, 4) * 4)
+      item.setDraggingFrame(NSRect(x: p.x - 16 + shift, y: p.y - 16 + shift, width: 32, height: 32), contents: NSWorkspace.shared.icon(forFile: path))
+      return item
+    }
+    view.beginDraggingSession(with: items, event: event, source: self)
+  }
+
+  func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+    [.copy, .link, .generic]
+  }
+
+  func draggingSession(_ session: NSDraggingSession, endedAt point: NSPoint, operation: NSDragOperation) {
+    // The drag swallowed the button release; Flutter must still hear of it.
+    guard let view = view, let window = view.window, let up = NSEvent.mouseEvent(
+      with: .leftMouseUp, location: window.convertPoint(fromScreen: point), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+      windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0) else { return }
+    window.contentViewController?.mouseUp(with: up)
+  }
+
+  // MARK: passwords
+
+  /// A random key kept in the login keychain, readable by this app alone.
+  private func secretKey() throws -> SymmetricKey {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: "com.ingun.explorer",
+      kSecAttrAccount as String: "connections",
+    ]
+    var found: CFTypeRef?
+    let status = SecItemCopyMatching(query.merging([kSecReturnData as String: true]) { a, _ in a } as CFDictionary, &found)
+    if status == errSecSuccess, let d = found as? Data { return SymmetricKey(data: d) }
+    // Anything but "no such item" means the person refused; a new key would
+    // lose the passwords saved with the old one.
+    guard status == errSecItemNotFound else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+    let key = SymmetricKey(size: .bits256)
+    let data = key.withUnsafeBytes { Data($0) }
+    let added = SecItemAdd(query.merging([kSecValueData as String: data]) { a, _ in a } as CFDictionary, nil)
+    guard added == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(added)) }
+    return key
+  }
+}
+
+/// Lies over the app and hears only drags; mouse clicks pass on to Flutter.
+final class DropView: NSView {
+  var send: ((String, [String: Any]) -> Void)?
+
+  // Control-click is a Mac's other way to right-click.
+  private var asRight = false
+
+  private func right(_ e: NSEvent, _ type: NSEvent.EventType) -> NSEvent? {
+    NSEvent.mouseEvent(
+      with: type, location: e.locationInWindow, modifierFlags: e.modifierFlags.subtracting(.control), timestamp: e.timestamp,
+      windowNumber: e.windowNumber, context: nil, eventNumber: e.eventNumber, clickCount: e.clickCount, pressure: e.pressure)
+  }
+
+  override func mouseDown(with event: NSEvent) {
+    asRight = event.modifierFlags.contains(.control)
+    if asRight, let e = right(event, .rightMouseDown) { nextResponder?.rightMouseDown(with: e) } else { nextResponder?.mouseDown(with: event) }
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    if asRight, let e = right(event, .rightMouseUp) { nextResponder?.rightMouseUp(with: e) } else { nextResponder?.mouseUp(with: event) }
+    asRight = false
+  }
+
+  private func place(_ info: NSDraggingInfo) -> [String: Any] {
+    let p = convert(info.draggingLocation, from: nil)
+    let scale = window?.backingScaleFactor ?? 1
+    return ["x": p.x * scale, "y": (bounds.height - p.y) * scale]
+  }
+
+  override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
+
+  override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+    send?("dragOver", place(sender))
+    // Never "move": we move files ourselves, and the other app would then
+    // delete the originals a second time.
+    let allowed = sender.draggingSourceOperationMask
+    return allowed.contains(.copy) ? .copy : (allowed.contains(.generic) ? .generic : .link)
+  }
+
+  override func draggingExited(_ sender: NSDraggingInfo?) { send?("dragLeave", [:]) }
+
+  override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+    var a = place(sender)
+    a["paths"] = (urls ?? []).map { $0.path }
+    if NSEvent.modifierFlags.contains(.command) { a["move"] = true }
+    if NSEvent.modifierFlags.contains(.option) { a["move"] = false }
+    send?("dragDrop", a)
+    return true
+  }
+}

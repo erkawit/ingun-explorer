@@ -113,7 +113,8 @@ class _DropZoneState extends State<DropZone> {
 }
 
 /// Copies or moves after a drop. On PC it follows the Windows rules (same
-/// drive moves, other places copy; Ctrl copies, Shift moves); on a phone,
+/// drive moves, other places copy; Ctrl copies, Shift moves) with a Mac's own
+/// keys there; on a phone,
 /// which has no such keys, it asks.
 Future<void> dropFiles(BuildContext context, DragFiles d, ConnSpec? to, String dir, {bool? move}) async {
   if (Platform.isAndroid) {
@@ -134,12 +135,20 @@ Future<void> dropFiles(BuildContext context, DragFiles d, ConnSpec? to, String d
     if (move == null || !context.mounted) return;
   } else {
     final k = HardwareKeyboard.instance;
-    move ??= k.isShiftPressed ||
-        (!k.isControlPressed &&
+    // A Mac copies with Option and moves with Command.
+    final mac = Platform.isMacOS;
+    move ??= (mac ? k.isMetaPressed : k.isShiftPressed) ||
+        (!(mac ? k.isAltPressed : k.isControlPressed) &&
             d.conn?.id == to?.id &&
-            (d.conn != null || p.rootPrefix(d.entries.first.path).toLowerCase() == p.rootPrefix(dir).toLowerCase()));
+            (d.conn != null || _drive(d.entries.first.path) == _drive(dir)));
   }
   await sendFiles(context, d.entries, d.conn, to, dir, move: move);
+}
+
+String _drive(String path) {
+  if (!Platform.isMacOS) return p.rootPrefix(path).toLowerCase();
+  final s = p.split(path);
+  return s.length > 2 && s[1] == 'Volumes' ? s[2] : '';
 }
 
 /// Receives drops from other programs and hands them to the zone below.
@@ -255,7 +264,7 @@ class _FileDragState extends State<FileDrag> {
         widget.onStart?.call();
       },
       onDragUpdate: (d) {
-        if (!Platform.isWindows) return;
+        if (!Platform.isWindows && !Platform.isMacOS) return;
         final s = MediaQuery.sizeOf(context);
         final o = d.globalPosition;
         if (o.dx < 0 || o.dy < 0 || o.dx >= s.width || o.dy >= s.height) _system();

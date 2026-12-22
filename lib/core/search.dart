@@ -328,7 +328,7 @@ class SearchService {
       }
     });
     await build();
-    if (Platform.isWindows) {
+    if (Platform.isWindows || Platform.isMacOS) {
       for (final r in roots) {
         try {
           Directory(r).watch(events: FileSystemEvent.create | FileSystemEvent.move, recursive: true).listen((e) {
@@ -341,7 +341,13 @@ class SearchService {
     }
   }
 
-  static bool _skip(String path) => path.contains(r'\AppData\Local\Temp') || path.contains(r'$Recycle.Bin');
+  static bool _skip(String path) => Platform.isMacOS
+      ? _macPrivate.hasMatch(path)
+      : path.contains(r'\AppData\Local\Temp') || path.contains(r'$Recycle.Bin');
+
+  /// Inside of apps, photo libraries and the Library folder: nobody searches
+  /// there, and looking makes the Mac ask for permission after permission.
+  static final _macPrivate = RegExp(r'^/Users/[^/]+/Library/|/\.Trash/|\.(app|photoslibrary|musiclibrary|tvlibrary|xcodeproj|framework|bundle)/');
 
   static Future<void> _crawl(NameIndex ix, List<String> roots, void Function() tick) async {
     final watch = Stopwatch()..start();
@@ -358,7 +364,7 @@ class SearchService {
             if (!Platform.isWindows && !Platform.isAndroid && (dir == '/' && const {'proc', 'sys', 'dev', 'run'}.contains(name))) continue;
             final isDir = e is Directory;
             final i = ix.add(name, row, isDir);
-            if (isDir) next.add((e.path, i));
+            if (isDir && !(Platform.isMacOS && _macPrivate.hasMatch('${e.path}/'))) next.add((e.path, i));
           }
         } catch (_) {
           // Folders we may not read are simply not searchable.

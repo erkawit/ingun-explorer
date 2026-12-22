@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide showSearch;
@@ -13,6 +14,7 @@ import 'pane.dart';
 import 'preview.dart';
 import 'sheets.dart';
 import 'sidebar.dart';
+import 'keys.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -76,7 +78,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   KeyEventResult _key(FocusNode _, KeyEvent e) {
     if (e is KeyUpEvent || _typing) return KeyEventResult.ignored;
     final k = HardwareKeyboard.instance;
-    final ctrl = k.isControlPressed, shift = k.isShiftPressed, alt = k.isAltPressed;
+    final ctrl = commandDown, shift = k.isShiftPressed, alt = k.isAltPressed;
     final pane = app.pane, key = e.logicalKey;
     final f = _command(key, ctrl, shift, alt, pane);
     if (f != null) {
@@ -97,6 +99,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   VoidCallback? _command(LogicalKeyboardKey key, bool ctrl, bool shift, bool alt, Pane pane) {
+    // Command+Tab, Command+H and Command+Up mean something else on a Mac.
+    if (Platform.isMacOS) {
+      if (key == LogicalKeyboardKey.tab && HardwareKeyboard.instance.isControlPressed) {
+        return () => app.showTab((app.ws.active + (shift ? -1 : 1)) % app.ws.tabs.length);
+      }
+      if (HardwareKeyboard.instance.isControlPressed) return null;
+      if (ctrl) {
+        final f = switch (key) {
+          LogicalKeyboardKey.arrowUp => pane.up,
+          LogicalKeyboardKey.arrowDown => () {
+              if (pane.selection.length == 1) openEntry(context, pane, pane.selection.first);
+            },
+          LogicalKeyboardKey.bracketLeft => pane.back,
+          LogicalKeyboardKey.bracketRight => pane.forward,
+          LogicalKeyboardKey.backspace => () => confirmDelete(context, pane, forever: alt),
+          LogicalKeyboardKey.period when shift => () => app.setView(() => app.showHidden = !app.showHidden),
+          LogicalKeyboardKey.comma => () => showSettings(context),
+          _ => null,
+        };
+        if (f != null) return f;
+        if (key == LogicalKeyboardKey.keyH || key == LogicalKeyboardKey.keyM || key == LogicalKeyboardKey.keyQ) return null;
+      }
+    }
     if (ctrl) {
       return switch (key) {
         LogicalKeyboardKey.keyC => () => app.setClip(pane, false),
@@ -295,7 +320,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               Icon(Icons.search, size: 18, color: cs.onSurfaceVariant),
                               const SizedBox(width: 8),
                               Expanded(child: Text(tr('search'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13.5))),
-                              if (roomy) Text('Ctrl+F', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
+                              if (roomy) Text(keysText('Ctrl+F'), style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
                             ]),
                           ),
                         ),
@@ -304,9 +329,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                 ),
                 const SizedBox(width: 8),
-                _tool(Icons.vertical_split_outlined, '${tr('dualPane')} (Ctrl+D)', app.toggleDual, on: app.tab.dual),
+                _tool(Icons.vertical_split_outlined, '${tr('dualPane')} (${keysText('Ctrl+D')})', app.toggleDual, on: app.tab.dual),
                 _tool(app.grid ? Icons.view_list_outlined : Icons.grid_view, tr('gridView'), () => app.setView(() => app.grid = !app.grid)),
-                _tool(Icons.view_sidebar_outlined, '${tr('previewPane')} (Alt+P)', () => app.change(() => app.preview = !app.preview), on: app.preview),
+                _tool(Icons.view_sidebar_outlined, '${tr('previewPane')} (${keysText('Alt+P')})', () => app.change(() => app.preview = !app.preview), on: app.preview),
                 _transferButton(),
                 _menu(),
               ]),

@@ -1,0 +1,43 @@
+#!/bin/bash
+# Uses the installed app on a sample folder, with real key presses, and saves
+# pictures of the screen.
+set -ex
+APP="/Applications/IngUn Explorer.app"
+D="$HOME/Demo"
+mkdir -p shots "$D"/{Projects,Photos,Documents}
+shot() { screencapture -x "shots/$1.png"; }
+fail() { shot error; echo "::error::$1"; exit 1; }
+keys() { osascript -e "tell application \"System Events\" to $1"; sleep "${2:-1}"; }
+for i in 1 2 3; do head -c $((i * 300000)) /dev/urandom > "$D/Report $i.pdf"; done
+cp design/logo-mark.png "$D/cover.png"
+printf '# IngUn Explorer\n- FTP, SMB, IP transfer\n' > "$D/notes.md"
+ln -s notes.md "$D/link.md"
+"$APP/Contents/MacOS/IngUn Explorer" "$D" > shots/log.txt 2>&1 &
+P=$!
+sleep 12
+kill -0 $P || fail "The app closed"
+osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '$P') to true'; sleep 1
+shot 1-folder
+keys 'keystroke "cover"'
+keys 'keystroke "c" using command down'
+osascript -e 'POSIX path of (the clipboard as «class furl»)' | grep -qx "$D/cover.png" || fail "The clipboard does not hold the file"
+keys 'keystroke "v" using command down' 3
+[ -f "$D/cover (2).png" ] || fail "Paste made no copy"
+keys 'keystroke "z" using command down' 3
+[ ! -e "$D/cover (2).png" ] || fail "Undo left the copy"
+keys 'keystroke "z" using {command down, shift down}' 3
+[ -f "$D/cover (2).png" ] || shot redo-refused   # Taking files out of the Trash can need Full Disk Access.
+keys 'keystroke "d" using command down'
+keys 'keystroke "cover"'
+keys 'keystroke "p" using option down' 3
+shot 2-two-panes
+keys 'keystroke "f" using command down'
+keys 'keystroke "cover"' 3
+shot 3-search
+keys 'key code 53'
+osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 3
+shot 4-dark
+ps -o rss= -p $P | awk '{printf "Memory: %d MB\n", $1/1024}'
+kill -0 $P || fail "The app closed"
+kill $P
+! grep -E "Unhandled Exception|EXCEPTION CAUGHT|Fatal" shots/log.txt

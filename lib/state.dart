@@ -344,7 +344,12 @@ class AppState extends ChangeNotifier {
   void startServices() {
     if (search.building || search.ready || volumes.isEmpty) return;
     search.onChange = notifyListeners;
-    final roots = Platform.isLinux ? [places['home'] ?? '/'] : [for (final v in volumes) if (v.total > 0 || Platform.isAndroid) v.path];
+    final roots = Platform.isLinux
+        ? [places['home'] ?? '/']
+        : Platform.isMacOS
+        // The system disk itself holds little a person looks for by name.
+        ? [?places['home'], ?places['applications'], for (final v in volumes) if (v.path != '/') v.path]
+        : [for (final v in volumes) if (v.total > 0 || Platform.isAndroid) v.path];
     unawaited(search.start(roots, p.join(dataDir, 'names.idx')));
   }
 

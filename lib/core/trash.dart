@@ -7,6 +7,8 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
+import 'native.dart';
+
 /// Something in the bin that can be put back.
 class Trashed {
   Trashed(this.original, this.stored, this.info, this.when);
@@ -16,7 +18,7 @@ class Trashed {
   final int when;
 }
 
-/// Windows uses the real Recycle Bin. Android has none for plain files, so
+/// Windows and Mac use the system's own bin. Android has none for plain files, so
 /// deleted items wait in a hidden folder on the same storage.
 class Trash {
   static const folder = '.IngUnTrash';
@@ -34,6 +36,11 @@ class Trash {
   }
 
   static Future<List<Trashed>> put(List<String> paths) async {
+    if (Platform.isMacOS) {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final where = await Native.macTrash(paths);
+      return [for (final (i, x) in where.indexed) Trashed(paths[i], x, '', now)];
+    }
     if (Platform.isWindows) {
       final before = DateTime.now().millisecondsSinceEpoch - 2000;
       final code = await Isolate.run(() => _recycle(paths));
@@ -79,14 +86,23 @@ class Trash {
       throw FileSystemException('Already exists', t.original);
     }
     Directory(p.dirname(t.original)).createSync(recursive: true);
-    _move(t.stored, t.original);
+    try {
+      _move(t.stored, t.original);
+    } on FileSystemException catch (e) {
+      // 1 = not permitted: a Mac guards the Trash itself.
+      if (Platform.isMacOS && e.osError?.errorCode == 1) {
+        throw const FileSystemException('Allow IngUn Explorer in System Settings > Privacy & Security > Full Disk Access');
+      }
+      rethrow;
+    }
+    if (t.info.isEmpty) return;
     try {
       File(t.info).deleteSync();
     } catch (_) {}
   }
 
   static Future<List<Trashed>> list() async {
-    if (Platform.isWindows) return [];
+    if (Platform.isWindows || Platform.isMacOS) return [];
     final out = <Trashed>[];
     for (final v in volumes) {
       final d = Directory(p.join(v, folder));

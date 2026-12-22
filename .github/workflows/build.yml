@@ -138,10 +138,40 @@ jobs:
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/ci-pictures-android
 
+  macos:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
+      - run: flutter pub get
+      - run: flutter test test/core_test.dart
+      - run: flutter build macos --release
+      - name: Package
+        run: |
+          bash installer/mac/build.sh
+          lipo -archs "build/macos/Build/Products/Release/IngUn Explorer.app/Contents/MacOS/IngUn Explorer"
+      - name: Install it
+        run: |
+          sudo installer -pkg dist/IngUn-Explorer.pkg -target /
+          codesign --verify --deep --strict "/Applications/IngUn Explorer.app"
+      - name: Use the installed app and take pictures
+        run: bash tool/ci/mac_smoke.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: dist/ }
+      - name: Keep the latest pictures on their own branch
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          mkdir -p shots && cd shots && git init -q -b pictures && git add .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/ci-pictures-macos
+
   # Publishing a release on GitHub builds it and attaches the files.
   release:
     if: github.event_name == 'release'
-    needs: [test, windows, android]
+    needs: [test, windows, android, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -152,7 +182,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir out && cp in/windows/* in/android/* out/
+          mkdir out && cp in/windows/* in/android/* in/macos/* out/
           test -f out/IngUn-Explorer.apk || { echo "::error::Add the INGUN_SIGNING_KEY secret, then run this again."; exit 1; }
           (cd out && sha256sum * > SHA256SUMS.txt)
           gh release upload "$GITHUB_REF_NAME" out/* --clobber --repo "$GITHUB_REPOSITORY"

@@ -15,6 +15,7 @@ import 'dialogs.dart';
 import 'drag.dart';
 import 'preview.dart';
 import 'theme.dart';
+import 'keys.dart';
 
 final bool touchUi = Platform.isAndroid;
 
@@ -36,7 +37,7 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
   final s = pane.selection;
   final tab = app.tab;
   final one = s.length == 1 ? s.first : null;
-  final canPaste = !pane.isHome && (app.clip != null || Platform.isWindows);
+  final canPaste = !pane.isHome && (app.clip != null || Platform.isWindows || Platform.isMacOS);
   PopupMenuItem<VoidCallback> item(String label, IconData icon, VoidCallback f, {String? keys}) => PopupMenuItem(
         value: f,
         height: touchUi ? 46 : 34,
@@ -44,7 +45,7 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
           Icon(icon, size: 18, color: Theme.of(context).colorScheme.onSurfaceVariant),
           const SizedBox(width: 12),
           Expanded(child: Text(label)),
-          if (keys != null && !touchUi) Text(keys, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          if (keys != null && !touchUi) Text(keysText(keys), style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ]),
       );
   final f = await showMenu<VoidCallback>(
@@ -300,7 +301,7 @@ class _ItemState extends State<_Item> {
     final now = DateTime.now().millisecondsSinceEpoch;
     final twice = now - _lastTap < 450;
     _lastTap = twice ? 0 : now;
-    if (twice && !k.isControlPressed && !k.isShiftPressed) {
+    if (twice && !commandDown && !k.isShiftPressed) {
       openEntry(context, pane, e);
       return;
     }
@@ -318,8 +319,8 @@ class _ItemState extends State<_Item> {
     }
     _late = false;
     if (ev.buttons != kPrimaryButton) return;
-    if (k.isControlPressed || k.isShiftPressed) {
-      pane.click(widget.index, toggle: k.isControlPressed, range: k.isShiftPressed);
+    if (commandDown || k.isShiftPressed) {
+      pane.click(widget.index, toggle: commandDown, range: k.isShiftPressed);
     } else if (pane.selected.contains(e.path)) {
       // Pressing inside a selection may start a drag of all of it; only a
       // finished click narrows it down.
@@ -666,5 +667,6 @@ IconData placeIcon(String k) => switch (k) {
       'camera' => Icons.photo_camera_outlined,
       'music' => Icons.music_note_outlined,
       'videos' => Icons.movie_outlined,
+      'applications' => Icons.apps,
       _ => Icons.folder_outlined,
     };

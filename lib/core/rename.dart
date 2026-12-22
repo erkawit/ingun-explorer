@@ -60,7 +60,7 @@ bool validName(String n, {bool? windows}) {
 /// fails, everything already renamed is put back.
 Future<void> renameAll(Vfs v, List<(String, String)> pairs) async {
   final todo = [for (final x in pairs) if (x.$1 != x.$2) x];
-  String key(String s) => Platform.isWindows ? s.toLowerCase() : s;
+  String key(String s) => caseless ? s.toLowerCase() : s;
   final from = {for (final x in todo) key(x.$1)};
   if ({for (final x in todo) key(x.$2)}.length != todo.length) throw VfsException('Two items would get the same name');
   for (final (_, b) in todo) {

@@ -20,8 +20,8 @@ Future<void> sendFiles(BuildContext context, List<Entry> items, ConnSpec? from, 
   if (!sameFolder) {
     int clash;
     try {
-      final there = {for (final e in await app.vfs(to).list(dir)) Platform.isWindows ? e.name.toLowerCase() : e.name};
-      clash = items.where((e) => there.contains(Platform.isWindows ? e.name.toLowerCase() : e.name)).length;
+      final there = {for (final e in await app.vfs(to).list(dir)) caseless ? e.name.toLowerCase() : e.name};
+      clash = items.where((e) => there.contains(caseless ? e.name.toLowerCase() : e.name)).length;
     } catch (e) {
       app.say(describeError(e));
       return;

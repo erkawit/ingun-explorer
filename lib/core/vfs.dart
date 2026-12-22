@@ -142,6 +142,9 @@ class ConnSpec {
 }
 
 /// Turns low level errors into something short enough to show.
+/// Whether local names that differ only in case mean the same file.
+final bool caseless = Platform.isWindows || Platform.isMacOS;
+
 String describeError(Object e) {
   if (e is VfsException) return e.message;
   if (e is FileSystemException) return '${e.osError?.message ?? e.message}${e.path == null ? '' : ' (${e.path})'}';

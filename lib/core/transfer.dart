@@ -6,6 +6,7 @@ import 'dart:isolate';
 import 'package:path/path.dart' as p;
 
 import 'local_fs.dart';
+import 'mac_copy.dart';
 import 'vfs.dart';
 import 'win_copy.dart';
 
@@ -324,7 +325,9 @@ class CopyEngine {
           }
         }
         pairs.add((i, e.path, target));
-        if (e.isDir) {
+        if (_isLink(e)) {
+          await _copyLink(e, target);
+        } else if (e.isDir) {
           await _walk(src, dst, e, target, i, dirs);
         } else {
           await _add(_File(e, target, i));
@@ -338,7 +341,7 @@ class CopyEngine {
   }
 
   static bool _samePath(String a, String b) =>
-      Platform.isWindows ? p.equals(a, b) : a == b;
+      caseless ? a == b || a.toLowerCase() == b.toLowerCase() || p.equals(a, b) : a == b;
   static bool _inside(String dir, String path) =>
       path == dir || path.startsWith(dir.endsWith('/') || dir.endsWith(r'\') ? dir : '$dir${dir.contains(r'\') ? r'\' : '/'}');
 
@@ -347,11 +350,20 @@ class CopyEngine {
     await dst.mkdir(target);
     dirs.add((root, dir));
     List<Entry> kids;
+    final links = <Entry>{};
     try {
-      kids = await src.list(dir.path);
+      kids = (await src.list(dir.path)).toList();
     } catch (e) {
       _error(root, dir.path, e);
       return;
+    }
+    kids.removeWhere((k) => _isLink(k) && links.add(k));
+    for (final k in links) {
+      try {
+        await _copyLink(k, dst.join(target, k.name));
+      } catch (e) {
+        _error(root, k.path, e);
+      }
     }
     for (final k in kids) {
       if (!k.isDir) await _add(_File(k, dst.join(target, k.name), root));
@@ -370,6 +382,25 @@ class CopyEngine {
         _error(root, k.path, e);
       }
     }
+  }
+
+  /// A link stays a link between local folders; programs on a Mac are full of
+  /// them and break when they turn into copies.
+  bool _isLink(Entry e) => _local && !Platform.isWindows && FileSystemEntity.isLinkSync(e.path);
+
+  Future<void> _copyLink(Entry e, String target) async {
+    final to = Link(target);
+    final there = FileSystemEntity.typeSync(target, followLinks: false);
+    if (there != FileSystemEntityType.notFound) {
+      if (spec.conflict == Conflict.skip) return;
+      if (there == FileSystemEntityType.directory) throw VfsException('A file and a folder share this name', permanent: true);
+      await (there == FileSystemEntityType.link ? to : File(target)).delete();
+    }
+    await to.create(await Link(e.path).target());
+    if (spec.move) await Link(e.path).delete();
+    _total++;
+    _files++;
+    _report();
   }
 
   Future<void> _add(_File f) async {
@@ -439,12 +470,15 @@ class CopyEngine {
           final before = counted;
           final ok = await winCopy(longPath(f.src.path), longPath(tmp), cancelFlag, (done) => count(before + done - counted));
           if (!ok) throw _Cancelled();
+        } else if (Platform.isMacOS && macClone(f.src.path, tmp)) {
+          count(f.src.size);
         } else if (f.src.size < 8 * 1024 * 1024) {
           // The system copies small files without passing them through us.
           await File(f.src.path).copy(tmp);
           count(f.src.size);
         } else {
           await dst.write(tmp, _metered(src.read(f.src.path), count));
+          if (Platform.isMacOS) macCopyAttributes(f.src.path, tmp);
         }
       } else {
         await _stream(src, dst, f, tmp, count, () {
