@@ -3,6 +3,7 @@ import CryptoKit
 import FlutterMacOS
 import PDFKit
 import QuickLookThumbnailing
+import UniformTypeIdentifiers
 
 /// The Mac half of lib/core/native.dart.
 final class Native: NSObject, NSDraggingSource {
@@ -59,6 +60,8 @@ final class Native: NSObject, NSDraggingSource {
       view?.window?.appearance = NSAppearance(named: a["dark"] as? Bool == true ? .darkAqua : .aqua)
       result(nil)
     case "isSetup": result(Native.isSetup)
+    case "isDefault": result(DefaultApp.isOn)
+    case "setDefault": DefaultApp.set(a["on"] as? Bool == true) { result($0) }
     case "dragWindow":
       result(nil)
       if let e = NSApp.currentEvent { view?.window?.performDrag(with: e) }
@@ -298,5 +301,49 @@ enum Pdf {
     c.scaleBy(x: scale, y: scale)
     page.draw(with: .cropBox, to: c)
     return c.makeImage().flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+  }
+}
+
+/// Opening folders with this app instead of Finder. The desktop and Finder's
+/// own windows always stay with Finder.
+enum DefaultApp {
+  private static let viewer = "NSFileViewer" as CFString
+  private static var id: String { Bundle.main.bundleIdentifier ?? "com.ingun.explorer" }
+
+  static var isOn: Bool {
+    guard let app = NSWorkspace.shared.urlForApplication(toOpen: .folder) else { return false }
+    return Bundle(url: app)?.bundleIdentifier == id
+  }
+
+  static func set(_ on: Bool, _ done: @escaping (Bool) -> Void) {
+    let finder = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.finder")
+    guard let app = on ? Bundle.main.bundleURL : finder else { return done(false) }
+    // Which app shows a file when others say "Show in Finder".
+    let viewing = CFPreferencesCopyValue(viewer, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? String
+    if on || viewing == id {
+      CFPreferencesSetValue(viewer, on ? id as CFString : nil, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+      CFPreferencesSynchronize(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+    }
+    NSWorkspace.shared.setDefaultApplication(at: app, toOpen: .folder) { error in
+      DispatchQueue.main.async { done(error == nil && isOn == on) }
+    }
+  }
+
+  /// "Show in Finder" arrives as this event, with the files to show.
+  static func listen() {
+    NSAppleEventManager.shared().setEventHandler(
+      Reveal.shared, andSelector: #selector(Reveal.reveal(_:reply:)), forEventClass: 0x6D69_7363 /* misc */, andEventID: 0x6D76_6973 /* mvis */)
+  }
+
+  private final class Reveal: NSObject {
+    static let shared = Reveal()
+
+    @objc func reveal(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+      guard let what = event.paramDescriptor(forKeyword: keyDirectObject) else { return }
+      let items = what.descriptorType == typeAEList ? (1...max(1, what.numberOfItems)).compactMap { what.atIndex($0) } : [what]
+      let paths = items.compactMap { $0.coerce(toDescriptorType: typeFileURL)?.fileURLValue?.path }
+      for folder in Set(paths.map { ($0 as NSString).deletingLastPathComponent }) { Native.shared.open(folder) }
+      NSApp.activate(ignoringOtherApps: true)
+    }
   }
 }

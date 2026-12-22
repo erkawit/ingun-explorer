@@ -1,6 +1,7 @@
 """Finds something on the emulator's screen by its text and taps it.
 
 tap.py TEXT, tap.py --hold TEXT, or tap.py --drag TEXT ONTO_TEXT
+tap.py --see TEXT only checks that it is there.
 """
 import re
 import subprocess
@@ -32,6 +33,8 @@ def find(want):
 
 how, *names = sys.argv[1:] if sys.argv[1].startswith("--") else ["", *sys.argv[1:]]
 at = [xy for n in names for xy in find(n)]
+if how == "--see":
+    sys.exit()
 if how == "--drag":
     # Not `input draganddrop`: it moves before the app counts a long press.
     x1, y1, x2, y2 = map(int, at)

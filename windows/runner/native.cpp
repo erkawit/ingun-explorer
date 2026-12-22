@@ -24,6 +24,7 @@
 #include <thread>
 #include <vector>
 
+#include "default.h"
 #include "share.h"
 
 using flutter::EncodableList;
@@ -423,6 +424,11 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr
   } else if (name == "pickFolder") {
     const std::wstring picked = PickFolder();
     result->Success(picked.empty() ? EncodableValue() : EncodableValue(Narrow(picked)));
+  } else if (name == "isDefault") {
+    result->Success(DefaultAvailable() || DefaultIsOn() ? EncodableValue(DefaultIsOn()) : EncodableValue());
+  } else if (name == "setDefault") {
+    auto v = Find(a, "on");
+    result->Success(EncodableValue(SetDefault(v && std::get<bool>(*v))));
   } else if (name == "deviceName") {
     wchar_t buf[MAX_COMPUTERNAME_LENGTH + 1];
     DWORD n = MAX_COMPUTERNAME_LENGTH + 1;
@@ -509,6 +515,10 @@ void StartRadio(flutter::FlutterEngine* engine) {
 }  // namespace
 
 bool FramelessWindow() { return g_frameless; }
+
+void OpenPath(const std::string& path) {
+  if (g_channel) g_channel->InvokeMethod("openPath", std::make_unique<EncodableValue>(EncodableMap{{EncodableValue("path"), EncodableValue(path)}}));
+}
 
 void RegisterNative(flutter::FlutterEngine* engine, HWND window, HWND view) {
   g_window = window;

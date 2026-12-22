@@ -18,12 +18,16 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   Native.init();
   if (args.contains('--setup') || (Platform.isMacOS && await Native.isSetup())) return runSetup(args);
+  if (Platform.isMacOS && args.length == 1 && args.first.startsWith('--default-')) {
+    // For scripts; Windows answers these before the app starts.
+    exit(await Native.setDefault(args.first == '--default-on') ? 0 : 1);
+  }
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(['smb_connect'], await rootBundle.loadString('third_party/smb_connect/LICENSE'));
     yield LicenseEntryWithLineBreaks(['Anuphan'], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
   await AppState.load();
-  if (args.isNotEmpty) app.openTab(null, args.first);
+  if (args.isNotEmpty) app.openPath(args.first == '--home' ? '' : args.first);
   app.refreshVisible();
   runApp(const IngUnApp());
 }

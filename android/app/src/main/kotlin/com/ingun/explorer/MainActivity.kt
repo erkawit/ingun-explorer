@@ -67,9 +67,21 @@ class MainActivity : FlutterActivity() {
         radio = Radio(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ingun/radio"))
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openAsked(intent)
+    }
+
+    private fun openAsked(i: Intent) {
+        val path = i.getStringExtra(OpenFolder.PATH) ?: return
+        i.removeExtra(OpenFolder.PATH)
+        channel.invokeMethod("openPath", mapOf("path" to path))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.setOnDragListener(::onDrag)
+        if (savedInstanceState == null) openAsked(intent)
     }
 
     override fun onStart() {
@@ -110,6 +122,11 @@ class MainActivity : FlutterActivity() {
                         ),
                     )
                     result.success(null)
+                }
+                "isDefault" -> result.success(OpenFolder.isOn(this))
+                "setDefault" -> {
+                    OpenFolder.set(this, call.argument<Boolean>("on") == true)
+                    result.success(true)
                 }
                 "vpnSettings" -> {
                     startActivity(Intent(Settings.ACTION_VPN_SETTINGS))

@@ -84,6 +84,7 @@ Future<void> showSettings(BuildContext context) => _panel(
             SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('hiddenFiles')), value: app.showHidden, onChanged: (v) => app.setView(() => app.showHidden = v)),
             if (Platform.isWindows || Platform.isMacOS)
               SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('markForeign')), value: app.markForeign, onChanged: (v) => app.change(() => app.markForeign = v)),
+            const _DefaultSwitch(),
             label(ts('accounts')),
             const ShareAccountsList(),
             const SizedBox(height: 12),
@@ -97,6 +98,49 @@ Future<void> showSettings(BuildContext context) => _panel(
         },
       ),
     );
+
+/// Opening folders in this app everywhere. The system holds the answer, not our
+/// own settings, since other programs can change it too.
+class _DefaultSwitch extends StatefulWidget {
+  const _DefaultSwitch();
+  @override
+  State<_DefaultSwitch> createState() => _DefaultSwitchState();
+}
+
+class _DefaultSwitchState extends State<_DefaultSwitch> {
+  bool? _on;
+  bool _known = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_read());
+  }
+
+  Future<void> _read() async {
+    final v = await Native.isDefault();
+    if (!mounted) return;
+    setState(() {
+      _on = v;
+      _known = true;
+    });
+  }
+
+  Future<void> _set(bool v) async {
+    if (!await Native.setDefault(v)) app.say(tr('defaultFailed'));
+    await _read();
+  }
+
+  @override
+  Widget build(BuildContext context) => !_known || (_on == null && !Platform.isWindows)
+      ? const SizedBox()
+      : SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('defaultApp')),
+          subtitle: Text(tr(_on == null ? 'defaultPortable' : Platform.isWindows ? 'defaultWindows' : Platform.isMacOS ? 'defaultMac' : 'defaultAndroid')),
+          value: _on ?? false,
+          onChanged: _on == null ? null : _set);
+}
 
 Future<void> showTransfers(BuildContext context) => _panel(
       context,

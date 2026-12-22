@@ -74,6 +74,9 @@ jobs:
           $p = Start-Process $exe -PassThru; Start-Sleep 8
           if ($p.HasExited) { throw "The installed app closed with code $($p.ExitCode)" }
           Stop-Process $p
+      - name: Open folders with it, then uninstall it
+        shell: pwsh
+        run: tool\ci\windows_default.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: windows, path: dist/ }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

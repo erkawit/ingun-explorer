@@ -53,6 +53,14 @@ tap ค้นหา; adb shell input text cover; shot 8-search 3
 adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 2
 adb shell am start -n $P/.MainActivity
 tap เพิ่มเติม; tap 'โอนผ่าน IP'; shot 9-ip-transfer
+adb shell input keyevent BACK; sleep 1
+# A folder another app asks for, before and after switching that on.
+FOLDER="am start -W -p $P -a android.intent.action.VIEW -d content://com.android.externalstorage.documents/document/primary%3ADownload%2FBox -t vnd.android.document/directory"
+! adb shell "$FOLDER" | grep -q 'Status: ok'
+tap เพิ่มเติม; tap ตั้งค่า; adb shell input swipe 540 1700 540 700 300; sleep 2
+tap 'ใช้ IngUn Explorer เปิด'; shot 12-default
+adb shell input keyevent BACK; sleep 1; adb shell input keyevent HOME; sleep 1
+adb shell "$FOLDER"; sleep 4; shot 12-default-folder; tap --see 'Report 2.pdf'
 adb shell input keyevent HOME; sleep 2; adb shell input swipe 540 1900 540 500 300; shot 10-launcher 3
 alive
 # Everything the app logged, to catch errors the pictures do not show.

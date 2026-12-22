@@ -35,7 +35,9 @@ class Native {
   static const _ch = MethodChannel('ingun/native');
   static final _drops = StreamController<DropEvent>.broadcast();
   static Stream<DropEvent> get drops => _drops.stream;
-  static final openRequests = StreamController<String>.broadcast();
+
+  /// Folders another program asked for; ones that come early wait for the window.
+  static final openRequests = StreamController<String>();
 
   static bool get supported => Platform.isWindows || Platform.isAndroid || Platform.isMacOS;
 
@@ -109,6 +111,11 @@ class Native {
       await _call('secondWindow');
     }
   }
+
+  /// Whether folders open in this app instead of the system's file manager;
+  /// null where that can't be chosen, such as in a portable copy.
+  static Future<bool?> isDefault() => _call<bool>('isDefault');
+  static Future<bool> setDefault(bool on) async => await _call<bool>('setDefault', {'on': on}) ?? false;
 
   static Future<void> vpnSettings() async {
     if (Platform.isWindows) {

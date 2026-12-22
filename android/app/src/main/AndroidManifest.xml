@@ -49,6 +49,25 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Opens folders other apps ask for. Off until the settings switch it on. -->
+        <activity
+            android:name=".OpenFolder"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="content"/>
+                <data android:scheme="file"/>
+                <data android:mimeType="vnd.android.document/directory"/>
+                <data android:mimeType="vnd.android.document/root"/>
+                <data android:mimeType="resource/folder"/>
+                <data android:mimeType="inode/directory"/>
+            </intent-filter>
+        </activity>
         <service
             android:name=".TransferService"
             android:exported="false"
