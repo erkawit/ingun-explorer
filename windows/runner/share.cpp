@@ -2,6 +2,9 @@
 
 #include <windows.h>
 #include <shellapi.h>
+#include <servprov.h>
+#include <oleidl.h>
+#include <shlwapi.h>
 #include <shlobj.h>
 #include <shobjidl_core.h>
 #include <cstdlib>
@@ -20,6 +23,20 @@ static void Log(const char* s, long hr = 0) { FILE* f = nullptr; if (fopen_s(&f,
 namespace {
 
 winrt::event_token g_requested{};
+
+// Tells the command which window it belongs to.
+struct Site : winrt::implements<Site, IServiceProvider, IOleWindow> {
+  explicit Site(HWND window) : window_(window) {}
+  HRESULT __stdcall QueryService(REFGUID service, REFIID id, void** out) noexcept override {
+    wchar_t a[64], b[64]; char line[200];
+    StringFromGUID2(service, a, 64); StringFromGUID2(id, b, 64);
+    snprintf(line, sizeof line, "service %ls %ls", a, b); Log(line);
+    return QueryInterface(id, out);
+  }
+  HRESULT __stdcall GetWindow(HWND* out) noexcept override { Log("GetWindow"); *out = window_; return S_OK; }
+  HRESULT __stdcall ContextSensitiveHelp(BOOL) noexcept override { return E_NOTIMPL; }
+  HWND window_;
+};
 
 // File Explorer's own Share command, on these files.
 long ShellShare(HWND window, const std::vector<std::wstring>& paths) {
@@ -52,7 +69,10 @@ long ShellShare(HWND window, const std::vector<std::wstring>& paths) {
   info.lpVerb = MAKEINTRESOURCEA(share);
   info.lpVerbW = MAKEINTRESOURCEW(share);
   info.nShow = SW_SHOWNORMAL;
+  auto site = winrt::make<Site>(window);
+  Log("set site", IUnknown_SetSite(menu.get(), site.get()));
   hr = menu->InvokeCommand(reinterpret_cast<CMINVOKECOMMANDINFO*>(&info));
+  IUnknown_SetSite(menu.get(), nullptr);
   DestroyMenu(popup);
   return hr;
 }
