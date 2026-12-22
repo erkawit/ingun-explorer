@@ -108,8 +108,7 @@ class _PreviewBodyState extends State<PreviewBody> {
     if (officeExt.contains(e.ext) && e.size < _mostDocument) {
       try {
         final b = await _head(e, _mostDocument);
-        final ext = e.ext;
-        final d = await Isolate.run(() => readOffice(b, ext, decodeText));
+        final d = await _parse(b, e.ext);
         return OfficeView(key: ValueKey(e.path), office: d);
       } catch (x) {
         // Damaged, protected or not what its name says; the system may know more.
@@ -139,6 +138,9 @@ class _PreviewBodyState extends State<PreviewBody> {
       Text(tr('noPreview'), style: TextStyle(color: mounted ? Theme.of(context).colorScheme.onSurfaceVariant : null)),
     ]);
   }
+
+  // Static, so that the isolate gets the bytes alone.
+  static Future<Office> _parse(Uint8List b, String ext) => Isolate.run(() => readOffice(b, ext, decodeText));
 
   static const _mostDocument = 60 << 20;
   File? _temporary;

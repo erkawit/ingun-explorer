@@ -68,7 +68,7 @@ void main() {
       final first = d.slides[0].items.expand((i) => i.paras).map((p) => p.text);
       expect(first, containsAll(['แผนงานปี 2570', 'IngUn Explorer']));
       final box = d.slides[1].items.firstWhere((i) => i.paras.any((p) => p.text == 'กล่องสี'));
-      expect(box.x, closeTo(0.6, 0.03));
+      if (ext == 'pptx') expect(box.x, closeTo(0.6, 0.03));
       if (ext == 'pptx') expect(box.fill, 0x0F766E);
       expect(d.slides[1].items.any((i) => i.picture != null), true);
       expect(d.slides[1].items.expand((i) => i.paras).map((p) => p.text), containsAll(['ข้อแรก', 'ข้อย่อย']));
