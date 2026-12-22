@@ -12,6 +12,8 @@ has() { adb shell ls "$D" | grep -qxF "$1"; }
 # The runner is slow, and "Launcher isn't responding" would cover the app.
 adb shell settings put global hide_error_dialogs 1
 adb install test.apk
+# Shared storage appears a while after the system says it has started.
+for i in $(seq 30); do adb shell "mkdir -p $D && touch $D/.ready && rm $D/.ready" && break; sleep 2; done
 for i in 1 2 3; do head -c $((i * 200000)) /dev/urandom > "Report $i.pdf"; adb push "Report $i.pdf" $D/; done
 adb push assets/icon.png $D/cover.png
 adb push README.md $D/notes.md
