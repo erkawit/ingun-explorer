@@ -112,6 +112,10 @@ class MainActivity : FlutterActivity() {
                     background(result) { saveDrop(drop, dir) }
                 }
                 "thumb" -> background(result) { thumb(call.argument<String>("path")!!, call.argument<Int>("size")!!) }
+                "pdfPages" -> background(result) { Pdf.pages(call.argument<String>("path")!!) }
+                "pdfPage" -> background(result) {
+                    Pdf.page(call.argument<String>("path")!!, call.argument<Int>("page")!!, call.argument<Int>("width")!!)
+                }
                 "service" -> {
                     val text = call.argument<String>("text")
                     if (text != null) askNotifications()

@@ -25,7 +25,7 @@ jobs:
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
       - run: flutter analyze lib test
-      - run: flutter test test/core_test.dart test/setup_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart
       - name: Transfers against real FTP, FTPS and SMB servers
         run: |
           sudo apt-get update -q
@@ -45,7 +45,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart test/setup_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart
       - run: flutter build windows --release
       - name: Add the Visual C++ runtime
         shell: pwsh
@@ -150,7 +150,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart test/setup_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart
       - run: flutter build macos --release
       - name: Package
         run: |

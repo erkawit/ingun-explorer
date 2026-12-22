@@ -771,7 +771,10 @@ class _Pptx {
     if (fill == null && sp.path(['spPr', 'noFill']) == null) fill = _color(sp.path(['style', 'fillRef']));
     if (box == null) return;
     final title = const {'title', 'ctrTitle'}.contains(ph?.at('type'));
-    final paras = _paras(sp.kid('txBody'), [for (final s in chain) ?s.path(['txBody', 'lstStyle'])], title ? 40 : 18, _color(sp.path(['style', 'fontRef'])), listed: ph != null && !title);
+    final paras = _paras(sp.kid('txBody'), [
+      for (final s in chain) ?s.path(['txBody', 'lstStyle']),
+      if (ph != null && behind.isNotEmpty) ?behind.last.path(['txStyles', title ? 'titleStyle' : 'bodyStyle']),
+    ], title ? 40 : 18, _color(sp.path(['style', 'fontRef'])), listed: ph != null && !title);
     if (paras.every((p) => p.text.trim().isEmpty) && fill == null) return;
     final anchor = [for (final s in chain) ?s.path(['txBody', 'bodyPr'])?.at('anchor')].firstOrNull;
     out.add(SlideItem(box.$1, box.$2, box.$3, box.$4, paras: paras, fill: fill, middle: anchor == 'ctr' || (anchor == null && title)));
