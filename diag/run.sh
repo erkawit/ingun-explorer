@@ -15,13 +15,15 @@ D=com.apple.LaunchServices/com.apple.launchservices.secure
 opened() { rm -f /tmp/f.log; open /tmp/Box; sleep 4; echo "OPENED BY APP: $(cat /tmp/f.log 2>/dev/null)"; pkill -x f; sleep 1; }
 mkdir -p /tmp/Box
 $F who
-$F api com.ingun.folderer; $F who; opened
-$F old com.ingun.folderer; $F who; opened
-defaults read $D
-defaults write $D LSHandlers -array-add '{LSHandlerContentType="public.folder";LSHandlerRoleAll="com.ingun.folderer";}'
-sleep 2; $F who; opened
-killall lsd; sleep 3; $F who; opened
-killall cfprefsd lsd; sleep 3; $F who; opened
+P=~/Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist
+defaults write $D LSHandlers -array-add '{LSHandlerContentType="public.folder";LSHandlerRoleAll="com.ingun.folderer";LSHandlerPreferredVersions={LSHandlerRoleAll="-";};}' '{LSHandlerContentType="public.directory";LSHandlerRoleAll="com.ingun.folderer";}' '{LSHandlerContentType="public.plain-text";LSHandlerRoleAll="com.apple.Safari";}'
+sleep 2; ls -l $P; plutil -p $P
+killall lsd; sudo killall lsd; sleep 5; $F who; $F text; opened
 defaults write -g NSFileViewer com.ingun.folderer
-rm -f /tmp/f.log; touch /tmp/Box/a.txt; $F reveal /tmp/Box/a.txt; sleep 4; cat /tmp/f.log
+$F who; opened
+touch /tmp/Box/a.txt
+rm -f /tmp/f.log; $F reveal /tmp/Box/a.txt; sleep 3; cat /tmp/f.log; pkill -x f
+rm -f /tmp/f.log; $F reveal /tmp/Box; sleep 3; cat /tmp/f.log; pkill -x f
+rm -f /tmp/f.log; open -R /tmp/Box/a.txt; sleep 3; cat /tmp/f.log; pkill -x f
+rm -f /tmp/f.log; $F root /tmp/Box; sleep 3; cat /tmp/f.log; pkill -x f
 echo end

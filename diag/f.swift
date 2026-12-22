@@ -15,6 +15,8 @@ case "api":
   }
 case "old":
   for r in [LSRolesMask.all, .viewer] { print("old", LSSetDefaultRoleHandlerForContentType("public.folder" as CFString, r, a[2] as CFString)) }
+case "text": print("text:", ws.urlForApplication(toOpen: .plainText)?.path ?? "-")
+case "root": print(ws.selectFile(nil, inFileViewerRootedAtPath: a[2])); wait(2)
 case "reveal":
   ws.activateFileViewerSelecting([URL(fileURLWithPath: a[2])]); wait(2)
 default:
