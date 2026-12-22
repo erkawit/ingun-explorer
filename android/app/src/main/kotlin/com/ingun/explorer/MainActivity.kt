@@ -114,6 +114,10 @@ class MainActivity : FlutterActivity() {
                     Share.mail(this, call.argument<List<String>>("paths")!!, call.argument<List<String>>("to")!!, call.argument<String>("subject")!!, call.argument<String>("text")!!),
                 )
                 "openUrl" -> result.success(Share.url(this, call.argument<String>("url")!!))
+                "pdfPages" -> background(result) { Pdf.pages(call.argument<String>("path")!!) }
+                "pdfPage" -> background(result) {
+                    Pdf.page(call.argument<String>("path")!!, call.argument<Int>("page")!!, call.argument<Int>("width")!!)
+                }
                 "service" -> {
                     val text = call.argument<String>("text")
                     if (text != null) askNotifications()

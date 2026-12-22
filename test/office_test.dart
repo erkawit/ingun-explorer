@@ -28,7 +28,7 @@ void main() {
       expect(p('กึ่งกลาง').align, ParaAlign.center);
       expect(p('หนึ่ง').bullet, '•');
       expect(p('Overview').heading, 1);
-      if (ext == 'docx') expect(p('ลำดับสอง').bullet, '2.');
+      expect(p('ลำดับสอง').bullet, '2.');
       final g = d.blocks.whereType<Grid>().single;
       expect(g.rows.length, 3);
       expect(g.rows.last.first.span, 2);

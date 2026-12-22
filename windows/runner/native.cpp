@@ -1,5 +1,7 @@
 #include "native.h"
 
+#include "pdf.h"
+
 #include <dwmapi.h>
 #include <flutter/method_channel.h>
 #include <flutter/standard_method_codec.h>
@@ -36,7 +38,7 @@ HWND g_view = nullptr;
 bool g_dragging_out = false;
 bool g_frameless = false;
 
-constexpr UINT kThumbDone = WM_APP + 71;
+constexpr UINT kReply = WM_APP + 71;
 constexpr UINT_PTR kSubclass = 71;
 
 std::wstring Wide(const std::string& s) {
@@ -270,10 +272,23 @@ std::vector<uint8_t> Thumbnail(const std::wstring& path, int size) {
   return out;
 }
 
-struct ThumbReply {
+struct Reply {
   std::unique_ptr<Result> result;
-  std::vector<uint8_t> png;
+  EncodableValue value;
 };
+
+// Does slow work on a thread of its own. The answer goes back through the
+// window, because replies must come from its thread.
+template <typename Work>
+void Background(std::unique_ptr<Result> result, Work work) {
+  auto* reply = new Reply{std::move(result), {}};
+  HWND view = g_view;
+  std::thread([reply, view, work] {
+    reply->value = work();
+    // Without a window left there is nobody to answer.
+    PostMessage(view, kReply, 0, reinterpret_cast<LPARAM>(reply));
+  }).detach();
+}
 
 // The installer's window: fixed size, centered, and drawn by Flutter up to the
 // edge. The caption style stays, for the system's shadow and round corners.
@@ -312,10 +327,10 @@ std::wstring PickFolder() {
 }
 
 LRESULT CALLBACK ViewProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
-  if (msg == kThumbDone) {
+  if (msg == kReply) {
     // Replies must come from the window's own thread.
-    std::unique_ptr<ThumbReply> r(reinterpret_cast<ThumbReply*>(l));
-    r->png.empty() ? r->result->Success(EncodableValue()) : r->result->Success(EncodableValue(r->png));
+    std::unique_ptr<Reply> r(reinterpret_cast<Reply*>(l));
+    r->result->Success(r->value);
     return 0;
   }
   return DefSubclassProc(h, msg, w, l);
@@ -347,16 +362,31 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr
     if (!path || !size) return result->Error("args");
     std::wstring w = Wide(std::get<std::string>(*path));
     int n = std::get<int32_t>(*size);
-    auto* reply = new ThumbReply{std::move(result), {}};
-    HWND view = g_view;
-    std::thread([w, n, reply, view] {
+    Background(std::move(result), [w, n] {
+      std::vector<uint8_t> png;
       if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) {
-        reply->png = Thumbnail(w, n);
+        png = Thumbnail(w, n);
         CoUninitialize();
       }
-      // Without a window left there is nobody to answer.
-      PostMessage(view, kThumbDone, 0, reinterpret_cast<LPARAM>(reply));
-    }).detach();
+      return png.empty() ? EncodableValue() : EncodableValue(png);
+    });
+  } else if (name == "pdfPages") {
+    auto path = Find(a, "path");
+    if (!path) return result->Error("args");
+    std::wstring w = Wide(std::get<std::string>(*path));
+    Background(std::move(result), [w] {
+      auto sizes = PdfPages(w);
+      return sizes.empty() ? EncodableValue() : EncodableValue(sizes);
+    });
+  } else if (name == "pdfPage") {
+    auto path = Find(a, "path"), page = Find(a, "page"), width = Find(a, "width");
+    if (!path || !page || !width) return result->Error("args");
+    std::wstring w = Wide(std::get<std::string>(*path));
+    int i = std::get<int32_t>(*page), n = std::get<int32_t>(*width);
+    Background(std::move(result), [w, i, n] {
+      auto png = PdfPage(w, i, n);
+      return png.empty() ? EncodableValue() : EncodableValue(png);
+    });
   } else if (name == "shareSheet") {
     auto v = Find(a, "title");
     std::shared_ptr<Result> reply = std::move(result);

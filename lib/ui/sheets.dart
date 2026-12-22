@@ -20,7 +20,7 @@ import 'share.dart';
 import 'share_text.dart';
 import 'theme.dart';
 
-const appVersion = '1.0.1';
+const appVersion = '1.1.0';
 
 Future<void> _panel(BuildContext context, String title, Widget child, {double width = 480, List<Widget> actions = const []}) => showDialog<void>(
       context: context,

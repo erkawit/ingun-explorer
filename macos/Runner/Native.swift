@@ -1,6 +1,7 @@
 import Cocoa
 import CryptoKit
 import FlutterMacOS
+import PDFKit
 import QuickLookThumbnailing
 
 /// The Mac half of lib/core/native.dart.
@@ -68,6 +69,10 @@ final class Native: NSObject, NSDraggingSource {
     case "mailTo":
       result(Share.mail(paths, to: a["to"] as? [String] ?? [], subject: a["subject"] as? String ?? "", text: a["text"] as? String ?? ""))
     case "openUrl": result(Share.url(a["url"] as? String ?? ""))
+    case "pdfPages": background(result) { Pdf.pages(path) }
+    case "pdfPage":
+      let page = a["page"] as? Int ?? 0, width = a["width"] as? Int ?? 800
+      background(result) { Pdf.page(path, page, width).map { FlutterStandardTypedData(bytes: $0) } }
     case "startDrag":
       // Answer first; the drag then follows the mouse on its own.
       result(nil)
@@ -140,6 +145,13 @@ final class Native: NSObject, NSDraggingSource {
     QLThumbnailGenerator.shared.generateBestRepresentation(for: r) { rep, _ in
       let png = rep.flatMap { NSBitmapImageRep(cgImage: $0.cgImage).representation(using: .png, properties: [:]) }
       DispatchQueue.main.async { result(png.map { FlutterStandardTypedData(bytes: $0) }) }
+    }
+  }
+
+  private func background(_ result: @escaping FlutterResult, _ work: @escaping () -> Any?) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let r = work()
+      DispatchQueue.main.async { result(r) }
     }
   }
 
@@ -245,5 +257,46 @@ final class DropView: NSView {
     if NSEvent.modifierFlags.contains(.option) { a["move"] = false }
     send?("dragDrop", a)
     return true
+  }
+}
+
+/// Pages of a PDF for the preview. A file with a password gives nil.
+enum Pdf {
+  private static func open(_ path: String) -> PDFDocument? {
+    guard let pdf = PDFDocument(url: URL(fileURLWithPath: path)), !pdf.isLocked else { return nil }
+    return pdf
+  }
+
+  private static func size(_ page: PDFPage) -> CGSize {
+    let s = page.bounds(for: .cropBox).size
+    return page.rotation % 180 == 0 ? s : CGSize(width: s.height, height: s.width)
+  }
+
+  /// Width and height of every page, one after the other, in points.
+  static func pages(_ path: String) -> [Double]? {
+    guard let pdf = open(path) else { return nil }
+    return (0..<pdf.pageCount).flatMap { i -> [Double] in
+      let s = pdf.page(at: i).map(size) ?? CGSize(width: 595, height: 842)
+      return [Double(s.width), Double(s.height)]
+    }
+  }
+
+  static func page(_ path: String, _ index: Int, _ width: Int) -> Data? {
+    guard let page = open(path)?.page(at: index) else { return nil }
+    let s = size(page)
+    guard s.width > 0, s.height > 0 else { return nil }
+    let most: CGFloat = 16_000_000
+    var scale = CGFloat(width) / s.width
+    if s.width * s.height * scale * scale > most { scale = (most / (s.width * s.height)).squareRoot() }
+    let w = max(1, Int(s.width * scale)), h = max(1, Int(s.height * scale))
+    guard let c = CGContext(
+      data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+    c.setFillColor(CGColor(gray: 1, alpha: 1))
+    c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+    c.interpolationQuality = .high
+    c.scaleBy(x: scale, y: scale)
+    page.draw(with: .cropBox, to: c)
+    return c.makeImage().flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
   }
 }

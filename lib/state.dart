@@ -210,6 +210,20 @@ class Pane extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// What a rectangle drawn with the mouse touches, added to [before].
+  void selectBand(Iterable<int> touched, Set<String> before) {
+    final now = {...before, for (final i in touched) if (i < entries.length) entries[i].path};
+    if (now.length == selected.length && selected.containsAll(now)) return;
+    selected
+      ..clear()
+      ..addAll(now);
+    if (touched.isNotEmpty) {
+      _anchor = touched.first;
+      cursor = touched.last;
+    }
+    notifyListeners();
+  }
+
   void selectAll() {
     selected.addAll(entries.map((e) => e.path));
     notifyListeners();

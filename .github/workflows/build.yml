@@ -25,7 +25,7 @@ jobs:
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
       - run: flutter analyze lib test
-      - run: flutter test test/core_test.dart test/setup_test.dart test/share_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/share_test.dart
       - name: Transfers against real FTP, FTPS and SMB servers
         run: |
           sudo apt-get update -q
@@ -45,7 +45,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart test/setup_test.dart test/share_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/share_test.dart
       - run: flutter build windows --release
       - name: Add the Visual C++ runtime
         shell: pwsh
@@ -79,13 +79,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-pictures, path: shots/ }
-      - name: Keep the latest pictures on their own branch
+      - name: Keep the latest pictures, away from the branches that Vercel builds
         if: always() && github.event_name != 'pull_request'
         shell: bash
         run: |
           mkdir -p shots && cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/ci-pictures-windows
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/pictures/windows
 
   android:
     runs-on: ubuntu-latest
@@ -133,13 +133,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-pictures, path: shots/ }
-      - name: Keep the latest pictures on their own branch
+      - name: Keep the latest pictures, away from the branches that Vercel builds
         if: always() && github.event_name != 'pull_request'
         shell: bash
         run: |
           mkdir -p shots && cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/ci-pictures-android
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/pictures/android
 
   macos:
     runs-on: macos-latest
@@ -150,7 +150,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart test/setup_test.dart test/share_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/share_test.dart
       - run: flutter build macos --release
       - name: Package
         run: |
@@ -167,12 +167,12 @@ jobs:
         run: bash tool/ci/mac_smoke.sh
       - uses: actions/upload-artifact@v4
         with: { name: macos, path: dist/ }
-      - name: Keep the latest pictures on their own branch
+      - name: Keep the latest pictures, away from the branches that Vercel builds
         if: always() && github.event_name != 'pull_request'
         run: |
           mkdir -p shots && cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/ci-pictures-macos
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/pictures/macos
 
   # Publishing a release on GitHub builds it and attaches the files.
   release:
