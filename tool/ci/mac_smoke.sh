@@ -62,7 +62,7 @@ pkill -f "$BIN"; sleep 2
 swift reveal.swift "$D/notes.md"; sleep 4; shot 8-default-off; front
 ! pgrep -f "$BIN" || fail "The app still opens folders"
 # Thrown away while switched on: Finder must take over by itself.
-"$BIN" --default-on; mv "/Applications/IngUn Explorer.app" "$HOME/.Trash/"
+"$BIN" --default-on; tar cf app.tar -C /Applications "IngUn Explorer.app"; rm -r "$APP"
 swift reveal.swift "$D/cover.png"; sleep 4; shot 8-default-gone; front
-defaults delete -g NSFileViewer; mv "$HOME/.Trash/IngUn Explorer.app" /Applications/
+defaults delete -g NSFileViewer; tar xf app.tar -C /Applications
 ! grep -E "Unhandled Exception|EXCEPTION CAUGHT|Fatal" shots/log.txt
