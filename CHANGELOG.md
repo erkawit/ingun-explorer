@@ -1,4 +1,4 @@
-# IngUn Explorer 1.2.0
+# IngUn Explorer 1.3.0
 
 - **CloudShare:** send files straight to devices around you. Drag them onto a device in the sidebar, or choose "Send with CloudShare", and the other side accepts. No pairing, no address, no shared network needed.
   - Devices find each other with Bluetooth, and over the network when they share one.
