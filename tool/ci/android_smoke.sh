@@ -17,6 +17,7 @@ for i in $(seq 30); do adb shell "mkdir -p $D && touch $D/.ready && rm $D/.ready
 for i in 1 2 3; do head -c $((i * 200000)) /dev/urandom > "Report $i.pdf"; adb push "Report $i.pdf" $D/; done
 adb push assets/icon.png $D/cover.png
 adb push README.md $D/notes.md
+for e in pdf docx; do adb push test/data/a.$e $D/sample.$e; done
 adb shell mkdir $D/Box
 adb shell cmd locale set-app-locales $P --locales th
 adb shell am start -W -n $P/.MainActivity; shot 1-permission 6
@@ -36,6 +37,7 @@ has 'Report 1.pdf'
 tap --drag 'Report 2.pdf' Box; tap ย้ายมาที่นี่; sleep 2
 adb shell ls $D/Box | grep -qxF 'Report 2.pdf'
 ! has 'Report 2.pdf'
+for e in pdf docx; do tap --hold sample.$e; tap ดูด่วน; shot 11-$e 5; adb shell input keyevent BACK; sleep 1; tap ยกเลิก; done
 tap สองแผง; shot 6-two-panes
 adb shell cmd uimode night yes; shot 7-dark 3
 adb shell cmd uimode night no; sleep 2

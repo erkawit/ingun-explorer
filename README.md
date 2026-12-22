@@ -13,7 +13,8 @@ A fast, clean file manager for Windows 10/11, macOS 12+ and Android 7+, built fr
 - GPU-drawn interface, light and dark, text size 80–160 % and bold text
 - Vertical tabs, workspaces, and two panes side by side (stacked on phones)
 - Instant search by file name while you type (`report 2026`, `*.pdf`)
-- Quick look with Space; preview pane for images, text, and whatever the system can draw
+- Quick look with Space; resizable preview pane for PDF, Word, Excel, PowerPoint, OpenDocument, images, text, and whatever else the system can draw
+- Pull a rectangle over files to select them, then drag them together
 - Batch rename with patterns, counters, dates and regular expressions, with live preview
 - Undo and redo for rename, copy, move, delete and new folders on local storage
 - SMB, FTP, FTPS, and direct device-to-device transfer by IP address
