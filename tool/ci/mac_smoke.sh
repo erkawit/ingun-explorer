@@ -16,8 +16,14 @@ ln -s notes.md "$D/link.md"
 cat > mouse.swift <<'S'
 import CoreGraphics
 import Foundation
-// mouse right|left X Y
+// mouse right|left X Y, or mouse window PID for the number of its window
 let a = CommandLine.arguments, right = a[1] == "right"
+if a[1] == "window" {
+  let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+  let own = all.first { $0[kCGWindowOwnerPID as String] as? Int == Int(a[2]) && $0[kCGWindowLayer as String] as? Int == 0 }
+  print(own?[kCGWindowNumber as String] as? Int ?? 0)
+  exit(0)
+}
 let at = CGPoint(x: Double(a[2])!, y: Double(a[3])!)
 let types: [CGEventType] = right ? [.mouseMoved, .rightMouseDown, .rightMouseUp] : [.mouseMoved, .leftMouseDown, .leftMouseUp]
 for t in types {
@@ -32,9 +38,12 @@ sleep 12
 kill -0 $P || fail "The app closed"
 osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '$P') to true'; sleep 1
 shot 1-folder
+# The system asks about the runner itself in the middle of the screen, so the
+# click goes beside that and the pictures show only the app's window.
+own() { screencapture -x -o -l "$(./mouse window $P)" "shots/$1.png"; }
 # The menu of a file: its second line asks which program.
-./mouse right 400 314; sleep 3; shot 7-open-menu
-keys 'key code 125'; keys 'key code 125'; keys 'keystroke return' 4; shot 7-open-chooser
+./mouse right 300 314; sleep 3; own 7-open-menu
+keys 'key code 125'; keys 'key code 125'; keys 'keystroke return' 4; own 7-open-chooser
 keys 'key code 53'
 keys 'keystroke "cover"'
 keys 'keystroke "c" using command down'
