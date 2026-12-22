@@ -11,6 +11,7 @@ keys() { osascript -e "tell application \"System Events\" to $1"; sleep "${2:-1}
 for i in 1 2 3; do head -c $((i * 300000)) /dev/urandom > "$D/Report $i.pdf"; done
 cp design/logo-mark.png "$D/cover.png"
 printf '# IngUn Explorer\n- FTP, SMB, IP transfer\n' > "$D/notes.md"
+for e in pdf docx pptx; do cp test/data/a.$e "$D/$e-sample.$e"; done
 ln -s notes.md "$D/link.md"
 "$APP/Contents/MacOS/IngUn Explorer" "$D" > shots/log.txt 2>&1 &
 P=$!
@@ -35,9 +36,10 @@ keys 'keystroke "f" using command down'
 keys 'keystroke "cover"' 3
 shot 3-search
 keys 'key code 53'
-for e in pdf docx pptx; do keys "keystroke \"sample.$e\""; keys 'key code 49' 4; shot "5-$e"; keys 'key code 53'; done
+for e in pdf docx pptx; do keys "keystroke \"$e\""; keys 'key code 49' 4; shot "5-$e"; keys 'key code 53'; done
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 3
 shot 4-dark
+open 'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension'; sleep 8; shot 6-privacy; osascript -e 'quit app "System Settings"' || true
 ps -o rss= -p $P | awk '{printf "Memory: %d MB\n", $1/1024}'
 kill -0 $P || fail "The app closed"
 kill $P
