@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ingun_explorer/core/ftp.dart';
 import 'package:ingun_explorer/core/local_fs.dart';
@@ -18,11 +19,23 @@ import 'package:path/path.dart' as p;
 Entry f(String name) => Entry('/d/$name', name, false, 1, DateTime(2026, 3, 4).millisecondsSinceEpoch);
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Directory tmp;
   setUp(() async {
     // The real path: macOS and some Windows machines reach temp through a link.
     tmp = Directory((await Directory.systemTemp.createTemp('ingun')).resolveSymbolicLinksSync());
     Trash.volumes = [tmp.path];
+    // Tests run without the Mac app around them, so its Trash is a plain folder here.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('ingun/native'), (c) async {
+      if (c.method != 'trash') return null;
+      return [
+        for (final x in ((c.arguments as Map)['paths'] as List).cast<String>())
+          () {
+            final to = p.join(tmp.createTempSync('bin').path, p.basename(x));
+            return (FileSystemEntity.isDirectorySync(x) ? Directory(x).renameSync(to) : File(x).renameSync(to)).path;
+          }()
+      ];
+    });
     app = AppState(tmp.path);
     app.workspaces.add(Workspace('t', [app.freshTab()]));
     // Undo reports trouble as a message; show it beside a failed test.
@@ -185,6 +198,11 @@ void main() {
     }
     job2.cancel();
     await run2;
+    if (Platform.isMacOS && job2.state == JobState.done) {
+      // A Mac copies within one drive at once, so there was nothing left to cancel.
+      expect(File(at('e', 'big')).lengthSync(), 3 * 1024 * 1024 * 1024);
+      return;
+    }
     expect(job2.state, JobState.cancelled);
     expect(Directory(at('e')).listSync(), isEmpty);
   });
