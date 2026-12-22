@@ -88,7 +88,7 @@ jobs:
         run: |
           mkdir -p shots && cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/pictures/windows || echo "::warning::Another build was saving its pictures."
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/${{ github.ref_name }}/windows" || echo "::warning::Another build was saving its pictures."
 
   android:
     runs-on: ubuntu-latest
@@ -131,7 +131,7 @@ jobs:
         run: |
           mkdir -p shots && cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/pictures/android || echo "::warning::Another build was saving its pictures."
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/${{ github.ref_name }}/android" || echo "::warning::Another build was saving its pictures."
 
   # On its own, so that nobody else's code runs where the key is.
   sign:
@@ -186,7 +186,7 @@ jobs:
         run: |
           mkdir -p shots && cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/pictures/macos || echo "::warning::Another build was saving its pictures."
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/${{ github.ref_name }}/macos" || echo "::warning::Another build was saving its pictures."
 
   # Publishing a release on GitHub builds it and attaches the files. Windows
   # and Android don't wait for a Mac, which can take GitHub long to find.
