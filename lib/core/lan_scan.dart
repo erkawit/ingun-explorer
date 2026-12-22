@@ -236,6 +236,7 @@ class LanScan extends ChangeNotifier {
     notifyListeners();
     final asks = await _Asks.open();
     StreamSubscription<PeerFound>? peers;
+    Timer? macs;
     try {
       _makers ??= await _readMakers();
       final own = (await localAddresses()).toSet();
@@ -262,6 +263,15 @@ class LanScan extends ChangeNotifier {
         _changed();
       });
       final upnp = asks.upnp(own, wanted);
+
+      // Fills in hardware addresses while the rest is still being looked at.
+      macs = Timer.periodic(const Duration(seconds: 2), (_) async {
+        final seen = await system.neighbours();
+        if (gone()) return;
+        for (final d in _devices.values) {
+          if (d.mac.isEmpty) _mac(d, seen[d.ip]);
+        }
+      });
 
       final left = Queue.of(ips);
       Future<void> worker() async {
@@ -326,6 +336,7 @@ class LanScan extends ChangeNotifier {
       }
       await Future.wait(looks);
     } finally {
+      macs?.cancel();
       asks.close();
       unawaited(peers?.cancel());
       if (!gone()) {
