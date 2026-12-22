@@ -200,7 +200,15 @@ class NearbyService {
         final d = ear.receive();
         if (d == null) return;
         try {
-          final n = NearbyDevice.parse(jsonDecode(utf8.decode(d.data)));
+          final j = jsonDecode(utf8.decode(d.data));
+          if (j is Map && j['app'] == 'ingun' && j['ask'] == 1) {
+            if (_visible && mayTell(d.address)) {
+              answered++;
+              unawaited(_announce(to: d.address));
+            }
+            return;
+          }
+          final n = NearbyDevice.parse(j);
           if (n == null) return;
           final fresh = !devices.containsKey(n.fingerprint);
           found(n..addresses = {d.address.address, ...n.addresses}.toList());
@@ -319,6 +327,33 @@ class NearbyService {
         s.close();
       } catch (_) {}
     }
+  }
+
+  final _told = <String, DateTime>{};
+
+  /// How many questions got an answer.
+  int answered = 0;
+
+  /// Whether to answer an [ask] from [a]. The answer is larger than the
+  /// question, so a forged sender must not turn this into a flood: local
+  /// addresses only, and each at most once a second.
+  bool mayTell(InternetAddress a) {
+    final b = a.rawAddress;
+    if (b.length != 4) return false;
+    if (!(b[0] == 10 || b[0] == 172 && b[1] >> 4 == 1 || b[0] == 192 && b[1] == 168 || b[0] == 169 && b[1] == 254)) return false;
+    final now = DateTime.now();
+    _told.removeWhere((_, t) => now.difference(t) >= const Duration(seconds: 1));
+    if (_told.length >= 64 || _told.containsKey(a.address)) return false;
+    _told[a.address] = now;
+    return true;
+  }
+
+  /// Asks the device at [ip] to announce itself, where broadcasts may not
+  /// reach. Only one that can receive files now answers.
+  void ask(String ip) {
+    try {
+      _ear?.send(utf8.encode(jsonEncode({'app': 'ingun', 'ask': 1})), InternetAddress(ip), beaconPort);
+    } catch (_) {}
   }
 
   /// A device was heard, over the network or over Bluetooth.

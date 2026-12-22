@@ -54,6 +54,10 @@ adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 2
 adb shell am start -n $P/.MainActivity
 tap เพิ่มเติม; tap 'โอนผ่าน IP'; shot 9-ip-transfer
 adb shell input keyevent BACK; sleep 1
+# The scan starts from the keyboard: its button shares a word with the title.
+tap เพิ่มเติม; tap 'สแกนเครือข่าย'; shot 9-scan-ready
+tap 'ช่วง IP'; adb shell input keyevent ENTER; shot 9-scan 25; tap --see 'พบ '
+adb shell input keyevent BACK; sleep 1
 # A folder another app asks for, before and after switching that on.
 FOLDER="am start -W -p $P -a android.intent.action.VIEW -d content://com.android.externalstorage.documents/document/primary%3ADownload%2FBox -t vnd.android.document/directory"
 ! adb shell "$FOLDER" | grep -q 'Status: ok'

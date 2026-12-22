@@ -11,6 +11,8 @@ import '../core/transfer.dart';
 import '../i18n.dart';
 import '../state.dart';
 import 'dialogs.dart';
+import 'lan_scan.dart';
+import 'lan_text.dart';
 import 'nearby.dart';
 import 'drag.dart';
 import 'pane.dart';
@@ -452,6 +454,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           PopupMenuItem(value: Native.secondWindow, child: Text(tr('secondWindow'))),
           PopupMenuItem(value: () => showNearby(context, files: app.pane.selection, from: app.pane.conn), child: const Text('CloudShare')),
           PopupMenuItem(value: () => showShare(context), child: Text(tr('ipTransfer'))),
+          PopupMenuItem(value: () => showLanScan(context), child: Text(tl('scan'))),
           PopupMenuItem(value: () => showSettings(context), child: Text(tr('settings'))),
         ],
       );

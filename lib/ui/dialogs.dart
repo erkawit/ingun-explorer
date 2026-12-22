@@ -247,8 +247,12 @@ class _BatchRenameState extends State<BatchRename> {
 }
 
 class ConnectionDialog extends StatefulWidget {
-  const ConnectionDialog({super.key, this.edit, this.host, this.port});
+  const ConnectionDialog({super.key, this.edit, this.host, this.port, this.kind = ConnKind.peer, this.name = ''});
   final ConnSpec? edit;
+
+  /// What to connect to on [host], and what to call it.
+  final ConnKind kind;
+  final String name;
   final String? host;
   final int? port;
   @override
@@ -268,7 +272,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
     super.initState();
     final e = widget.edit;
     c = e == null
-        ? ConnSpec(id: 'c${DateTime.now().microsecondsSinceEpoch}', kind: widget.host != null ? ConnKind.peer : ConnKind.smb, host: widget.host ?? '', port: widget.port)
+        ? ConnSpec(id: 'c${DateTime.now().microsecondsSinceEpoch}', kind: widget.host != null ? widget.kind : ConnKind.smb, name: widget.name, host: widget.host ?? '', port: widget.port)
         : (ConnSpec.fromJson(Map.of(e.toJson()))
           ..password = e.password
           ..proxyPassword = e.proxyPassword);

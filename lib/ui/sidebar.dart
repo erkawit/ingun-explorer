@@ -9,6 +9,8 @@ import '../i18n.dart';
 import '../state.dart';
 import 'dialogs.dart';
 import 'drag.dart';
+import 'lan_scan.dart';
+import 'lan_text.dart';
 import 'nearby.dart';
 import 'pane.dart';
 import 'sheets.dart';
@@ -138,6 +140,13 @@ class Sidebar extends StatelessWidget {
               onTap: () {
                 onPick?.call();
                 showShare(context);
+              }),
+          _Row(
+              icon: Icons.travel_explore,
+              label: tl('scan'),
+              onTap: () {
+                onPick?.call();
+                showLanScan(context);
               }),
         ]),
       ),
