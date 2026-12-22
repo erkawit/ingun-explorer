@@ -174,6 +174,13 @@ void main() {
     await expectLater(Vfs.open(ftp()..interfaceName = 'vpn9').list('/'), throwsA(isA<VfsException>()));
   });
 
+  test('pairing codes are long and may be typed in groups', () async {
+    expect(PeerServer.newCode(), hasLength(16));
+    final v = Vfs.open(peer('abcd 23-45 '));
+    expect(await v.list('/'), isA<List<Entry>>());
+    await v.close();
+  });
+
   test('peer rejects wrong codes, replays and escapes', () async {
     await expectLater(Vfs.open(peer('WRONG')).list('/'), throwsA(isA<VfsException>()));
     final h = HttpClient();
