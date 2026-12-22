@@ -25,7 +25,7 @@ jobs:
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
       - run: flutter analyze lib test
-      - run: flutter test test/core_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart
       - name: Transfers against real FTP, FTPS and SMB servers
         run: |
           sudo apt-get update -q
@@ -45,7 +45,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart
       - run: flutter build windows --release
       - name: Add the Visual C++ runtime
         shell: pwsh
@@ -63,6 +63,9 @@ jobs:
           $v = (Select-String -Path pubspec.yaml -Pattern '^version: ([\d.]+)').Matches[0].Groups[1].Value
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" installer\ingun.iss
           Compress-Archive build\windows\x64\runner\Release\* dist\IngUn-Explorer-Portable.zip
+      - name: Use the installer and take pictures
+        shell: pwsh
+        run: tool\ci\windows_setup.ps1
       - name: Install silently and start the installed copy
         shell: pwsh
         run: |
@@ -147,13 +150,16 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart
       - run: flutter build macos --release
       - name: Package
         run: |
+          python3 -m venv "$RUNNER_TEMP/v" && . "$RUNNER_TEMP/v/bin/activate" && pip install -q dmgbuild
           bash installer/mac/build.sh
           lipo -archs "build/macos/Build/Products/Release/IngUn Explorer.app/Contents/MacOS/IngUn Explorer"
-      - name: Install it
+      - name: Use the installer and take pictures
+        run: bash tool/ci/mac_setup.sh
+      - name: Install the package
         run: |
           sudo installer -pkg dist/IngUn-Explorer.pkg -target /
           codesign --verify --deep --strict "/Applications/IngUn Explorer.app"

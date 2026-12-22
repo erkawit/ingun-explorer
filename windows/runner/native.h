@@ -10,4 +10,7 @@
 void RegisterNative(flutter::FlutterEngine* engine, HWND window, HWND view);
 void UnregisterNative(HWND view);
 
+// True once the window has become the installer's, which has no frame.
+bool FramelessWindow();
+
 #endif  // RUNNER_NATIVE_H_

@@ -9,6 +9,14 @@ final class Native: NSObject, NSDraggingSource {
   private var channel: FlutterMethodChannel?
   private weak var view: NSView?
 
+  /// Started from the disk image, or from the hidden read-only place where macOS
+  /// runs apps that were downloaded and never moved. There it installs itself.
+  static let isSetup: Bool = {
+    if ProcessInfo.processInfo.environment["INGUN_SETUP"] == "1" { return true }
+    let path = Bundle.main.bundlePath
+    return path.hasPrefix("/Volumes/IngUn Explorer") || path.contains("/AppTranslocation/")
+  }()
+
   func attach(_ controller: FlutterViewController) {
     view = controller.view
     let c = FlutterMethodChannel(name: "ingun/native", binaryMessenger: controller.engine.binaryMessenger)
@@ -49,6 +57,10 @@ final class Native: NSObject, NSDraggingSource {
     case "titleBar":
       view?.window?.appearance = NSAppearance(named: a["dark"] as? Bool == true ? .darkAqua : .aqua)
       result(nil)
+    case "isSetup": result(Native.isSetup)
+    case "dragWindow":
+      result(nil)
+      if let e = NSApp.currentEvent { view?.window?.performDrag(with: e) }
     case "deviceName": result(Host.current().localizedName ?? ProcessInfo.processInfo.hostName)
     case "thumb": thumbnail(path, a["size"] as? Int ?? 256, result)
     case "startDrag":

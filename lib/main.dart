@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
@@ -6,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/native.dart';
 import 'i18n.dart';
+import 'setup/setup_page.dart';
 import 'state.dart';
 import 'ui/home.dart';
 import 'ui/theme.dart';
@@ -13,6 +16,7 @@ import 'ui/theme.dart';
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   Native.init();
+  if (args.contains('--setup') || (Platform.isMacOS && await Native.isSetup())) return runSetup(args);
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(['smb_connect'], await rootBundle.loadString('third_party/smb_connect/LICENSE'));
   });

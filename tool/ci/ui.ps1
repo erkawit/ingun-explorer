@@ -1,0 +1,41 @@
+# Pictures of the screen and real key presses, for the other scripts here.
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+function Shot($name) {
+  $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $i = New-Object Drawing.Bitmap $s.Width, $s.Height
+  [Drawing.Graphics]::FromImage($i).CopyFromScreen($s.Location, [Drawing.Point]::Empty, $s.Size)
+  $i.Save("$PWD\shots\$name.png")
+}
+Add-Type @'
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class Ui {
+  [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr x);
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref Info i);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, UIntPtr extra);
+  [StructLayout(LayoutKind.Sequential)] struct Info { public int size, flags; public IntPtr active, focus, capture, menu, move, caret; public int l, t, r, b; }
+  public static string Focus() {
+    var i = new Info(); i.size = Marshal.SizeOf(i);
+    if (!GetGUIThreadInfo(GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero), ref i)) return "?";
+    var s = new StringBuilder(200); GetClassName(i.focus, s, 200); return s.ToString();
+  }
+  public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(200); mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(500); }
+  // Real scan codes, as a keyboard sends; SendKeys leaves them out.
+  static void Key(byte vk, bool up) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), up ? 2u : 0u, UIntPtr.Zero); System.Threading.Thread.Sleep(30); }
+  public static void Press(byte mod, byte vk) { if (mod != 0) Key(mod, false); Key(vk, false); Key(vk, true); if (mod != 0) Key(mod, true); }
+  public static string Front() { var s = new StringBuilder(200); GetWindowText(GetForegroundWindow(), s, 200); return s.ToString(); }
+}
+'@
+# '^d' is Ctrl+D, '%p' is Alt+P, '{ESC}' is Escape, anything else is typed.
+function Keys($k, $wait = 2) {
+  if ($k -eq '{ESC}') { [Ui]::Press(0, 27) }
+  elseif ($k[0] -eq '^') { [Ui]::Press(17, [byte][char]"$($k[1])".ToUpper()) }
+  elseif ($k[0] -eq '%') { [Ui]::Press(18, [byte][char]"$($k[1])".ToUpper()) }
+  else { foreach ($c in $k.ToUpper().ToCharArray()) { [Ui]::Press(0, [byte]$c) } }
+  Start-Sleep $wait
+}

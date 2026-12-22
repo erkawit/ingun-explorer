@@ -1,5 +1,7 @@
 #!/bin/bash
-# Makes dist/IngUn-Explorer.pkg from the built app. Runs on a Mac.
+# Makes the Mac installers from the built app. Runs on a Mac with dmgbuild.
+#   dist/IngUn-Explorer.dmg  opens the app's own installer (lib/setup)
+#   dist/IngUn-Explorer.pkg  uses Apple's, for managed Macs and scripts
 #
 # With an Apple Developer account, set INGUN_MAC_APP_ID ("Developer ID
 # Application: …"), INGUN_MAC_PKG_ID ("Developer ID Installer: …") and
@@ -25,8 +27,13 @@ pkgbuild --root "$W/root" --component-plist "$W/parts.plist" --identifier com.in
 sed "s/@VERSION@/$V/" installer/mac/distribution.xml > "$W/distribution.xml"
 SIGN=(); [ -z "${INGUN_MAC_PKG_ID:-}" ] || SIGN=(--sign "$INGUN_MAC_PKG_ID" --timestamp)
 productbuild --distribution "$W/distribution.xml" --package-path "$W" --resources installer/mac/resources ${SIGN[@]+"${SIGN[@]}"} dist/IngUn-Explorer.pkg
+rm -f dist/IngUn-Explorer.dmg
+python3 -m dmgbuild -s installer/mac/dmg/settings.py -D app="$W/root/Applications/IngUn Explorer.app" \
+  -D here="$PWD/installer/mac/dmg" "IngUn Explorer" dist/IngUn-Explorer.dmg
 if [ -n "${INGUN_NOTARY_PROFILE:-}" ]; then
-  xcrun notarytool submit dist/IngUn-Explorer.pkg --keychain-profile "$INGUN_NOTARY_PROFILE" --wait
-  xcrun stapler staple dist/IngUn-Explorer.pkg
+  for f in dist/IngUn-Explorer.pkg dist/IngUn-Explorer.dmg; do
+    xcrun notarytool submit "$f" --keychain-profile "$INGUN_NOTARY_PROFILE" --wait
+    xcrun stapler staple "$f"
+  done
 fi
-ls -l dist/IngUn-Explorer.pkg
+ls -l dist

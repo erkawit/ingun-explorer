@@ -90,6 +90,15 @@ class Native {
     return true;
   }
 
+  /// Whether a Mac started the app from its disk image, where it installs itself.
+  static Future<bool> isSetup() async => await _call<bool>('isSetup') ?? false;
+
+  /// Turns the window into the installer's: fixed size, centered, no frame.
+  static Future<void> setupWindow(Size s) => _call('setupWindow', {'width': s.width, 'height': s.height});
+  static Future<void> dragWindow() => _call('dragWindow');
+  static Future<void> minimizeWindow() => _call('minimizeWindow');
+  static Future<String?> pickFolder(String start) => _call<String>('pickFolder', {'path': start});
+
   static Future<void> shareFiles(List<String> paths) => _call('share', {'paths': paths});
   static Future<void> secondWindow() async {
     if (Platform.isWindows) {
