@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id), root = document.documentElement, R = window.RELEASE;
 if (!R.published) for (const p of [R.windows, R.mac, R.android]) p.url = p.portable = p.pkg = "";
 const EN = {
-  skip:"Skip to content", n0:"Tour", m1:"See what IngUn Explorer can do for you", m2:"App screenshots with sample files, on mock-ups of each device", m3:"Coming later", m4:"Coming later", n1:"Rename", n2:"Transfer", n3:"Download", n4:"User guide", n5:"User guide",
+  skip:"Skip to content", n0:"Tour", m1:"See what IngUn Explorer can do for you", m2:"App screenshots with sample files, on mock-ups of each device", m3:"Coming later", m4:"Coming later", n1:"Rename", n2:"Transfer", n3:"Download", n4:"User guide", n5:"User guide", n7:"Community board", n8:"Community board",
   h1:"Both sides of every move, on one screen",
   sub:"IngUn Explorer is a file manager for Windows, Mac and Android. Open two folders side by side and drag files straight across.",
   ws:"My work", s1:"Tabs", s2:"Connections", s3:"Search files", c1:"Home NAS", c2:"Office FTP", q1:"3 selected, 12.7 MB", q2:"5 items",
