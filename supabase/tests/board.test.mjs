@@ -45,7 +45,8 @@ test("bad input is refused", async () => {
   await no({ p_body: "ดูที่ http://evil.test" }, "link"); await no({ p_body: "ซื้อที่ evil.shop เลย" }, "link"); await no({ p_name: "www.evil" }, "link");
   for (const x of ["Admin", "I n g U n", "แอดมิน ใจดี", "PlayCH"]) await no({ p_name: x }, "name");
   await no({ p_parent: 999999 }, "missing");
-  await post({ p_body: "ข้อความเดียวกัน" }); await no({ p_body: "ข้อความเดียวกัน " }, "twice");
+  const t = token(); await post({ p_token: t, p_body: "ข้อความเดียวกัน" }); await no({ p_token: t, p_body: "ข้อความเดียวกัน " }, "twice");
+  assert.ok((await post({ p_body: "ข้อความเดียวกัน" })).post, "another person may write the same words");
 });
 
 test("ordinary technical wording is accepted", async () => {

@@ -18,7 +18,7 @@ const ERR = {
   name:["ชื่อนี้สงวนไว้ให้ทีมงาน เลือกชื่ออื่น", "That name is reserved for the team. Choose another."],
   slow:["ทำรายการถี่เกินไป รอสัก 10 นาทีแล้วลองใหม่", "That's a lot at once. Wait about 10 minutes and try again."],
   busy:["วันนี้มีโพสต์เต็มจำนวนแล้ว ลองใหม่พรุ่งนี้", "The board has reached today's limit. Try again tomorrow."],
-  twice:["มีข้อความเดียวกันนี้อยู่แล้ว", "The same message has already been posted."],
+  twice:["คุณโพสต์ข้อความนี้ไปแล้ว", "You have already posted this message."],
   full:["โพสต์นี้มีคำตอบครบ 100 ข้อแล้ว ตั้งโพสต์ใหม่ได้", "This post already has 100 replies. Start a new one."],
   missing:["โพสต์นี้ถูกลบหรือซ่อนไปแล้ว", "This post has been removed or hidden."],
   closed:["เว็บบอร์ดปิดรับโพสต์ชั่วคราว", "The board isn't taking new posts right now."],
