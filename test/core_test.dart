@@ -25,6 +25,8 @@ void main() {
     Trash.volumes = [tmp.path];
     app = AppState(tmp.path);
     app.workspaces.add(Workspace('t', [app.freshTab()]));
+    // Undo reports trouble as a message; show it beside a failed test.
+    app.messages.stream.listen((m) => printOnFailure('said: $m'));
   });
   tearDown(() async {
     try {
