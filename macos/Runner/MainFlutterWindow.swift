@@ -11,10 +11,22 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(NSRect(x: desk.midX - frame.width / 2, y: desk.midY - frame.height / 2, width: frame.width, height: frame.height), display: true)
     self.minSize = NSSize(width: 380, height: 420)
     self.title = "IngUn Explorer"
+    if Native.isSetup { becomeInstaller(NSSize(width: 920, height: 580)) }
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     Native.shared.attach(flutterViewController)
 
     super.awakeFromNib()
+  }
+
+  /// The installer's look: fixed size, with the content under the title bar.
+  private func becomeInstaller(_ size: NSSize) {
+    styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+    titlebarAppearsTransparent = true
+    titleVisibility = .hidden
+    minSize = size
+    isRestorable = false
+    setContentSize(size)
+    center()
   }
 }

@@ -3,6 +3,7 @@
     <title>IngUn Explorer</title>
     <background file="logo.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
     <background-darkAqua file="logo.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+    <welcome file="welcome.html" mime-type="text/html"/>
     <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
     <domains enable_localSystem="true"/>
     <volume-check>

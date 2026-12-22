@@ -12,6 +12,7 @@
 #include <windowsx.h>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <string>
@@ -31,6 +32,7 @@ std::unique_ptr<Channel> g_channel;
 HWND g_window = nullptr;
 HWND g_view = nullptr;
 bool g_dragging_out = false;
+bool g_frameless = false;
 
 constexpr UINT kThumbDone = WM_APP + 71;
 constexpr UINT_PTR kSubclass = 71;
@@ -66,6 +68,12 @@ std::vector<std::wstring> Paths(const EncodableMap& m) {
     }
   }
   return out;
+}
+
+int Number(const EncodableMap& m, const char* key) {
+  auto v = Find(m, key);
+  auto d = v ? std::get_if<double>(v) : nullptr;
+  return d ? static_cast<int>(*d) : 0;
 }
 
 EncodableList FromDrop(HDROP drop) {
@@ -265,6 +273,42 @@ struct ThumbReply {
   std::vector<uint8_t> png;
 };
 
+// The installer's window: fixed size, centered, and drawn by Flutter up to the
+// edge. The caption style stays, for the system's shadow and round corners.
+void SetupWindow(int width, int height) {
+  g_frameless = true;
+  SetWindowLongPtr(g_window, GWL_STYLE,
+                   GetWindowLongPtr(g_window, GWL_STYLE) & ~static_cast<LONG_PTR>(WS_THICKFRAME | WS_MAXIMIZEBOX));
+  MONITORINFO mi{sizeof(mi)};
+  GetMonitorInfo(MonitorFromWindow(g_window, MONITOR_DEFAULTTONEAREST), &mi);
+  const int dpi = static_cast<int>(GetDpiForWindow(g_window));
+  const int dw = mi.rcWork.right - mi.rcWork.left, dh = mi.rcWork.bottom - mi.rcWork.top;
+  const int w = std::min(MulDiv(width, dpi, 96), dw), h = std::min(MulDiv(height, dpi, 96), dh);
+  const int round = 2;  // DWMWCP_ROUND, on Windows 11
+  DwmSetWindowAttribute(g_window, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round, sizeof(round));
+  const MARGINS edge{0, 0, 0, 1};
+  DwmExtendFrameIntoClientArea(g_window, &edge);
+  SetWindowPos(g_window, nullptr, mi.rcWork.left + (dw - w) / 2, mi.rcWork.top + (dh - h) / 2, w, h,
+               SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+std::wstring PickFolder() {
+  ComPtr<IFileOpenDialog> dialog;
+  if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) return L"";
+  DWORD options = 0;
+  dialog->GetOptions(&options);
+  dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+  ComPtr<IShellItem> item;
+  PWSTR path = nullptr;
+  if (FAILED(dialog->Show(g_window)) || FAILED(dialog->GetResult(&item)) ||
+      FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+    return L"";
+  }
+  std::wstring out(path);
+  CoTaskMemFree(path);
+  return out;
+}
+
 LRESULT CALLBACK ViewProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
   if (msg == kThumbDone) {
     // Replies must come from the window's own thread.
@@ -325,6 +369,20 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr
     SecureZeroMemory(out.pbData, out.cbData);
     LocalFree(out.pbData);
     result->Success(EncodableValue(data));
+  } else if (name == "setupWindow") {
+    SetupWindow(Number(a, "width"), Number(a, "height"));
+    result->Success();
+  } else if (name == "dragWindow") {
+    // Answer first: moving blocks until the mouse button is released.
+    result->Success();
+    ReleaseCapture();
+    SendMessage(g_window, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+  } else if (name == "minimizeWindow") {
+    ShowWindow(g_window, SW_MINIMIZE);
+    result->Success();
+  } else if (name == "pickFolder") {
+    const std::wstring picked = PickFolder();
+    result->Success(picked.empty() ? EncodableValue() : EncodableValue(Narrow(picked)));
   } else if (name == "deviceName") {
     wchar_t buf[MAX_COMPUTERNAME_LENGTH + 1];
     DWORD n = MAX_COMPUTERNAME_LENGTH + 1;
@@ -335,6 +393,8 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr
 }
 
 }  // namespace
+
+bool FramelessWindow() { return g_frameless; }
 
 void RegisterNative(flutter::FlutterEngine* engine, HWND window, HWND view) {
   g_window = window;

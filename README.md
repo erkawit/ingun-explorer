@@ -60,11 +60,13 @@ Needs Flutter 3.50.
 ```
 flutter pub get
 flutter build windows --release
-flutter build macos --release && bash installer/mac/build.sh   # makes dist/IngUn-Explorer.pkg
+flutter build macos --release && bash installer/mac/build.sh   # makes the .dmg and .pkg, needs pip install dmgbuild
 flutter build apk --release
 flutter test test/core_test.dart
 sudo bash tool/servers/start.sh && flutter test test/network_test.dart   # Linux
 ```
+
+The app is its own installer: `lib/setup` holds the screens. On Windows, Inno Setup unpacks the app and starts it with `--setup`; on a Mac, the app shows them when it is opened from the disk image. For unattended installs use `IngUn-Explorer-Setup.exe /VERYSILENT` or the `.pkg`.
 
 The build leaves the APK unsigned; `tool/sign_apk.sh` signs it with the key in `INGUN_SIGNING_KEY`, which CI reads from the Actions secret of that name. Publishing a release on GitHub, tagged like `v1.0.0`, builds, tests and attaches the files to it.
 

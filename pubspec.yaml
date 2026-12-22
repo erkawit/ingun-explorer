@@ -1,7 +1,7 @@
 name: ingun_explorer
-description: "IngUn Explorer: fast two-pane file manager for Windows and Android."
+description: "IngUn Explorer: fast two-pane file manager for Windows, Mac and Android."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.14.4
@@ -28,3 +28,12 @@ flutter:
   assets:
     - assets/icon.png
     - third_party/smb_connect/LICENSE
+    - assets/fonts/OFL.txt
+  fonts:
+    # Loopless Thai with matching Latin, by Cadson Demak (SIL Open Font License).
+    - family: Anuphan
+      fonts:
+        - asset: assets/fonts/Anuphan-Regular.ttf
+        - { asset: assets/fonts/Anuphan-Medium.ttf, weight: 500 }
+        - { asset: assets/fonts/Anuphan-SemiBold.ttf, weight: 600 }
+        - { asset: assets/fonts/Anuphan-Bold.ttf, weight: 700 }

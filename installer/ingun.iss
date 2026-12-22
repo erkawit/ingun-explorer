@@ -1,4 +1,9 @@
 ; Inno Setup script. Build: iscc /DAppVersion=1.0.0 installer\ingun.iss
+;
+; Double-clicked, it unpacks the app to a temporary folder and starts it with
+; --setup. The app then shows the installer (lib/setup) and runs this program
+; again with /VERYSILENT for the actual work. Silent installs skip the screens,
+; and /CLASSIC=1 shows Inno Setup's own.
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
@@ -6,12 +11,13 @@
 AppId={{6E1E2B57-3C0C-4E0B-9C53-1A6E0F2D7A41}
 AppName=IngUn Explorer
 AppVersion={#AppVersion}
+UninstallDisplayName=IngUn Explorer
 AppPublisher=IngUn
 DefaultDirName={autopf}\IngUn Explorer
 DisableProgramGroupPage=yes
 ; Installs for the current user without administrator rights by default.
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequiredOverridesAllowed=commandline
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
@@ -22,6 +28,9 @@ UninstallDisplayIcon={app}\IngUnExplorer.exe
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+WizardImageFile=wizard.bmp
+WizardSmallImageFile=wizard-small.bmp
+DisableWelcomePage=no
 CloseApplications=yes
 
 [Languages]
@@ -39,3 +48,67 @@ Name: "{autodesktop}\IngUn Explorer"; Filename: "{app}\IngUnExplorer.exe"; Tasks
 
 [Run]
 Filename: "{app}\IngUnExplorer.exe"; Description: "{cm:LaunchProgram,IngUn Explorer}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+const
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E1E2B57-3C0C-4E0B-9C53-1A6E0F2D7A41}_is1';
+
+var
+  LastPercent: Integer;
+
+function InitializeSetup: Boolean;
+var
+  Ui, Dir, Old, All: String;
+  Code: Integer;
+begin
+  Result := True;
+  LastPercent := -1;
+  if WizardSilent or (ExpandConstant('{param:classic|0}') = '1') then
+    Exit;
+  Dir := ExpandConstant('{autopf}\IngUn Explorer');
+  Old := '0';
+  All := '0';
+  if RegQueryStringValue(HKCU, UninstallKey, 'InstallLocation', Dir) then
+    Old := '1'
+  else if RegQueryStringValue(HKLM, UninstallKey, 'InstallLocation', Dir) then
+  begin
+    Old := '1';
+    All := '1';
+  end;
+  Dir := RemoveBackslashUnlessRoot(Dir);
+  try
+    ExtractTemporaryFiles('{app}\*');
+    Ui := ExpandConstant('{tmp}') + '\{app}';
+    if Exec(Ui + '\IngUnExplorer.exe', '--setup "--exe=' + ExpandConstant('{srcexe}') + '" "--dir=' + Dir + '" --old=' + Old + ' --all=' + All,
+        ExpandConstant('{src}'), SW_SHOW, ewWaitUntilTerminated, Code) and (Code = 0) then
+      Result := False;
+  except
+    Log('Own screens failed: ' + GetExceptionMessage);
+  end;
+  { If the screens could not run, Inno Setup's own take over. }
+end;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+var
+  Name: String;
+  Percent: Integer;
+begin
+  Name := ExpandConstant('{param:progressfile|}');
+  if (Name = '') or (MaxProgress <= 0) then
+    Exit;
+  Percent := Round(CurProgress * 100.0 / MaxProgress);
+  if Percent <> LastPercent then
+  begin
+    LastPercent := Percent;
+    SaveStringToFile(Name, IntToStr(Percent), False);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Name: String;
+begin
+  Name := ExpandConstant('{param:progressfile|}');
+  if (CurStep = ssPostInstall) and (Name <> '') then
+    SaveStringsToUTF8FileWithoutBOM(Name + '.dir', [ExpandConstant('{app}')], False);
+end;
