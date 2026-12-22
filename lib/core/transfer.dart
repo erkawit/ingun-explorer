@@ -11,6 +11,9 @@ import 'mac_copy.dart';
 import 'vfs.dart';
 import 'win_copy.dart';
 
+/// Ending of a file that is still arriving.
+const partSuffix = '.ingunpart';
+
 enum Conflict { replace, skip, keepBoth }
 
 /// What the transfer isolate needs to know; plain data only.
@@ -176,7 +179,7 @@ class CopyEngine {
   final void Function(Object) send;
 
   static const _maxQueue = 2000;
-  static const _part = '.ingunpart';
+  static const _part = partSuffix;
 
   final _queue = Queue<_File>();
   final _errors = <String>[];

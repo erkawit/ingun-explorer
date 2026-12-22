@@ -11,6 +11,21 @@ import 'net.dart';
 import 'vfs.dart';
 
 const _auth = 'x-ingun-auth';
+const sessionHeader = 'x-ingun-session';
+
+String certificateId(X509Certificate c) => sha256.convert(c.der).toString();
+
+/// An encrypted socket to the one device that owns the expected certificate.
+Future<SecureSocket> pinned(String host, int port, String fingerprint, {Duration timeout = const Duration(seconds: 15)}) async {
+  final s = await SecureSocket.connect(host, port,
+      timeout: timeout, context: SecurityContext(withTrustedRoots: false), onBadCertificate: (c) => certificateId(c) == fingerprint);
+  final c = s.peerCertificate;
+  if (c == null || certificateId(c) != fingerprint) {
+    s.destroy();
+    throw VfsException('This is not the expected device', permanent: true);
+  }
+  return s;
+}
 
 String _sign(String code, String method, String uri, String nonce, int time) =>
     Hmac(sha256, utf8.encode(code)).convert(utf8.encode('$method\n$uri\n$nonce\n$time')).toString();
@@ -19,12 +34,17 @@ String _sign(String code, String method, String uri, String nonce, int time) =>
 /// others that know its address and pairing code. Requests are signed, so the
 /// code itself never crosses the network; file contents are not encrypted.
 class PeerServer {
-  PeerServer({required this.root, required this.code, required this.deviceName, this.port = 42042, this.readOnly = false});
+  PeerServer({required this.root, required this.code, required this.deviceName, this.port = 42042, this.readOnly = false, this.onBytes, this.limit});
   String root;
   final String code;
   final String deviceName;
   int port;
   final bool readOnly;
+
+  /// CloudShare: told about every piece that arrives, and the most to accept.
+  final void Function(int)? onBytes;
+  final int? limit;
+  int _received = 0;
   HttpServer? _http;
   RawDatagramSocket? _udp;
   Timer? _beacon;
@@ -44,7 +64,7 @@ class PeerServer {
     port = h.port;
     h.autoCompress = false;
     _http = h;
-    h.listen((r) => unawaited(_handle(r)), onError: (Object _) {});
+    h.listen((r) => unawaited(handle(r)), onError: (Object _) {});
     if (!announce) return;
     try {
       final u = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
@@ -125,7 +145,8 @@ class PeerServer {
     return full;
   }
 
-  Future<void> _handle(HttpRequest r) async {
+  /// Answers one request. CloudShare calls this from its own server.
+  Future<void> handle(HttpRequest r) async {
     final res = r.response;
     try {
       if (!_allowed(r)) {
@@ -161,7 +182,7 @@ class PeerServer {
           res.bufferOutput = false;
           await res.addStream(fs.read(path, start: start));
         case 'PUT /file':
-          await fs.write(path, r, start: int.tryParse(q['start'] ?? '0') ?? 0);
+          await fs.write(path, _count(r), start: int.tryParse(q['start'] ?? '0') ?? 0);
           if (r.contentLength >= 0) {
             final want = (int.tryParse(q['start'] ?? '0') ?? 0) + r.contentLength;
             if (await File(longPath(path)).length() != want) throw const FileSystemException('Incomplete upload');
@@ -193,6 +214,13 @@ class PeerServer {
       } catch (_) {}
     }
   }
+
+  Stream<List<int>> _count(Stream<List<int>> data) => data.map((d) {
+        _received += d.length;
+        if (limit != null && _received > limit!) throw const FileSystemException('More data than announced');
+        onBytes?.call(d.length);
+        return d;
+      });
 
   void _fail(HttpResponse res, int code, String msg) {
     try {
@@ -236,7 +264,7 @@ class PeerVfs extends Vfs {
     // The dialer decides on proxies; environment variables must not.
     _http.findProxy = (_) => 'DIRECT';
     _http.connectionFactory = (uri, _, _) async {
-      final f = _dialer.connect(spec.host, spec.port);
+      final f = spec.fingerprint.isEmpty ? _dialer.connect(spec.host, spec.port) : pinned(spec.host, spec.port, spec.fingerprint);
       return ConnectionTask.fromSocket(f, () => f.then((s) => s.destroy(), onError: (_) {}));
     };
   }
@@ -246,11 +274,13 @@ class PeerVfs extends Vfs {
   final _rnd = Random.secure();
 
   Future<HttpClientRequest> _req(String method, String path, Map<String, String> q) async {
+    // With a certificate, the socket above is already encrypted.
     final uri = Uri(scheme: 'http', host: spec.host, port: spec.port, path: path, queryParameters: q);
     final r = await _http.openUrl(method, uri);
     final nonce = base64Url.encode(List.generate(18, (_) => _rnd.nextInt(256)));
     final t = DateTime.now().millisecondsSinceEpoch;
     final rel = '${r.uri.path}?${r.uri.query}';
+    if (spec.fingerprint.isNotEmpty) r.headers.set(sessionHeader, spec.user);
     r.headers.set(_auth, '$nonce:$t:${_sign(spec.password.trim().toUpperCase(), method, rel, nonce, t)}');
     return r;
   }

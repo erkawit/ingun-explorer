@@ -94,6 +94,7 @@ class ConnSpec {
     this.proxyUser = '',
     this.proxyPassword = '',
     this.interfaceName = '',
+    this.fingerprint = '',
   }) : port = port ?? defaultPort(kind);
 
   final String id;
@@ -108,6 +109,9 @@ class ConnSpec {
 
   /// Network adapter to send through (for example a VPN); empty = system choice.
   String interfaceName;
+
+  /// CloudShare: the certificate the other device must show. Not saved.
+  final String fingerprint;
 
   String get label => name.isNotEmpty ? name : host;
 

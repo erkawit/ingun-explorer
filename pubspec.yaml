@@ -12,6 +12,7 @@ dependencies:
   ffi: ^2.2.0
   path: ^1.9.1
   crypto: ^3.0.8
+  pointycastle: ^3.9.1
   path_provider: ^2.1.7
   smb_connect:
     path: third_party/smb_connect
