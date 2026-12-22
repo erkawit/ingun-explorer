@@ -317,7 +317,10 @@ class AppState extends ChangeNotifier {
   PeerServer? server;
   String shareFolder = '';
   String shareCode = '';
-  bool shareReadOnly = false;
+  bool shareReadOnly = true;
+
+  /// Lets Windows and macOS check files from other devices before they run.
+  bool markForeign = true;
   int sharePort = 42042;
   String deviceName = '';
 
@@ -386,7 +389,7 @@ class AppState extends ChangeNotifier {
     final j = {
       'theme': theme.name, 'textScale': textScale, 'bold': bold, 'language': language, 'hidden': showHidden,
       'grid': grid, 'preview': preview, 'previewPart': previewPart, 'sidebar': sidebar, 'sort': sort.name, 'desc': sortDesc,
-      'share': {'folder': shareFolder, 'readOnly': shareReadOnly, 'port': sharePort},
+      'share': {'folder': shareFolder, 'downloadOnly': shareReadOnly, 'port': sharePort}, 'markForeign': markForeign,
       'connections': [
         for (final c in connections) {...c.toJson(), 'secret': _secrets[c.id]?.$1 ?? '', 'proxySecret': _secrets[c.id]?.$2 ?? ''}
       ],
@@ -429,7 +432,9 @@ class AppState extends ChangeNotifier {
       sortDesc = j['desc'] as bool;
       final sh = j['share'] as Map<String, dynamic>;
       shareFolder = sh['folder'] as String;
-      shareReadOnly = sh['readOnly'] as bool;
+      // Up to 1.1 this was saved as "readOnly" and off unless chosen.
+      shareReadOnly = sh['downloadOnly'] as bool? ?? true;
+      markForeign = j['markForeign'] as bool? ?? true;
       sharePort = sh['port'] as int;
       for (final c in (j['connections'] as List).cast<Map<String, dynamic>>()) {
         final s = ConnSpec.fromJson(c);
@@ -601,7 +606,7 @@ class AppState extends ChangeNotifier {
     if (shareFolder.isEmpty) shareFolder = places['downloads'] ?? places['home'] ?? volumes.first.path;
     shareCode = PeerServer.newCode();
     if (deviceName.isEmpty) deviceName = await Native.deviceName();
-    final s = PeerServer(root: shareFolder, code: shareCode, deviceName: deviceName, port: sharePort, readOnly: shareReadOnly);
+    final s = PeerServer(root: shareFolder, code: shareCode, deviceName: deviceName, port: sharePort, readOnly: shareReadOnly, mark: markForeign);
     try {
       await s.start();
       server = s;
@@ -629,7 +634,7 @@ class AppState extends ChangeNotifier {
   Future<JobResult> transfer(List<Entry> src, ConnSpec? from, ConnSpec? to, String dest,
       {required bool move, Conflict conflict = Conflict.keepBoth, List<String>? names, bool record = true}) async {
     final job = TransferJob(
-        JobSpec(sources: src, from: from, to: to, destDir: dest, move: move, conflict: conflict, names: names,
+        JobSpec(sources: src, from: from, to: to, destDir: dest, move: move, conflict: conflict, names: names, mark: markForeign,
             parallel: from == null && to == null ? 4 : 3),
         '${src.length == 1 ? src.first.name : tr('items', ['${src.length}'])} → ${to?.label ?? ''}${to == null ? p.basename(dest) : ''}');
     jobs.add(job);

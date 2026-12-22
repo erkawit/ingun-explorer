@@ -18,15 +18,23 @@ class TransferService : Service() {
         private const val CHANNEL = "transfers"
         private const val ID = 1
 
+        /** Starts that Android has not delivered yet, and whether to stop after them. Main thread only. */
+        private var starting = 0
+        private var finished = false
+
         fun update(c: Context, text: String?, percent: Int) {
             val i = Intent(c, TransferService::class.java)
+            finished = text == null
             if (text == null) {
-                c.stopService(i)
+                // Android ends the app when a service stops before it could
+                // show its notice, so one that is just starting stops itself.
+                if (starting == 0) c.stopService(i)
                 return
             }
             i.putExtra("text", text).putExtra("percent", percent)
             try {
                 if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i)
+                starting++
             } catch (_: IllegalStateException) {
                 // Android refuses a new service while the app is in the
                 // background; the transfer goes on without a notice.
@@ -63,6 +71,11 @@ class TransferService : Service() {
             startForeground(ID, b.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
             startForeground(ID, b.build())
+        }
+        starting = (starting - 1).coerceAtLeast(0)
+        if (finished && starting == 0) {
+            stopSelf()
+            return START_NOT_STICKY
         }
         if (lock == null) {
             lock = getSystemService(PowerManager::class.java)

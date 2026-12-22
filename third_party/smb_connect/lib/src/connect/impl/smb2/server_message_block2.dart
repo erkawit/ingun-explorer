@@ -267,10 +267,9 @@ abstract class ServerMessageBlock2 implements CommonServerMessageBlock {
     int len = length;
 
     if (nextCommand != 0) {
-      // padding becomes part of signature if this is _PART_ of a compound chain
-      len += pad8(bufferIndex);
-    } else if (compound && nextCommand == 0 && readSize > 0) {
-      // TODO: only apply this for actual compound chains, or is this correct for single responses, too?
+      // Everything up to the next command is signed, padding included.
+      len = nextCommand;
+    } else if (nextCommand == 0 && readSize > 0) {
       // 3.2.5.1.9 Handling Compounded Responses
       // The final response in the compounded response chain will have NextCommand equal to 0,
       // and it MUST be processed as an individual message of a size equal to the number of byte?s

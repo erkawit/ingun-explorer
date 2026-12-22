@@ -23,7 +23,7 @@
             android:exported="true"
             android:launchMode="standard"
             android:theme="@style/LaunchTheme"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|mcc|mnc|touchscreen|navigation|colorMode|fontWeightAdjustment|grammaticalGender|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:configChanges="assetsPaths|orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|mcc|mnc|touchscreen|navigation|colorMode|fontWeightAdjustment|grammaticalGender|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">
             <meta-data
@@ -46,6 +46,10 @@
         <meta-data android:name="flutterEmbedding" android:value="2"/>
     </application>
     <queries>
+        <package android:name="jp.naver.line.android"/>
+        <package android:name="org.telegram.messenger"/>
+        <package android:name="org.telegram.messenger.web"/>
+        <package android:name="org.thunderdog.challegram"/>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

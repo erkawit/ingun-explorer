@@ -16,9 +16,11 @@ import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
 import 'dialogs.dart';
+import 'share.dart';
+import 'share_text.dart';
 import 'theme.dart';
 
-const appVersion = '1.1.0';
+const appVersion = '1.2.0';
 
 Future<void> _panel(BuildContext context, String title, Widget child, {double width = 480, List<Widget> actions = const []}) => showDialog<void>(
       context: context,
@@ -80,6 +82,11 @@ Future<void> showSettings(BuildContext context) => _panel(
             ),
             const SizedBox(height: 8),
             SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('hiddenFiles')), value: app.showHidden, onChanged: (v) => app.setView(() => app.showHidden = v)),
+            if (Platform.isWindows || Platform.isMacOS)
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('markForeign')), value: app.markForeign, onChanged: (v) => app.change(() => app.markForeign = v)),
+            label(ts('accounts')),
+            const ShareAccountsList(),
+            const SizedBox(height: 12),
             const Divider(),
             ListTile(
               contentPadding: EdgeInsets.zero,

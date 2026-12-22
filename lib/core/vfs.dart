@@ -88,12 +88,14 @@ class ConnSpec {
     this.startPath = '/',
     this.tls = TlsMode.none,
     this.allowBadCert = false,
+    this.oldServer = false,
     this.proxy = ProxyKind.none,
     this.proxyHost = '',
     this.proxyPort = 1080,
     this.proxyUser = '',
     this.proxyPassword = '',
     this.interfaceName = '',
+    this.fingerprint = '',
   }) : port = port ?? defaultPort(kind);
 
   final String id;
@@ -102,12 +104,18 @@ class ConnSpec {
   int port;
   TlsMode tls;
   bool allowBadCert;
+
+  /// SMB: also accept SMB 1 and connections without signatures.
+  bool oldServer;
   ProxyKind proxy;
   String proxyHost, proxyUser, proxyPassword;
   int proxyPort;
 
   /// Network adapter to send through (for example a VPN); empty = system choice.
   String interfaceName;
+
+  /// CloudShare: the certificate the other device must show. Not saved.
+  final String fingerprint;
 
   String get label => name.isNotEmpty ? name : host;
 
@@ -117,7 +125,7 @@ class ConnSpec {
   /// Secrets are left out; the caller stores them encrypted.
   Map<String, Object?> toJson() => {
         'id': id, 'kind': kind.name, 'name': name, 'host': host, 'port': port, 'user': user,
-        'domain': domain, 'startPath': startPath, 'tls': tls.name, 'allowBadCert': allowBadCert,
+        'domain': domain, 'startPath': startPath, 'tls': tls.name, 'allowBadCert': allowBadCert, 'oldServer': oldServer,
         'proxy': proxy.name, 'proxyHost': proxyHost, 'proxyPort': proxyPort, 'proxyUser': proxyUser,
         'interface': interfaceName,
       };
@@ -133,6 +141,7 @@ class ConnSpec {
         startPath: j['startPath'] as String? ?? '/',
         tls: TlsMode.values.byName(j['tls'] as String? ?? 'none'),
         allowBadCert: j['allowBadCert'] as bool? ?? false,
+        oldServer: j['oldServer'] as bool? ?? false,
         proxy: ProxyKind.values.byName(j['proxy'] as String? ?? 'none'),
         proxyHost: j['proxyHost'] as String? ?? '',
         proxyPort: j['proxyPort'] as int? ?? 1080,
@@ -141,10 +150,10 @@ class ConnSpec {
       );
 }
 
-/// Turns low level errors into something short enough to show.
 /// Whether local names that differ only in case mean the same file.
 final bool caseless = Platform.isWindows || Platform.isMacOS;
 
+/// Turns low level errors into something short enough to show.
 String describeError(Object e) {
   if (e is VfsException) return e.message;
   if (e is FileSystemException) return '${e.osError?.message ?? e.message}${e.path == null ? '' : ' (${e.path})'}';

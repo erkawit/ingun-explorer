@@ -393,6 +393,13 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
                     title: Text(tr('allowBadCert')),
                     onChanged: (v) => setState(() => c.allowBadCert = v!)),
             ],
+            if (c.kind == ConnKind.smb)
+              CheckboxListTile(
+                  value: c.oldServer,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(tr('oldServer')),
+                  onChanged: (v) => setState(() => c.oldServer = v!)),
             pick(tr('adapter'), c.interfaceName, nics, (v) => c.interfaceName = v),
             Align(
               alignment: AlignmentDirectional.centerStart,
