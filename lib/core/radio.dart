@@ -37,7 +37,11 @@ abstract class Radio {
   Future<TempNet?> host();
   Future<bool> join(TempNet net);
 
-  /// Undoes [host] and [join].
+  /// Opens [net] by exactly that name and password, so that a person can pass
+  /// it on. Only Android does this.
+  Future<bool> open(TempNet net);
+
+  /// Undoes [host], [open] and [join].
   Future<void> leave();
 
   /// Mac to Mac: a direct link without any network. Returns a local port that
@@ -111,6 +115,8 @@ class NativeRadio extends Radio {
   Future<TempNet?> host() async => TempNet.parse(await _ask<Map<Object?, Object?>>('host'));
   @override
   Future<bool> join(TempNet net) async => await _ask<bool>('join', net.toJson()) ?? false;
+  @override
+  Future<bool> open(TempNet net) async => Platform.isAndroid && (await _ask<bool>('open', net.toJson()) ?? false);
   @override
   Future<void> leave() => _ask('leave');
   @override

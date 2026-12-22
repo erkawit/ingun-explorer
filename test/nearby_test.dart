@@ -45,9 +45,17 @@ class FakeRadio extends Radio {
 
   @override
   Future<bool> join(TempNet net) async {
-    expect(net.password, 'secret');
+    expect(net.password, other.net?.password ?? 'secret');
+    expect(net.ssid, other.net?.ssid ?? 'DIRECT-x');
     log.add('joined');
     return up = joinWorks;
+  }
+
+  TempNet? net;
+  @override
+  Future<bool> open(TempNet n) async {
+    net = n;
+    return true;
   }
 
   @override
@@ -152,6 +160,36 @@ void main() {
     }
     expect(answered, lessThan(30));
     await y.stop();
+  });
+
+  test('a typed code brings a device without Bluetooth onto the phone\'s Wi-Fi', () async {
+    final q = FakeRadio(2), r = FakeRadio(0);
+    r.other = q;
+    q.other = r;
+    NearbyService make(String n, FakeRadio x) => NearbyService(id: DeviceId.create(), name: n, system: 'linux', folder: () => '${t.path}/in', radio: x);
+    final phone = make('Phone', q), pc = make('PC', r);
+    await phone.start(beacon: false);
+    await pc.start(beacon: false);
+    expect(await pc.joinRoom('1234'), isFalse);
+    expect(r.log, isEmpty);
+    expect(await phone.openRoom(), isTrue);
+    final code = phone.room!;
+    expect(code, matches(RegExp(r'^\d{8}$')));
+    final joining = pc.joinRoom('${code.substring(0, 4)} ${code.substring(4)}');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    pc.found((await phone.self())..addresses = ['127.0.0.1']);
+    expect(await joining, isTrue);
+    // Several transfers go through one such network.
+    phone.onOffer = (o) => o.accept();
+    for (var i = 0; i < 2; i++) {
+      await pc.finish(await pc.offer(pc.devices.values.single, count: 1, first: 'x', bytes: 1), complete: true);
+    }
+    expect([pc.room, phone.room], [code, code]);
+    expect(r.log, ['joined']);
+    await pc.closeRoom();
+    expect(r.log, ['joined', 'left']);
+    await phone.stop();
+    await pc.stop();
   });
 
   test('another certificate is refused', () async {

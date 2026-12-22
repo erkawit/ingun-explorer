@@ -31,6 +31,8 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
+import android.net.wifi.p2p.WifiP2pConfig
+import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -121,6 +123,7 @@ class Radio(private val activity: Activity, private val channel: MethodChannel) 
                 }
                 "host" -> host(result)
                 "join" -> join(call.argument<String>("ssid")!!, call.argument<String>("pass")!!, result)
+                "open" -> open(call.argument<String>("ssid")!!, call.argument<String>("pass")!!, result)
                 "leave" -> {
                     leave()
                     result.success(null)
@@ -496,6 +499,49 @@ class Radio(private val activity: Activity, private val channel: MethodChannel) 
         )
     }
 
+    private val direct = activity.applicationContext.getSystemService(WifiP2pManager::class.java)
+    private var group: WifiP2pManager.Channel? = null
+
+    /**
+     * Opens a network with a name and password of our choosing. The hotspot
+     * above picks its own, which nobody would want to type.
+     */
+    private fun open(ssid: String, pass: String, result: MethodChannel.Result) {
+        leave()
+        val d = direct
+        if (Build.VERSION.SDK_INT < 29 || d == null) return result.success(false)
+        val c = d.initialize(activity.applicationContext, Looper.getMainLooper(), null) ?: return result.success(false)
+        group = c
+        val config = WifiP2pConfig.Builder().setNetworkName(ssid).setPassphrase(pass).build()
+        var tries = 0
+        fun fail() {
+            if (group === c) leave()
+            result.success(false)
+        }
+        // The system says yes before the network is up.
+        fun check() {
+            if (group !== c) return result.success(false)
+            d.requestGroupInfo(c) { g ->
+                when {
+                    g != null && g.networkName == ssid -> result.success(true)
+                    ++tries > 30 -> fail()
+                    else -> main.postDelayed(::check, 500)
+                }
+            }
+        }
+        fun create(again: Boolean) {
+            d.createGroup(c, config, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() = check()
+
+                // An older group, perhaps another app's, may still be ending.
+                override fun onFailure(reason: Int) {
+                    if (again && reason == WifiP2pManager.BUSY) main.postDelayed({ create(false) }, 2000) else fail()
+                }
+            })
+        }
+        create(true)
+    }
+
     @Suppress("DEPRECATION")
     private fun credentials(r: WifiManager.LocalOnlyHotspotReservation): Map<String, String>? {
         if (Build.VERSION.SDK_INT >= 30) {
@@ -548,6 +594,11 @@ class Radio(private val activity: Activity, private val channel: MethodChannel) 
     private fun leave() {
         hotspot?.close()
         hotspot = null
+        group?.let { c ->
+            direct?.removeGroup(c, null)
+            if (Build.VERSION.SDK_INT >= 27) main.postDelayed({ c.close() }, 1000)
+        }
+        group = null
         joined?.let {
             links.bindProcessToNetwork(null)
             try {

@@ -201,7 +201,11 @@ class NearbyService {
         if (d == null) return;
         try {
           final n = NearbyDevice.parse(jsonDecode(utf8.decode(d.data)));
-          if (n != null) found(n..addresses = {d.address.address, ...n.addresses}.toList());
+          if (n == null) return;
+          final fresh = !devices.containsKey(n.fingerprint);
+          found(n..addresses = {d.address.address, ...n.addresses}.toList());
+          // Broadcasts may get through in one direction only.
+          if (fresh && _visible) unawaited(_announce(to: d.address));
         } on FormatException {
           // Someone else's traffic.
         }
@@ -219,18 +223,99 @@ class NearbyService {
     final before = devices.length;
     devices.removeWhere((_, d) => d.seen.isBefore(old));
     if (devices.length != before) onChange?.call();
+    if (room != null) {
+      final now = DateTime.now();
+      if (devices.isNotEmpty) _roomMet = now;
+      if (_sending > 0 || _sessions.isNotEmpty || _open != null) _roomUsed = now;
+      // The other device closed it, or both were forgotten.
+      if ((!roomMine && now.difference(_roomMet) > const Duration(seconds: 30)) || now.difference(_roomUsed) > const Duration(minutes: 10)) unawaited(closeRoom());
+    }
+  }
+
+  // ---- a Wi-Fi of the two devices' own, joined with a typed code
+
+  /// The eight digits of the network this device opened or joined.
+  String? room;
+
+  /// Whether this device opened it.
+  bool roomMine = false;
+  DateTime _roomMet = DateTime.now(), _roomUsed = DateTime.now();
+  int _sending = 0;
+
+  /// The code gives both name and password, so the other device need not list
+  /// the networks around it, which some systems tie to the location. It only
+  /// lets a device onto the network: what is sent there is encrypted, and
+  /// offers are checked and accepted as everywhere else.
+  static TempNet _roomNet(String code) => TempNet('DIRECT-IU-IngUn-${code.substring(0, 2)}', code);
+
+  /// For a device without Bluetooth: opens a network and leaves its code in
+  /// [room]. False where the system does not allow it.
+  Future<bool> openRoom() async {
+    final code = List.generate(8, (_) => Random.secure().nextInt(10)).join();
+    return _enter(code, mine: true, await radio?.open(_roomNet(code)) ?? false);
+  }
+
+  /// Joins the network another device opened, and waits until it is found.
+  Future<bool> joinRoom(String typed) async {
+    final code = typed.replaceAll(RegExp(r'\D'), '');
+    if (code.length != 8) return false;
+    devices.clear();
+    if (!_enter(code, mine: false, await radio?.join(_roomNet(code)) ?? false)) return false;
+    for (var i = 0; i < 50 && room != null; i++) {
+      if (devices.isNotEmpty) return true;
+      if (i % 4 == 0) unawaited(_announce());
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    await closeRoom();
+    return false;
+  }
+
+  bool _enter(String code, bool ok, {required bool mine}) {
+    // CloudShare may have been switched off meanwhile.
+    if (ok && !running) unawaited(radio?.leave());
+    if (!ok || !running) return false;
+    room = code;
+    roomMine = mine;
+    _roomMet = _roomUsed = DateTime.now();
+    onChange?.call();
+    return true;
+  }
+
+  Future<void> closeRoom() async {
+    if (room == null) return;
+    room = null;
+    onChange?.call();
+    await radio?.leave();
+  }
+
+  /// The radio has one temporary network at a time, so another one ends this.
+  void _dropRoom() {
+    if (room == null) return;
+    room = null;
+    onChange?.call();
+  }
+
+  Future<void> _leave() async {
+    if (room == null) await radio?.leave();
   }
 
   /// A PC can sit on several networks at once, and a broadcast leaves through
   /// only one of them, so each address sends its own.
-  Future<void> _announce() async {
+  Future<void> _announce({InternetAddress? to}) async {
     final me = await self();
     final msg = utf8.encode(jsonEncode(me.toJson()));
     for (final a in me.addresses) {
       try {
         final s = await RawDatagramSocket.bind(a, 0);
         s.broadcastEnabled = true;
-        s.send(msg, InternetAddress('255.255.255.255'), beaconPort);
+        if (to != null) {
+          s.send(msg, to, beaconPort);
+        } else {
+          s.send(msg, InternetAddress('255.255.255.255'), beaconPort);
+          // Android sends the one above through its usual network only, never
+          // into a Wi-Fi it opened itself.
+          s.send(msg, InternetAddress('${a.substring(0, a.lastIndexOf('.'))}.255'), beaconPort);
+        }
         s.close();
       } catch (_) {}
     }
@@ -272,6 +357,7 @@ class NearbyService {
     _ear?.close();
     _ear = null;
     if (_open != null) _close(_open!);
+    room = null;
     await radio?.stop();
     for (final k in _sessions.keys.toList()) {
       await _finish(k, complete: false);
@@ -305,9 +391,13 @@ class NearbyService {
       {required int count, required String first, required int bytes, void Function(String code)? onCode, void Function(SendStep)? onStep, Future<void>? cancelled}) async {
     onStep?.call(SendStep.asking);
     var stopped = false;
+    _sending++;
     unawaited(cancelled?.then((_) => stopped = true));
     var address = await reach(d);
-    if (address == null && d.radio == null) throw Unreachable();
+    if (address == null && d.radio == null) {
+      _sending--;
+      throw Unreachable();
+    }
     Future<Map<String, dynamic>> ask(Map<String, Object?> m) =>
         address != null ? _post(address, d.port, d.fingerprint, m) : radio!.call(d.radio!, m);
 
@@ -349,7 +439,8 @@ class NearbyService {
           password: key,
           fingerprint: d.fingerprint);
     } catch (e) {
-      unawaited(ask({'do': 'withdraw', 'id': oid}).then((_) {}, onError: (_) {}).whenComplete(() => linked ? radio?.leave() : null));
+      unawaited(ask({'do': 'withdraw', 'id': oid}).then((_) {}, onError: (_) {}).whenComplete(() => linked ? _leave() : null));
+      _sending--;
       if (stopped) throw Declined();
       rethrow;
     }
@@ -365,6 +456,7 @@ class NearbyService {
       final port = await r.tunnel(_short(d.fingerprint));
       return port == null ? null : '127.0.0.1|$port';
     }
+    _dropRoom();
     final here = r.hosting >= d.hosting;
     if (here) {
       final net = await r.host();
@@ -427,7 +519,8 @@ class NearbyService {
     try {
       await _post(c.host, c.port, c.fingerprint, {'do': 'finish', 'session': c.user, 'key': c.password, 'complete': complete});
     } catch (_) {}
-    await radio?.leave();
+    _sending--;
+    await _leave();
   }
 
   static String checkCode(String fingerprint, String nonce, String other, String ticketHash) {
@@ -477,10 +570,12 @@ class NearbyService {
         final net = TempNet.parse(m['net']);
         if (net == null || radio == null) return {};
         _linking = true;
+        _dropRoom();
         unawaited(radio!.join(net).then((ok) => o._failed = !ok, onError: (_) => o._failed = true));
         return {'ok': true};
       case 'host' when o != null && o._yes == true && !_linking && radio != null:
         _linking = true;
+        _dropRoom();
         unawaited(radio!.host().then((n) {
           o._net = n;
           o._failed = n == null;
@@ -527,7 +622,7 @@ class NearbyService {
   void _unlink() {
     if (!_linking || _sessions.isNotEmpty) return;
     _linking = false;
-    unawaited(radio?.leave());
+    unawaited(_leave());
   }
 
   Map<String, Object?> _session(Offer o) {

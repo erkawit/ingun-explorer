@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -93,6 +94,7 @@ class _Nearby extends StatelessWidget {
                     ]),
                   ),
               ],
+              if (share.on) const _Room(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 4, 14, 14),
                 child: SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('csVisible')), value: share.on, onChanged: share.set),
@@ -101,6 +103,101 @@ class _Nearby extends StatelessWidget {
           },
         ),
       ),
+    );
+  }
+}
+
+/// For a PC without Bluetooth and no network in common: the phone opens a
+/// Wi-Fi, and the PC joins it with the code on the phone's screen.
+class _Room extends StatefulWidget {
+  const _Room();
+  @override
+  State<_Room> createState() => _RoomState();
+}
+
+class _RoomState extends State<_Room> {
+  bool _typing = false, _busy = false;
+  final _code = TextEditingController();
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go(Future<bool> Function(NearbyService) f, String failed) async {
+    final s = app.share.service;
+    if (s == null || _busy) return;
+    setState(() => _busy = true);
+    final ok = await f(s);
+    if (!ok) app.say(tr(failed));
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        if (ok) _typing = false;
+      });
+    }
+  }
+
+  void _join() => _go((s) => s.joinRoom(_code.text), 'csRoomFailed');
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final s = app.share.service, code = s?.room;
+    final Widget body;
+    if (code != null && !_busy) {
+      body = Column(children: [
+        Text(tr(s!.roomMine ? 'csRoomHelp' : 'csRoomOn'), textAlign: TextAlign.center),
+        if (s.roomMine)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('${code.substring(0, 4)} ${code.substring(4)}', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: 4, color: cs.primary)),
+          ),
+        TextButton(onPressed: s.closeRoom, child: Text(tr('csRoomClose'))),
+      ]);
+    } else if (_typing) {
+      body = Column(children: [
+        Text(tr('csRoomHint'), textAlign: TextAlign.center),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _code,
+          autofocus: true,
+          enabled: !_busy,
+          textAlign: TextAlign.center,
+          keyboardType: TextInputType.number,
+          style: const TextStyle(fontSize: 22, letterSpacing: 4),
+          decoration: const InputDecoration(hintText: '0000 0000'),
+          onSubmitted: (_) => _join(),
+        ),
+        const SizedBox(height: 10),
+        _busy
+            ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                const SizedBox(width: 10),
+                Flexible(child: Text(tr('csRoomJoining'))),
+              ])
+            : FilledButton(onPressed: _join, child: Text(tr('connect'))),
+      ]);
+    } else {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Icon(Platform.isAndroid ? Icons.desktop_windows_outlined : Icons.dialpad),
+            label: Text(tr(Platform.isAndroid ? 'csRoomOpen' : 'csRoomEnter')),
+            onPressed: _busy ? null : () => Platform.isAndroid ? _go((s) => s.openRoom(), 'csRoomNo') : setState(() => _typing = true),
+          ),
+        ),
+      );
+    }
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(10)),
+      child: body,
     );
   }
 }

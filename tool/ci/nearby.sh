@@ -37,6 +37,10 @@ for s in $A $B; do
 done
 sleep 15
 shot $A 1-ann; shot $B 1-bob
+# The Wi-Fi for a PC without Bluetooth. Not every emulator can open one.
+tap $A 'without Bluetooth'; sleep 8; shot $A 1-room
+adb -s $A shell dumpsys wifip2p | grep -i -m5 'networkName\|DIRECT-' | tee shots/room.txt
+ANDROID_SERIAL=$A python3 tool/ci/tap.py Disconnect; sleep 3
 tap $A Bob  # nothing is selected yet, so this only explains
 adb -s $A shell input keyevent BACK; sleep 1
 adb -s $B shell input keyevent BACK; sleep 1
