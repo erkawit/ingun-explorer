@@ -1,8 +1,8 @@
 {
 const $ = id => document.getElementById(id), root = document.documentElement, R = window.RELEASE;
-if (!R.published) for (const p of [R.windows, R.mac, R.android]) p.url = p.portable = "";
+if (!R.published) for (const p of [R.windows, R.mac, R.android]) p.url = p.portable = p.pkg = "";
 const EN = {
-  skip:"Skip to content", n0:"Tour", m1:"See what IngUn Explorer can do for you", m2:"App screenshots with sample files, on mock-ups of each device", m3:"Coming later", m4:"Coming later", n1:"Rename", n2:"Transfer", n3:"Download",
+  skip:"Skip to content", n0:"Tour", m1:"See what IngUn Explorer can do for you", m2:"App screenshots with sample files, on mock-ups of each device", m3:"Coming later", m4:"Coming later", n1:"Rename", n2:"Transfer", n3:"Download", n4:"User guide", n5:"User guide",
   h1:"Both sides of every move, on one screen",
   sub:"IngUn Explorer is a file manager for Windows, Mac and Android. Open two folders side by side and drag files straight across.",
   ws:"My work", s1:"Tabs", s2:"Connections", s3:"Search files", c1:"Home NAS", c2:"Office FTP", q1:"3 selected, 12.7 MB", q2:"5 items",
@@ -16,7 +16,7 @@ const EN = {
   l3:"Text size", l4:"Bold", g1:"The real app on Windows and Android", g2:"Windows: two panes with the preview pane", g3:"Android: two panes, one above the other", w3:"Portable version, no installation (.zip)",
   f3:"SMB, FTP, FTPS, IP Transfer, proxies and batch rename were tested on Linux with the same code that runs on every system. SMB works up to version 2.1.", f1:"What the first version does", f2:"Feature",
   d1:"Download IngUn Explorer", w1:"Download the file and open it", w2:"If Windows SmartScreen says the publisher is unknown, check that the file came from this page, then choose More info and Run anyway",
-  k1:"Download the .pkg file and open it to install", k2:"If macOS blocks it, open System Settings, Privacy & Security, and choose Open Anyway. Apple has not notarized the installer yet",
+  k0:"Installer package (.pkg)", k1:"Open the .dmg file, then double-click the IngUn icon", k2:"If macOS blocks it, open System Settings, Privacy & Security, and choose Open Anyway. Apple has not notarized the installer yet",
   a1:"Download the APK and tap to open it", a2:"If asked, allow your browser to install apps. You can turn this off again afterwards", dn:"One coffee buys this project a little more time...", db:"Donate with Buy Me a Coffee", src:"Source code on GitHub", top:"Back to top"
 };
 const nodes = [...document.querySelectorAll("[data-i]")], TH = {};
@@ -138,6 +138,7 @@ const render = () => {
   const meta = p => [R.published && L("รุ่น ", "Version ") + R.version, p.size, p.requires].filter(Boolean).join(", ");
   $("mw").textContent = meta(R.windows); $("mm").textContent = meta(R.mac); $("ma").textContent = meta(R.android);
   $("zip").hidden = !R.windows.portable; if (R.windows.portable) $("zip").firstElementChild.href = R.windows.portable;
+  $("pkg").hidden = !R.mac.pkg; if (R.mac.pkg) $("pkg").firstElementChild.href = R.mac.pkg;
   $("features").hidden = !R.features.length;
   $("feat").replaceChildren(...R.features.map(([th, en, w, m, a]) => {
     const tr = document.createElement("tr"), c = (t, k) => { const td = document.createElement("td"); td.textContent = t; td.className = k || ""; tr.append(td) };
