@@ -49,17 +49,20 @@ BIN="$APP/Contents/MacOS/IngUn Explorer"
 front() { lsappinfo info -only name "$(lsappinfo front)"; }
 "$BIN" --default-on || fail "Could not become the default"
 defaults read -g NSFileViewer
-open "$D/Photos"; sleep 8; shot 8-default-folder; front
-pgrep -f "$BIN" || fail "The folder did not open in the app"
 cat > reveal.swift <<'S'
 import AppKit
 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: CommandLine.arguments[1])])
 RunLoop.main.run(until: Date().addingTimeInterval(3))
 S
-swift reveal.swift "$D/notes.md"; sleep 3; shot 8-default-reveal; front
+swift reveal.swift "$D/notes.md"; sleep 8; shot 8-default-reveal; front
+pgrep -f "$BIN" || fail "Show in Finder did not come to the app"
 pkill -f "$BIN"; sleep 2
 "$BIN" --default-off || fail "Could not give folders back to Finder"
 ! defaults read -g NSFileViewer 2>/dev/null
-open "$D/Photos"; sleep 4; shot 8-default-off; front
+swift reveal.swift "$D/notes.md"; sleep 4; shot 8-default-off; front
 ! pgrep -f "$BIN" || fail "The app still opens folders"
+# Thrown away while switched on: Finder must take over by itself.
+"$BIN" --default-on; mv "/Applications/IngUn Explorer.app" "$HOME/.Trash/"
+swift reveal.swift "$D/cover.png"; sleep 4; shot 8-default-gone; front
+defaults delete -g NSFileViewer; mv "$HOME/.Trash/IngUn Explorer.app" /Applications/
 ! grep -E "Unhandled Exception|EXCEPTION CAUGHT|Fatal" shots/log.txt

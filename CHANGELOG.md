@@ -5,7 +5,7 @@
   - Files travel over Wi-Fi, encrypted. Without a common network, an Android phone or a Windows PC opens a temporary one for the transfer; two Macs link directly.
   - A PC without Bluetooth types eight digits from an Android phone and joins the phone's own Wi-Fi. No router needed.
   - Both devices need IngUn Explorer open with CloudShare on.
-- **Open folders with IngUn Explorer:** a switch in the settings makes it the app that opens folders. It is off at first, and switching it off or uninstalling brings back what was there before. On Windows it needs the installed version.
+- **Open folders with IngUn Explorer:** a switch in the settings makes it the app that opens folders. It is off at first, and switching it off or uninstalling brings back what was there before. On Windows it needs the installed version. On a Mac it takes over "Show in Finder"; macOS keeps double-clicked folders for Finder.
 
 # IngUn Explorer 1.2.0
 

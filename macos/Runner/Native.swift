@@ -310,26 +310,31 @@ enum DefaultApp {
   private static let viewer = "NSFileViewer" as CFString
   private static var id: String { Bundle.main.bundleIdentifier ?? "com.ingun.explorer" }
 
-  static var isOn: Bool {
-    guard let app = NSWorkspace.shared.urlForApplication(toOpen: .folder) else { return false }
-    return Bundle(url: app)?.bundleIdentifier == id
+  private static func viewing() -> String? {
+    CFPreferencesCopyValue(viewer, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? String
   }
 
+  static var isOn: Bool { viewing() == id }
+
   static func set(_ on: Bool, _ done: @escaping (Bool) -> Void) {
-    let finder = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.finder")
-    guard let app = on ? Bundle.main.bundleURL : finder else { return done(false) }
     // Which app shows a file when others say "Show in Finder".
-    let viewing = CFPreferencesCopyValue(viewer, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? String
-    if on || viewing == id {
+    if on || isOn {
       CFPreferencesSetValue(viewer, on ? id as CFString : nil, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
       CFPreferencesSynchronize(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
     }
-    NSWorkspace.shared.setDefaultApplication(at: app, toOpen: .folder) { error in
-      DispatchQueue.main.async { done(error == nil && isOn == on) }
+    let ok = isOn == on
+    // Which app opens a folder. macOS 26 keeps that for Finder and refuses, so
+    // the answer does not matter; older versions may allow it.
+    let ws = NSWorkspace.shared
+    let ours = ws.urlForApplication(toOpen: .folder).flatMap { Bundle(url: $0)?.bundleIdentifier } == id
+    guard on != ours, let app = on ? Bundle.main.bundleURL : ws.urlForApplication(withBundleIdentifier: "com.apple.finder") else { return done(ok) }
+    ws.setDefaultApplication(at: app, toOpen: .folder) { _ in
+      DispatchQueue.main.async { done(ok) }
     }
   }
 
-  /// "Show in Finder" arrives as this event, with the files to show.
+  /// "Show in Finder" usually arrives as files to open, and from some apps as
+  /// this event.
   static func listen() {
     NSAppleEventManager.shared().setEventHandler(
       Reveal.shared, andSelector: #selector(Reveal.reveal(_:reply:)), forEventClass: 0x6D69_7363 /* misc */, andEventID: 0x6D76_6973 /* mvis */)
