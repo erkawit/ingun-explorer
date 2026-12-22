@@ -662,6 +662,7 @@ class _MailDialogState extends State<_MailDialog> {
                     label: Text(ts('addMail'))),
               ),
               if (typed) ...[
+                const SizedBox(height: 8),
                 TextField(controller: _to, enabled: !_busy, autofocus: !Platform.isAndroid, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: ts('to'))),
                 if (shareAccounts.recent.isNotEmpty)
                   Padding(

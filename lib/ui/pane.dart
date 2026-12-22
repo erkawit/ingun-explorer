@@ -76,11 +76,13 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
       ],
       if (s.isNotEmpty) ...[
         const PopupMenuDivider(),
+        // Deleting stays last, away from what is used most.
+        for (final (label, icon, color, run) in shareActions)
+          if (icon != Icons.copy)
+            item(run == compressSelection ? label : '${tr('share')}: $label', icon, () => run(context, pane), color: color),
+        const PopupMenuDivider(),
         item(tr(s.length > 1 ? 'batchRename' : 'rename'), Icons.drive_file_rename_outline, () => renameSelection(context, pane), keys: 'F2'),
         item(tr('delete'), Icons.delete_outline, () => confirmDelete(context, pane), keys: 'Del'),
-        const PopupMenuDivider(),
-        for (final (label, icon, color, run) in shareActions)
-          if (icon != Icons.copy) item(label, icon, () => run(context, pane), color: color),
       ] else if (!pane.isHome) ...[
         item(tr('newFolder'), Icons.create_new_folder_outlined, () => newFolderIn(context, pane), keys: 'Ctrl+Shift+N'),
         item(tr('selectAll'), Icons.select_all, pane.selectAll, keys: 'Ctrl+A'),

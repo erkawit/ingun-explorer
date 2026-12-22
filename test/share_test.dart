@@ -10,7 +10,12 @@ import 'package:ingun_explorer/core/share/telegram.dart';
 import 'package:ingun_explorer/core/share/zip_writer.dart';
 import 'package:ingun_explorer/core/vfs.dart';
 import 'package:ingun_explorer/core/zip.dart';
+import 'package:ingun_explorer/i18n.dart';
+import 'package:ingun_explorer/state.dart';
+import 'package:ingun_explorer/ui/share.dart';
 import 'package:ingun_explorer/ui/share_text.dart';
+import 'package:ingun_explorer/ui/theme.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 /// A mail server that knows one account and keeps what it is sent.
@@ -274,6 +279,47 @@ void main() {
       for (final k in t.keys) {
         expect({for (final m in places.allMatches(t[k]!)) m[0]}, {for (final m in places.allMatches(shareStrings['en']![k]!)) m[0]}, reason: '$lang $k');
       }
+    }
+  });
+
+  // A layout that overflows is an error in tests, so opening is enough.
+  testWidgets('windows fit a narrow phone in every language', (t) async {
+    t.view
+      ..physicalSize = const Size(360, 740)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    app = AppState(tmp.path);
+    app.workspaces.add(Workspace('t', [app.freshTab()]));
+    late BuildContext at;
+    for (final lang in shareStrings.keys) {
+      app.language = lang;
+      await t.pumpWidget(MaterialApp(
+          key: ValueKey(lang),
+          theme: buildTheme(Brightness.light),
+          home: Scaffold(body: Builder(builder: (c) {
+            at = c;
+            return ListView(children: [ShareBar(pane: app.pane), const ShareAccountsList()]);
+          }))));
+      expect(find.text(ts('compress')), findsOneWidget);
+      connectTelegram(at).ignore();
+      await t.pumpAndSettle();
+      await t.tap(find.text(tr('connect')));
+      await t.pumpAndSettle();
+      expect(find.text(ts('badToken')), findsOneWidget);
+      Navigator.pop(at);
+      await t.pumpAndSettle();
+      addMailAccount(at).ignore();
+      await t.pumpAndSettle();
+      await t.tap(find.text(ts('workMail')));
+      await t.pumpAndSettle();
+      await t.tap(find.text(tr('connect')));
+      await t.pumpAndSettle();
+     
+      await t.tap(find.text('Outlook'));
+      await t.pumpAndSettle();
+      expect(find.text(ts('outlookHelp')), findsOneWidget);
+      Navigator.pop(at);
+      await t.pumpAndSettle();
     }
   });
 }
