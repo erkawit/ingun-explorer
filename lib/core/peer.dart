@@ -12,6 +12,11 @@ import 'vfs.dart';
 
 const _auth = 'x-ingun-auth';
 
+/// A pairing code in groups of four, the way people read and type it.
+String groupedCode(String code) => [for (var i = 0; i < code.length; i += 4) code.substring(i, min(i + 4, code.length))].join(' ');
+
+String _plainCode(String typed) => typed.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+
 String _sign(String code, String method, String uri, String nonce, int time) =>
     Hmac(sha256, utf8.encode(code)).convert(utf8.encode('$method\n$uri\n$nonce\n$time')).toString();
 
@@ -33,10 +38,12 @@ class PeerServer {
 
   bool get running => _http != null;
 
+  /// Long enough that nobody can find it by trying, not even from a request
+  /// they caught on the network.
   static String newCode() {
     const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
     final r = Random.secure();
-    return List.generate(8, (_) => a[r.nextInt(a.length)]).join();
+    return List.generate(16, (_) => a[r.nextInt(a.length)]).join();
   }
 
   Future<void> start({bool announce = true}) async {
@@ -186,7 +193,8 @@ class PeerServer {
     } on PathNotFoundException {
       _fail(res, 404, 'Not found');
     } catch (e) {
-      _fail(res, 500, describeError(e));
+      // Where the folder lies is nobody else's business.
+      _fail(res, 500, e is FileSystemException ? e.osError?.message ?? e.message : describeError(e));
     } finally {
       try {
         await res.close();
@@ -251,7 +259,7 @@ class PeerVfs extends Vfs {
     final nonce = base64Url.encode(List.generate(18, (_) => _rnd.nextInt(256)));
     final t = DateTime.now().millisecondsSinceEpoch;
     final rel = '${r.uri.path}?${r.uri.query}';
-    r.headers.set(_auth, '$nonce:$t:${_sign(spec.password.trim().toUpperCase(), method, rel, nonce, t)}');
+    r.headers.set(_auth, '$nonce:$t:${_sign(_plainCode(spec.password), method, rel, nonce, t)}');
     return r;
   }
 
