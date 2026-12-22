@@ -33,7 +33,11 @@ def find(want):
 how, *names = sys.argv[1:] if sys.argv[1].startswith("--") else ["", *sys.argv[1:]]
 at = [xy for n in names for xy in find(n)]
 if how == "--drag":
-    adb("shell", "input", "draganddrop", *at, "1500")
+    # Not `input draganddrop`: it moves before the app counts a long press.
+    x1, y1, x2, y2 = map(int, at)
+    steps = [(x1 + (x2 - x1) * i // 5, y1 + (y2 - y1) * i // 5) for i in range(1, 6)]
+    moves = "; ".join(f"input motionevent MOVE {x} {y}" for x, y in steps)
+    adb("shell", f"input motionevent DOWN {x1} {y1}; sleep 1; {moves}; sleep 0.5; input motionevent UP {x2} {y2}")
 elif how == "--hold":
     adb("shell", "input", "swipe", *at, *at, "900")
 else:
