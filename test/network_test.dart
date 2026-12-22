@@ -130,7 +130,8 @@ void main() {
 
   test('FTP', () => roundTrip(ftp(), '/'));
   for (final port in [2123, 2124]) {
-    test('FTPS on port $port', () => roundTrip(ftp(tls: TlsMode.explicit)..port = port, '/home/ftpu'));
+    test('FTPS on port $port', () => roundTrip(ftp(tls: TlsMode.explicit)..port = port, '/home/ftpu'),
+        timeout: const Timeout(Duration(minutes: 2)));
   }
   test('FTPS refuses an unknown certificate', () async {
     final v = Vfs.open(ftp(tls: TlsMode.explicit)..allowBadCert = false);

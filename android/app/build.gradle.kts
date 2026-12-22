@@ -28,21 +28,10 @@ android {
         versionName = flutter.versionName
     }
 
-    signingConfigs {
-        System.getenv("INGUN_KEYSTORE")?.let { path ->
-            create("release") {
-                storeFile = file(path)
-                storePassword = System.getenv("INGUN_KEYSTORE_PASSWORD")
-                keyAlias = "ingun"
-                keyPassword = System.getenv("INGUN_KEYSTORE_PASSWORD")
-            }
-        }
-    }
-
     buildTypes {
         release {
-            // Release builds are signed only when a key is supplied; see README.
-            signingConfig = signingConfigs.findByName("release")
+            // Left unsigned here; tool/sign_apk.sh adds the release signature.
+            signingConfig = null
         }
     }
 }

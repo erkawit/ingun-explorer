@@ -31,6 +31,9 @@ bool FlutterWindow::OnCreate() {
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
+    // Keyboard shortcuts must work before the first click.
+    ::SetForegroundWindow(GetHandle());
+    ::SetFocus(flutter_controller_->view()->GetNativeWindow());
   });
 
   // Flutter can complete the first frame before the "show window" callback is

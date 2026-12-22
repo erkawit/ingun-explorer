@@ -222,7 +222,12 @@ class FtpVfs extends Vfs {
     }
   }
 
-  bool _waitsForGoodbye = false;
+  // How each server ends encrypted transfers, learned once and shared by all
+  // connections to it, so that only the first file pays for finding out.
+  static final _goodbye = <String>{}, _silent = <String>{};
+  String get _server => '${spec.host}:${spec.port}';
+  bool get _waitsForGoodbye => _goodbye.contains(_server);
+  set _waitsForGoodbye(bool _) => _goodbye.add(_server);
 
   static const _months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -324,7 +329,8 @@ class FtpVfs extends Vfs {
       _receive([if (start > 0) 'REST $start'], 'RETR $path');
 
   /// Set once a server is known not to answer after an encrypted upload.
-  bool _silentAfterTls = false;
+  bool get _silentAfterTls => _silent.contains(_server);
+  set _silentAfterTls(bool _) => _silent.add(_server);
 
   @override
   Future<void> write(String path, Stream<List<int>> data, {int start = 0, int? length}) => _exclusive(() async {

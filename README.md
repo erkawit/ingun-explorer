@@ -60,6 +60,6 @@ flutter test test/core_test.dart
 sudo bash tool/servers/start.sh && flutter test test/network_test.dart   # Linux
 ```
 
-Android release builds are signed when `INGUN_KEYSTORE` (path) and `INGUN_KEYSTORE_PASSWORD` are set; the key alias is `ingun`. A tag like `v1.0.0` builds, tests and publishes a release.
+The build leaves the APK unsigned; `tool/sign_apk.sh` signs it with the key in `INGUN_SIGNING_KEY`, which CI reads from the Actions secret of that name. Publishing a release on GitHub, tagged like `v1.0.0`, builds, tests and attaches the files to it.
 
 `third_party/smb_connect` is a lightly changed copy of [smb_connect](https://github.com/vadia/smb_connect) (Apache-2.0).

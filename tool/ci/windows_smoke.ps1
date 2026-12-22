@@ -25,6 +25,18 @@ public static class Ui {
   [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref Info i);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, UIntPtr extra);
+  [StructLayout(LayoutKind.Sequential)] struct Info { public int size, flags; public IntPtr active, focus, capture, menu, move, caret; public int l, t, r, b; }
+  public static string Focus() {
+    var i = new Info(); i.size = Marshal.SizeOf(i);
+    if (!GetGUIThreadInfo(GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero), ref i)) return "?";
+    var s = new StringBuilder(200); GetClassName(i.focus, s, 200); return s.ToString();
+  }
+  public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(200); mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(500); }
   // Real scan codes, as a keyboard sends; SendKeys leaves them out.
   static void Key(byte vk, bool up) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), up ? 2u : 0u, UIntPtr.Zero); System.Threading.Thread.Sleep(30); }
   public static void Press(byte mod, byte vk) { if (mod != 0) Key(mod, false); Key(vk, false); Key(vk, true); if (mod != 0) Key(mod, true); }
@@ -40,9 +52,18 @@ function Keys($k, $wait = 2) {
   else { foreach ($c in $k.ToUpper().ToCharArray()) { [Ui]::Press(0, [byte]$c) } }
   Start-Sleep $wait
 }
-Keys '^d'; Keys 'cover' 1; Keys '%p' 3; Shot '2-two-panes'
-Keys '^c' 1
-$files = [Windows.Forms.Clipboard]::GetFileDropList()
+function CopyCover { Keys 'cover' 1; Keys '^c' 1; [Windows.Forms.Clipboard]::GetFileDropList() }
+"Focus is on: $([Ui]::Focus())"
+$files = CopyCover
+if (-not $files) {
+  Shot 'before-click'
+  [Ui]::Click(600, 600)
+  "No answer to keys before a click. Focus is now on: $([Ui]::Focus())"
+  $files = CopyCover
+  if ($files) { throw 'The keyboard works only after a click' }
+}
+$files = @($files)
+Keys '^d'; Keys '%p' 3; Shot '2-two-panes'
 if ($files.Count -ne 1 -or $files[0] -ne 'C:\Demo\cover.jpg') { Shot 'error'; throw "Clipboard holds: $files" }
 Keys '^v' 3
 if (-not (Test-Path 'C:\Demo\cover (2).jpg')) { Shot 'error'; throw 'Paste made no copy' }
