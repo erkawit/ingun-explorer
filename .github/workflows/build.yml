@@ -85,7 +85,7 @@ jobs:
         run: |
           mkdir -p shots && cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/pictures/windows
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/pictures/windows || echo "::warning::Another build was saving its pictures."
 
   android:
     runs-on: ubuntu-latest
@@ -128,7 +128,7 @@ jobs:
         run: |
           mkdir -p shots && cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/pictures/android
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/pictures/android || echo "::warning::Another build was saving its pictures."
 
   # On its own, so that nobody else's code runs where the key is.
   sign:
@@ -183,23 +183,32 @@ jobs:
         run: |
           mkdir -p shots && cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/pictures/macos
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/pictures/macos || echo "::warning::Another build was saving its pictures."
 
-  # Publishing a release on GitHub builds it and attaches the files.
+  # Publishing a release on GitHub builds it and attaches the files. Windows
+  # and Android don't wait for a Mac, which can take GitHub long to find.
   release:
     if: github.event_name == 'release'
-    needs: [test, windows, sign, macos]
+    needs: [test, windows, sign]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    steps:
+    steps: &attach
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { path: in }
       - name: Attach the files
         env:
           GH_TOKEN: ${{ github.token }}
+          SYSTEMS: ${{ github.job == 'release' && 'windows android' || 'windows android macos' }}
         run: |
-          mkdir out && cp in/windows/* in/android/* in/macos/* out/
+          mkdir out && for s in $SYSTEMS; do cp in/$s/* out/; done
           test -f out/IngUn-Explorer.apk || { echo "::error::Add the INGUN_SIGNING_KEY secret, then run this again."; exit 1; }
           (cd out && sha256sum * > SHA256SUMS.txt)
           gh release upload "$GITHUB_REF_NAME" out/* --clobber --repo "$GITHUB_REPOSITORY"
+
+  release-mac:
+    needs: [release, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps: *attach
