@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id), root = document.documentElement, R = window.RELEASE;
 if (!R.published) for (const p of [R.windows, R.mac, R.android]) p.url = p.portable = "";
 const EN = {
-  skip:"Skip to content", n0:"Tour", m1:"See what IngUn Explorer can do for you", m2:"App screenshots with sample files, on a MacBook Air mock-up", n1:"Rename", n2:"Transfer", n3:"Download",
+  skip:"Skip to content", n0:"Tour", m1:"See what IngUn Explorer can do for you", m2:"App screenshots with sample files, on mock-ups of each device", m3:"Coming later", m4:"Coming later", n1:"Rename", n2:"Transfer", n3:"Download",
   h1:"Both sides of every move, on one screen",
   sub:"IngUn Explorer is a file manager for Windows, Mac and Android. Open two folders side by side and drag files straight across.",
   ws:"My work", s1:"Tabs", s2:"Connections", s3:"Search files", c1:"Home NAS", c2:"Office FTP", q1:"3 selected, 12.7 MB", q2:"5 items",
@@ -79,15 +79,39 @@ const TOUR = [
   ["6-transfer", "โอนไฟล์", "Transfers", "ส่งไฟล์จำนวนมาก แล้วทำงานอื่นต่อ", "Send a large batch and carry on working", "การโอนทำงานแยกจากหน้าจอ และดูความคืบหน้าได้ในรายการเดียว ถ้าเครือข่ายหลุดกลางทาง FTP จะส่งต่อจากจุดเดิม ส่วน SMB จะเริ่มไฟล์นั้นใหม่", "Transfers run apart from the interface, with progress in one list. If the network drops, FTP carries on where it stopped; SMB restarts that file.", [["ช่องทาง", "Routes", "SMB, FTP, IP Transfer"]]],
   ["7-settings", "ตั้งค่า", "Settings", "ปรับหน้าตาให้เข้ากับสายตาคุณ", "Set it up for your own eyes", "เลือกโทนมืด สว่าง หรือตามระบบ ปรับขนาดตัวอักษร ทำตัวหนา และเปลี่ยนภาษาเมนู", "Choose dark, light or the system theme, change the text size, turn on bold, and switch the menu language.", [["ขนาดตัวอักษร", "Text size", "80–160%"], ["ภาษา", "Languages", "12"]]]
 ];
-let scene = 0;
-const show = (i, focus) => {
-  scene = i; const [img, , , t1, t2, p1, p2, keys] = TOUR[i];
-  [...$("tabs").children].forEach((b, n) => { b.setAttribute("aria-selected", n === i); b.tabIndex = n === i ? 0 : -1; if (n === i && focus) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: "nearest", inline: "center" }) } });
-  $("shot").setAttribute("aria-labelledby", "tab" + i);
-  $("shot").replaceChildren(...["lt", "dk"].map(c => { const m = new Image(1600, 1000); m.className = c; m.loading = "lazy"; m.alt = L(t1, t2); m.src = `img/tour/${img}-${c === "lt" ? "light" : "dark"}.webp`; return m }));
-  $("tt").textContent = L(t1, t2); $("tp").textContent = L(p1, p2);
-  $("tk").replaceChildren(...keys.map(([a, b, v]) => { const d = document.createElement("div"), x = document.createElement("dt"), y = document.createElement("dd"); x.textContent = L(a, b); y.textContent = /^(Ctrl|Alt)\+/.test(v) ? v + L(" หรือ ", " or ") + v.replace("Ctrl+", "⌘").replace("Alt+", "⌥") : v; d.append(x, y); return d }));
+// Android has no keyboard shortcuts and stacks its panes, so some scenes read differently there.
+const PHONE = {
+  "1-two-panes": ["แผงบนกับแผงล่างเปิดคนละโฟลเดอร์ แตะค้างเพื่อเลือกไฟล์ แล้วคัดลอกหรือย้ายไปอีกแผง", "The top and bottom panes each hold a folder. Press and hold to select files, then copy or move them across."],
+  "3-preview": ["แตะค้างเพื่อเลือกไฟล์ แล้วกดปุ่มดูด่วนเพื่อดูภาพหรือข้อความ", "Press and hold to select a file, then use the quick look button to see the image or text."]
 };
+const DEVICES = [["mac", "Mac", "Mac", "Mac"], ["windows", "Windows", "Windows", "Windows"], ["android", "มือถือ แท็บเล็ต", "Phone, tablet", "Android"]];
+const BACK = [2, 0, 0, 0, 0, 0, 0]; // scene shown on the larger computer behind, while the front one shows the chosen scene
+let scene = 0, device = 0;
+const shots = (box, i) => {
+  const s = box.dataset.s, [img, , , t1, t2] = TOUR[i], dir = s === "mac" ? "" : s + "/", name = DEVICES.find(d => d[0] === s)[3];
+  box.replaceChildren(...["lt", "dk"].map(c => { const m = new Image(...{ mac: [1600, 1000], windows: [1600, 964], android: [824, 1830] }[s]); m.className = c; m.loading = "lazy"; m.alt = box.hasAttribute("data-back") ? "" : name + ": " + L(t1, t2); m.src = `img/tour/${dir}${img}-${c === "lt" ? "light" : "dark"}.webp`; return m }));
+};
+const about = () => {
+  const [img, , , t1, t2, p1, p2, keys] = TOUR[scene], d = DEVICES[device][0], p = d === "android" && PHONE[img] || [p1, p2];
+  $("tt").textContent = L(t1, t2); $("tp").textContent = L(...p);
+  const isKey = v => /^(Ctrl\+|Alt\+|F\d|Space)/.test(v);
+  $("tk").replaceChildren(...keys.filter(k => d !== "android" || !isKey(k[2])).map(([a, b, v]) => { const r = document.createElement("div"), x = document.createElement("dt"), y = document.createElement("dd"); x.textContent = L(a, b); y.textContent = d === "mac" ? v.replace("Ctrl+", "⌘").replace("Alt+", "⌥") : v; r.append(x, y); return r }));
+  [...$("devs").children].forEach((b, n) => b.setAttribute("aria-pressed", n === device));
+  $("prev").disabled = !device; $("next").disabled = device === DEVICES.length - 1;
+};
+const show = (i, focus) => {
+  scene = i;
+  [...$("tabs").children].forEach((b, n) => { b.setAttribute("aria-selected", n === i); b.tabIndex = n === i ? 0 : -1; if (n === i && focus) { b.focus({ preventScroll: true }); $("tabs").scrollTo({ left: b.offsetLeft - $("tabs").offsetLeft - ($("tabs").clientWidth - b.offsetWidth) / 2, behavior: "smooth" }) } });
+  $("track").setAttribute("aria-labelledby", "tab" + i);
+  document.querySelectorAll("#track .shot").forEach(b => shots(b, b.hasAttribute("data-back") ? BACK[i] : i));
+  about();
+};
+const slide = n => { device = Math.max(0, Math.min(DEVICES.length - 1, n)); $("track").scrollTo({ left: device * $("track").clientWidth, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); about() };
+$("prev").onclick = () => slide(device - 1);
+$("next").onclick = () => slide(device + 1);
+let settle;
+$("track").onscroll = () => { clearTimeout(settle); settle = setTimeout(() => { const n = Math.round($("track").scrollLeft / $("track").clientWidth); if (n !== device) { device = n; about() } }, 120) };
+addEventListener("resize", () => $("track").scrollTo({ left: device * $("track").clientWidth, behavior: "instant" }));
 $("tabs").onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); show((scene + d + TOUR.length) % TOUR.length, true) } };
 
 const PATTERN = { th: "ทริปน่าน-##", en: "nan-trip-##" };
@@ -121,7 +145,10 @@ const render = () => {
     c(L(th, en)); [w, m, a].forEach(v => c(v ? v === "untested" ? L("รอทดสอบบนเครื่องจริง", "Awaiting tests on real devices") : L("มี", "Yes") : L("ไม่มี", "No"), v === true ? "y" : "n")); return tr;
   }));
   if (R.repo) { $("src").href = R.repo; $("src").hidden = false }
-  $("tabs").replaceChildren(...TOUR.map((s, i) => { const b = document.createElement("button"); b.type = "button"; b.id = "tab" + i; b.setAttribute("role", "tab"); b.setAttribute("aria-controls", "shot"); b.textContent = L(s[1], s[2]); b.onclick = () => show(i, true); return b }));
+  $("tabs").replaceChildren(...TOUR.map((s, i) => { const b = document.createElement("button"); b.type = "button"; b.id = "tab" + i; b.setAttribute("role", "tab"); b.setAttribute("aria-controls", "track"); b.textContent = L(s[1], s[2]); b.onclick = () => show(i, true); return b }));
+  $("devs").replaceChildren(...DEVICES.map((d, i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = L(d[1], d[2]); b.onclick = () => slide(i); return b }));
+  $("devs").setAttribute("role", "group"); $("devs").setAttribute("aria-label", L("อุปกรณ์", "Device"));
+  $("prev").setAttribute("aria-label", L("อุปกรณ์ก่อนหน้า", "Previous device")); $("next").setAttribute("aria-label", L("อุปกรณ์ถัดไป", "Next device"));
   show(scene);
   draw();
 };

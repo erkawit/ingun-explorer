@@ -66,18 +66,37 @@ nav{display:flex;gap:24px;font-size:16px}nav a{text-decoration:none;padding:10px
 
 .tour{padding-top:clamp(28px,4vw,56px)}.tour h2{text-align:center}
 .tabs{display:flex;gap:4px;margin:28px auto 36px;padding:4px;width:max-content;max-width:100%;overflow-x:auto;scrollbar-width:none;border:1px solid var(--line);border-radius:14px;background:var(--tint)}
-.tabs button{flex:none;min-height:44px;padding:0 18px;border:0;border-radius:10px;background:none;color:var(--soft);font-size:16px;cursor:pointer}.tabs button:hover{color:var(--ink)}.tabs [aria-selected=true]{background:var(--surface);color:var(--ac);font-weight:600;box-shadow:0 0 0 1px var(--line)}
-/* MacBook Air frame adapted from modern-devices.css 1.0.0, MIT, (c) 2024-2026 Zeno Team. See licenses/modern-devices.txt */
-.mac{container-type:inline-size;max-width:1060px;margin:auto}
+.tabs button{flex:none;min-height:44px;padding:0 18px;border:0;border-radius:10px;background:none;color:var(--soft);font-size:16px;cursor:pointer}.tabs button:hover{color:var(--ink)}.tabs [aria-selected=true],.tabs [aria-pressed=true]{background:var(--surface);color:var(--ac);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+/* MacBook Air and iMac frames adapted from modern-devices.css 1.0.0, MIT, (c) 2024-2026 Zeno Team. See licenses/modern-devices.txt */
+.track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 calc(-1*max(5vw,16px));overscroll-behavior-x:contain}.track::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;padding:0 max(5vw,16px) 36px}
+.rig{position:relative;max-width:1200px;margin:auto;aspect-ratio:100/57}.dev{position:absolute;container-type:inline-size}
+.front{width:64%;right:0;bottom:0;z-index:2}.back{width:64%;left:0;bottom:7%}.pc .front{right:auto;left:0}.pc .back{left:auto;right:12%;width:60%}
+.shot{overflow:hidden;background:var(--shell)}.shot img{width:100%;height:100%;object-fit:cover;object-position:top}
+.imac .face{box-shadow:0 0 0 .2cqw light-dark(#c9cbcf,#6d7077);padding:1.4cqw;background:#08090a;border-radius:2cqw 2cqw 0 0}.imac .shot{aspect-ratio:16/9}
+.imac .chin{height:7.4cqw;border-radius:0 0 2cqw 2cqw;background:linear-gradient(180deg,#e9eaec,#cfd1d5)}
+.neck{width:25%;height:12cqw;margin:auto;background:linear-gradient(180deg,#8f9196,#d2d4d8 45%,#c3c5c9)}.foot{width:29%;height:1.1cqw;margin:auto;border-radius:.5cqw .5cqw .2cqw .2cqw;background:linear-gradient(180deg,#e6e7ea,#9b9da2);box-shadow:0 1.4cqw 2cqw -.8cqw light-dark(#0b3b3666,#000)}
+.moni .face{padding:1cqw 1cqw 2cqw;background:#17191c;border-radius:1cqw;box-shadow:0 0 0 .18cqw #4a4e55}.moni .shot{aspect-ratio:16/8.62}
+.moni .neck{width:9%;height:11cqw;background:linear-gradient(90deg,#24272b,#4b4f56 45%,#24272b)}.moni .foot{width:32%;background:linear-gradient(180deg,#5a5e66,#24272b)}
+.tower{width:13.5%;right:0;bottom:7%}.case{aspect-ratio:46/100;border-radius:5cqw;background:linear-gradient(100deg,#34383e,#1b1d21 60%);box-shadow:inset 0 0 0 1.2cqw #4a4e55,0 9cqw 12cqw -6cqw light-dark(#0b3b3666,#000);padding:12cqw 14cqw;display:flex;gap:8cqw;align-items:start}.case i{height:7cqw;width:7cqw;border-radius:50%;background:#7f8791}.case i+i{width:22cqw;border-radius:2cqw;background:#0b0c0e}
+.tbar{display:flex;align-items:center;gap:1cqw;height:2.35cqw;padding:0 1cqw;background:light-dark(#fff,#151a19);color:var(--ink);font-size:1.15cqw;line-height:1}.tbar img{width:1.4cqw}.tbar span{flex:1}.tbar i{width:1cqw;height:1cqw;margin-left:1.6cqw;opacity:.7;background:linear-gradient(currentColor,currentColor) center/100% .12cqw no-repeat}.tbar i:nth-of-type(2){background:none;border:.12cqw solid;border-radius:.15cqw}.tbar i:nth-of-type(3){background:linear-gradient(45deg,transparent 46%,currentColor 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,currentColor 46% 54%,transparent 54%)}
+.ipad{width:58%;left:0;bottom:6%}.iphone{width:19.5%;right:4%;bottom:3%}.droid{width:24%;left:44%;bottom:0;z-index:2}
+.droid .shot{aspect-ratio:412/915;border:2.6cqw solid #101214;border-radius:12cqw;box-shadow:0 0 0 .9cqw #70757d,0 9cqw 14cqw -6cqw light-dark(#0b3b3688,#000)}
+.soon{display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--ink);background:var(--tint);border-style:solid;border-color:#0c0d0f;line-height:1.5;text-align:center}.soon b{font-weight:600}.soon span{color:var(--soft)}
+.ipad .soon{aspect-ratio:4/3;border-width:3cqw;border-radius:5cqw;padding-right:24cqw;font-size:max(3cqw,12px);box-shadow:0 0 0 .5cqw #b9bbc0}.ipad .soon img{width:14cqw}
+.iphone .soon{aspect-ratio:402/874;border-width:3.4cqw;border-radius:16cqw;font-size:max(8cqw,12px);box-shadow:0 0 0 1.2cqw #b9bbc0}.iphone .soon img{width:34cqw}
+.pick{display:flex;justify-content:center;align-items:center;gap:12px}.pick .tabs{margin:0}.pick>button{flex:none;width:52px;height:52px;border-radius:14px;border:1px solid var(--line);background:var(--surface);cursor:pointer;display:grid;place-items:center}.pick>button:hover{background:var(--high)}.pick>button:disabled{opacity:.4;cursor:default}
+@media(max-width:760px){.rig{aspect-ratio:100/72}.front{width:80%}.back{width:80%;bottom:9%}.pc .back{width:76%;right:6%}.tower{display:none}.ipad{width:70%}.droid{width:30%;left:40%}.iphone{width:25%;right:1%}}
 .mac .lid{width:90.4%;margin:auto;padding:.35cqw .35cqw 0;border-radius:2.1cqw 2.1cqw 0 0;background:linear-gradient(180deg,#d6d7da,#a0a0a4)}
 .mac .screen{position:relative;background:#050506;border-radius:1.8cqw 1.8cqw 0 0;padding:3.1cqw 1.3cqw 1.5cqw}
 .mac .notch{position:absolute;top:1.3cqw;left:50%;translate:-50%;width:.6cqw;height:.6cqw;border-radius:50%;background:radial-gradient(circle,#24405a 20%,#111418 75%)}
-.shot{aspect-ratio:16/10;overflow:hidden;border-radius:.5cqw;background:var(--shell)}.shot img{width:100%;height:100%;object-fit:cover;object-position:top}
+.mac .shot{aspect-ratio:16/10;border-radius:.5cqw}
+.mac.note .lid{background:linear-gradient(180deg,#5a5e66,#33363b)}.mac.note .screen{padding:2.4cqw 1cqw 2.2cqw}.mac.note .notch{top:.9cqw}.mac.note .shot{aspect-ratio:16/9.62;border-radius:0}.mac.note .base{height:2.1cqw;border-radius:.3cqw .3cqw 1cqw 1cqw;background:linear-gradient(180deg,#6a6e76,#3b3e44 45%,#202226)}.mac.note .base::before{display:none}
 .mac .base{position:relative;height:1.7cqw;border-radius:.3cqw .3cqw 1.6cqw 1.6cqw/.3cqw .3cqw 1.3cqw 1.3cqw;background:linear-gradient(180deg,#e2e3e6,#b4b5b9 45%,#85868a);box-shadow:0 2.4cqw 3cqw -1.6cqw light-dark(#0b3b3666,#000)}
 .mac .base::before{content:"";position:absolute;top:0;left:50%;translate:-50%;width:14%;height:.65cqw;border-radius:0 0 .7cqw .7cqw;background:linear-gradient(90deg,#8b8c90,#c4c5c9 20% 80%,#8b8c90)}
-.about{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px 56px;max-width:960px;margin:52px auto 0}.about p{margin-top:10px;color:var(--soft)}
+.about{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px 56px;max-width:960px;margin:52px auto 0}@media(min-width:761px){.about{min-height:152px}}.about p{margin-top:10px;color:var(--soft)}
 .about dl{margin:0}.about dl div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}.about dt{color:var(--soft)}.about dd{margin:0;font-weight:600;text-align:right}.tour .cap{text-align:center;margin-top:32px}
-@media(max-width:760px){.about{grid-template-columns:minmax(0,1fr);margin-top:32px}.tabs button{padding:0 14px}.mac{margin-inline:-8px}}
+@media(max-width:760px){.about{grid-template-columns:minmax(0,1fr);margin-top:32px}.tabs button{padding:0 14px}.pick{gap:6px}.pick>button{width:44px;height:44px}.pick .tabs button{padding:0 10px;font-size:14px}}
 .shots{display:grid;grid-template-columns:minmax(0,3.17fr) minmax(0,1fr);gap:28px;margin-top:32px;align-items:start}figure{margin:0}.shots img{width:100%;height:auto;border:1px solid var(--line);border-radius:12px}figcaption{margin-top:10px;font-size:15px;color:var(--soft)}
 .dk{display:none!important}:root[data-theme=dark] .dk{display:block!important}:root[data-theme=dark] .lt{display:none}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .dk{display:block!important}:root:not([data-theme=light]) .lt{display:none}}
 @media(max-width:760px){.shots{grid-template-columns:minmax(0,1fr)}.shots figure+figure{max-width:260px;margin:auto}}
