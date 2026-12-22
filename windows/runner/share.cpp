@@ -1,5 +1,7 @@
 #include "share.h"
 
+#include <windows.h>
+#include <shlobj.h>
 #include <shobjidl_core.h>
 #include <cstdlib>
 #include <unknwn.h>
@@ -18,10 +20,46 @@ namespace {
 
 winrt::event_token g_requested{};
 
+// File Explorer's own Share command, on these files.
+long ShellShare(HWND window, const std::vector<std::wstring>& paths) {
+  std::vector<PIDLIST_ABSOLUTE> ids;
+  long hr = S_OK;
+  for (const auto& p : paths) {
+    PIDLIST_ABSOLUTE id = nullptr;
+    hr = SHParseDisplayName(p.c_str(), nullptr, &id, 0, nullptr);
+    if (FAILED(hr)) break;
+    ids.push_back(id);
+  }
+  winrt::com_ptr<IShellItemArray> items;
+  winrt::com_ptr<IContextMenu> menu;
+  if (SUCCEEDED(hr)) hr = SHCreateShellItemArrayFromIDLists(static_cast<UINT>(ids.size()), const_cast<LPCITEMIDLIST*>(ids.data()), items.put());
+  for (auto id : ids) CoTaskMemFree(id);
+  if (SUCCEEDED(hr)) hr = items->BindToHandler(nullptr, BHID_SFUIObject, IID_PPV_ARGS(menu.put()));
+  if (FAILED(hr)) return hr;
+  HMENU popup = CreatePopupMenu();
+  hr = menu->QueryContextMenu(popup, 0, 1, 0x7fff, CMF_NORMAL);
+  for (int i = 0; i < GetMenuItemCount(popup); i++) {
+    const UINT id = GetMenuItemID(popup, i);
+    char verb[200] = "";
+    if (id != 0 && id != UINT(-1)) menu->GetCommandString(id - 1, GCS_VERBA, nullptr, verb, 200);
+    Log(verb, id);
+  }
+  CMINVOKECOMMANDINFOEX info{sizeof(info)};
+  info.fMask = CMIC_MASK_UNICODE;
+  info.hwnd = window;
+  info.lpVerb = "Windows.ModernShare";
+  info.lpVerbW = L"Windows.ModernShare";
+  info.nShow = SW_SHOWNORMAL;
+  hr = menu->InvokeCommand(reinterpret_cast<CMINVOKECOMMANDINFO*>(&info));
+  DestroyMenu(popup);
+  return hr;
+}
+
 winrt::fire_and_forget Show(HWND window, std::vector<std::wstring> paths, std::wstring title, std::function<void(bool)> done) {
   static dt::DataTransferManager keep{nullptr};
   const char* ev = getenv("INGUN_V"); const int v = ev ? atoi(ev) : 0;
   if (v & 8) SetCurrentProcessExplicitAppUserModelID(L"com.ingun.explorer");
+  if (v & 256) { Log("shell", ShellShare(window, paths)); done(true); co_return; }
   winrt::apartment_context ui;
   bool shown = false;
   try {
