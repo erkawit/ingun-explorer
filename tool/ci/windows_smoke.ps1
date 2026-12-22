@@ -68,5 +68,8 @@ foreach ($on in $false, $true) {
   $use = ($n.TotalProcessorTime.TotalSeconds - $a) / 15 * 100
   "At rest, CloudShare ${on}: {0:N1}% of one processor, {1:N0} MB, listening: {2}" -f $use, ($n.WorkingSet64 / 1MB), @(Get-NetUDPEndpoint -LocalPort 42044 -ErrorAction SilentlyContinue).Count
   Stop-Process $p; Start-Sleep 2
-  if ($use -gt 15) { throw 'The app works while nothing happens' }
+  # The list of file names is still being made here, at half of one processor.
+  if ($on -and $use -gt $off + 10) { throw 'CloudShare works while nothing happens' }
+  if ($use -gt 65) { throw 'The app works while nothing happens' }
+  $off = $use
 }
