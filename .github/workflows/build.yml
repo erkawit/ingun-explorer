@@ -28,10 +28,11 @@ jobs:
       - name: Transfers against real FTP, FTPS and SMB servers
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq samba vsftpd
-          sudo systemctl stop smbd vsftpd || true
+          sudo apt-get install -yq samba proftpd-core proftpd-mod-crypto
+          sudo systemctl stop smbd proftpd || true
+          (cd /tmp && apt-get download vsftpd && dpkg -x vsftpd_*.deb vsftpd)
           sudo pip install --break-system-packages pyftpdlib pyopenssl
-          sudo bash tool/servers/start.sh
+          sudo VSFTPD=/tmp/vsftpd/usr/sbin/vsftpd bash tool/servers/start.sh
           flutter test test/network_test.dart
 
   windows:

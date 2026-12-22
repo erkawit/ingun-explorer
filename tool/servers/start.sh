@@ -1,6 +1,8 @@
 #!/bin/bash
 # Starts the servers that test/network_test.dart talks to. Linux only, needs
-# samba, vsftpd and `pip install pyftpdlib pyopenssl`.
+# samba, vsftpd, proftpd-core, proftpd-mod-crypto and
+# `pip install pyftpdlib pyopenssl`. Debian's vsftpd and proftpd packages
+# conflict, so set VSFTPD to an unpacked vsftpd binary.
 set -e
 D=${1:-/tmp/ingun-servers}
 mkdir -p "$D"/{ftp,smb,state}
@@ -55,4 +57,36 @@ secure_chroot_dir=/var/run/vsftpd/empty
 pam_service_name=vsftpd
 ssl_ciphers=HIGH
 C
-vsftpd "$D/vsftpd.conf"
+cat > /etc/pam.d/vsftpd <<C
+@include common-account
+@include common-session
+@include common-auth
+C
+chown root "$D/vsftpd.conf"
+"${VSFTPD:-vsftpd}" "$D/vsftpd.conf"
+
+# A third one, which closes its data connections differently.
+cat > "$D/proftpd.conf" <<C
+ServerName test
+ServerType standalone
+Port 2124
+DefaultAddress 127.0.0.1
+User proftpd
+Group nogroup
+PidFile $D/proftpd.pid
+ScoreboardFile none
+RequireValidShell off
+ModulePath /usr/lib/proftpd
+LoadModule mod_tls.c
+AllowOverwrite on
+AllowStoreRestart on
+TLSEngine on
+TLSRequired on
+TLSRSACertificateFile $D/crt.pem
+TLSRSACertificateKeyFile $D/key.pem
+TLSOptions NoSessionReuseRequired
+UseReverseDNS off
+TimeoutLinger 2
+TimesGMT on
+C
+proftpd -c "$D/proftpd.conf"
