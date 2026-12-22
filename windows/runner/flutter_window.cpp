@@ -31,9 +31,6 @@ bool FlutterWindow::OnCreate() {
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
-    // Keyboard shortcuts must work before the first click.
-    ::SetForegroundWindow(GetHandle());
-    ::SetFocus(flutter_controller_->view()->GetNativeWindow());
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -68,6 +65,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_SETFOCUS:
+      // Other programs (window switchers, automation) may focus the frame,
+      // where key presses would go nowhere.
+      if (flutter_controller_ && flutter_controller_->view()) {
+        ::SetFocus(flutter_controller_->view()->GetNativeWindow());
+      }
+      return 0;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
