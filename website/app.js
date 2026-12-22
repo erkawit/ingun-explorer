@@ -1,8 +1,8 @@
 {
 const $ = id => document.getElementById(id), root = document.documentElement, R = window.RELEASE;
-if (!R.published) for (const p of [R.windows, R.mac, R.android]) p.url = p.portable = "";
+if (!R.published) for (const p of [R.windows, R.mac, R.android]) p.url = p.portable = p.pkg = "";
 const EN = {
-  skip:"Skip to content", n0:"Tour", m1:"See what IngUn Explorer can do for you", m2:"App screenshots with sample files, on mock-ups of each device", m3:"Coming later", m4:"Coming later", n1:"Rename", n2:"Transfer", n3:"Download",
+  skip:"Skip to content", n0:"Tour", m1:"See what IngUn Explorer can do for you", m2:"App screenshots with sample files, on mock-ups of each device", m3:"Coming later", m4:"Coming later", n1:"Rename", n2:"Transfer", n3:"Download", n4:"User guide", n5:"User guide",
   h1:"Both sides of every move, on one screen",
   sub:"IngUn Explorer is a file manager for Windows, Mac and Android. Open two folders side by side and drag files straight across.",
   ws:"My work", s1:"Tabs", s2:"Connections", s3:"Search files", c1:"Home NAS", c2:"Office FTP", q1:"3 selected, 12.7 MB", q2:"5 items",
@@ -15,9 +15,11 @@ const EN = {
   l1:"Make it comfortable for your eyes", l2:"Pick dark or light, enlarge the text or make it bold. Menus come in 12 languages, following your device or chosen in the app.",
   l3:"Text size", l4:"Bold", g1:"The real app on Windows and Android", g2:"Windows: two panes with the preview pane", g3:"Android: two panes, one above the other", w3:"Portable version, no installation (.zip)",
   f3:"SMB, FTP, FTPS, IP Transfer, proxies and batch rename were tested on Linux with the same code that runs on every system. SMB works up to version 2.1.", f1:"What the first version does", f2:"Feature",
-  d1:"Download IngUn Explorer", w1:"Download the file and open it", w2:"If Windows SmartScreen says the publisher is unknown, check that the file came from this page, then choose More info and Run anyway",
-  k1:"Download the .pkg file and open it to install", k2:"If macOS blocks it, open System Settings, Privacy & Security, and choose Open Anyway. Apple has not notarized the installer yet",
-  a1:"Download the APK and tap to open it", a2:"If asked, allow your browser to install apps. You can turn this off again afterwards", dn:"One coffee buys this project a little more time...", db:"Donate with Buy Me a Coffee", src:"Source code on GitHub", top:"Back to top"
+  d1:"Download IngUn Explorer", w1:"Download the file and open it", w2:"If a blue warning appears, see how to open it the first time",
+  k0:"Installer package (.pkg)", k1:"Open the .dmg file, then double-click the IngUn icon", k2:"If your Mac blocks it, see how to open it the first time",
+  a1:"Download the APK and tap to open it", a2:"If asked, allow your browser to install apps. You can turn this off again afterwards", dn:"One coffee buys this project a little more time...", db:"Donate with Buy Me a Coffee", 
+  n6:"Security", v0:"Your files stay in your hands", v0b:"IngUn Explorer runs on your own device. This is what it does and does not do with your data.", v6:"Good to know first", v6b:"IP Transfer, SMB and plain FTP do not encrypt files on the way yet. Use them on a network you trust, or choose FTPS if your server supports it.", v7:"SHA-256 values for this version", v8:"Read the source code", o0:"If your computer warns you the first time", o1:"The warning appears because the installer does not have a publisher certificate from Microsoft or Apple yet. It does not mean a virus was found. Only open files you downloaded from this page.", o2:"Open the downloaded file once. When your Mac says it cannot be opened, press Done", o3:"Press the button below to open Privacy & Security. If your browser asks, allow it", o4:"Scroll down to Security and press Open Anyway. That button stays for about an hour after you try to open the file", o5:"Enter your Mac password, then open the app", o6:"Open Privacy & Security", o7:"This button works when you view this page on a Mac", o8:"If the button does nothing, open the Apple menu, choose System Settings, then Privacy & Security. On macOS 12, choose System Preferences, Security & Privacy, then General.", o9:"Open the installer. If a blue window says Windows protected your PC, press More info", o10:"Check that the file name is IngUn-Explorer-Setup.exe, then press Run anyway", o11:"Follow the installer to the end", o12:"The windows shown are drawings. The real text can differ by system version and language.", v1:"No account, no tracking", v1b:"The app has no sign-up and never sends us your activity or file names.", v2:"Connects only where you tell it", v2b:"It talks to the NAS, server or device you choose. Your files never pass through a server of ours.", v3:"Passwords are encrypted on your device", v3b:"Connection passwords use your system’s own protection: DPAPI on Windows, Keychain on Mac and Keystore on Android.", v4:"Direct transfers need a pairing code", v4b:"IP Transfer shares only the folder you pick, and pauses a device that keeps entering a wrong code.", v5:"Open to checking", v5b:"The source code is public on GitHub, and every download has a SHA-256 value to compare.",
+  src:"Source code on GitHub", top:"Back to top"
 };
 const nodes = [...document.querySelectorAll("[data-i]")], TH = {};
 nodes.forEach(n => TH[n.dataset.i] = n.textContent);
@@ -138,6 +140,10 @@ const render = () => {
   const meta = p => [R.published && L("รุ่น ", "Version ") + R.version, p.size, p.requires].filter(Boolean).join(", ");
   $("mw").textContent = meta(R.windows); $("mm").textContent = meta(R.mac); $("ma").textContent = meta(R.android);
   $("zip").hidden = !R.windows.portable; if (R.windows.portable) $("zip").firstElementChild.href = R.windows.portable;
+  $("pkg").hidden = !R.mac.pkg; if (R.mac.pkg) $("pkg").firstElementChild.href = R.mac.pkg;
+  $("sums").href = R.sums; $("sums").hidden = !R.published; $("code").href = R.repo;
+  const onMac = /^Mac/.test(navigator.platform) && !navigator.maxTouchPoints; // iPads also report a Mac
+  $("macnote").hidden = onMac; if (!onMac) { $("macset").removeAttribute("href"); $("macset").setAttribute("aria-disabled", "true") }
   $("features").hidden = !R.features.length;
   $("feat").replaceChildren(...R.features.map(([th, en, w, m, a]) => {
     const tr = document.createElement("tr"), c = (t, k) => { const td = document.createElement("td"); td.textContent = t; td.className = k || ""; tr.append(td) };

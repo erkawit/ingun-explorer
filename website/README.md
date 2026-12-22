@@ -4,6 +4,7 @@ Static site, no build step. Vercel serves this folder.
 
 - `release.js`: version, download URLs, sizes and the per-platform feature table. While `published` is `false`, the site shows "being prepared" and no links.
 - `index.html`: Thai text. English text is in `EN` in `app.js`, matched by `data-i`.
+- `manual.html`, `manual.css`, `manual.js`: the user guide at `/manual`. Its words, Thai and English, are in `manual-text.js`; describe only what the published version does. It shares the `theme` and `lang` settings, the fonts and the `img/tour/` pictures with the main page.
 - `style.css`: the colour tokens match the app's `lib/ui/theme.dart`.
 
 Font: Anuphan, SIL Open Font License (`fonts/OFL.txt`).
