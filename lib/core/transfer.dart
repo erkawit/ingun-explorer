@@ -68,8 +68,13 @@ class TransferJob {
 
   bool get active => state == JobState.running || state == JobState.paused || state == JobState.queued;
 
+  /// How long it has been running.
+  Duration get age => _began == null ? Duration.zero : DateTime.now().difference(_began!);
+  DateTime? _began;
+
   Future<void> run() async {
     state = JobState.running;
+    _began = DateTime.now();
     _lastAt = DateTime.now();
     onChange?.call();
     final port = ReceivePort();

@@ -649,6 +649,8 @@ class AppState extends ChangeNotifier {
     final act = jobs.where((j) => j.active).toList();
     final now = DateTime.now().millisecondsSinceEpoch;
     if (act.isNotEmpty && now - _lastNotice < 1000) return;
+    // Quick copies need no notification, nor the question for permission.
+    if (act.isNotEmpty && act.every((j) => j.age.inMilliseconds < 1500)) return;
     _lastNotice = now;
     if (act.isEmpty) {
       unawaited(Native.transferNotice(server == null ? null : tr('ipTransfer')));

@@ -170,6 +170,28 @@ void main() {
     expect(Directory(at('e')).listSync(), isEmpty);
   });
 
+  test('search answers while the first scan runs, and lists new files once', () async {
+    await make('top.txt');
+    // Enough folders for the scan to pause and answer in between.
+    for (var i = 0; i < 6000; i++) {
+      Directory(at('deep', '$i')).createSync(recursive: true);
+    }
+    await make('deep/7/other.txt');
+    final s = SearchService();
+    await s.start([tmp.path], at('names.idx'));
+    var sawDuringScan = false;
+    for (var i = 0; i < 400 && !(s.ready && !s.building); i++) {
+      final h = await s.search('top');
+      if (s.building && h.isNotEmpty) sawDuringScan = true;
+      s.added((await make('late.txt')).path, false);
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(sawDuringScan, isTrue);
+    expect(await s.search('late'), hasLength(1));
+    expect(await s.search('other'), hasLength(1));
+    s.stop();
+  });
+
   test('name index', () async {
     final ix = NameIndex();
     final r = ix.add(tmp.path, -1, true);

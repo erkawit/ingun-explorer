@@ -69,7 +69,7 @@ Keys '^v' 3
 if (-not (Test-Path 'C:\Demo\cover (2).jpg')) { Shot 'error'; throw 'Paste made no copy' }
 Keys '^z' 4
 if (Test-Path 'C:\Demo\cover (2).jpg') { Shot 'error'; throw 'Undo left the copy' }
-Keys '^f'; Keys 'cover' 3; Shot '3-search'; Keys '{ESC}'
+Keys '^f'; Keys 'cover' 4; Shot '3-search'; Keys '{ESC}'
 $m = Get-Process -Id $p.Id
 "Memory: {0:N0} MB" -f ($m.WorkingSet64 / 1MB)
 Stop-Process $p

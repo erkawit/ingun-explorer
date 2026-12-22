@@ -18,6 +18,7 @@ adb push README.md $D/notes.md
 adb shell mkdir $D/Box
 adb shell cmd locale set-app-locales $P --locales th
 adb shell am start -W -n $P/.MainActivity; shot 1-permission 6
+adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
 adb shell am force-stop $P
 adb shell am start -W -n $P/.MainActivity; shot 2-home 8

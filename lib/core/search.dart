@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -268,15 +269,26 @@ class SearchService {
     var busy = false;
     var latest = -1;
     final pending = <(String, bool)>[];
+    NameIndex? crawling;
+    // New names wait until the scan is over, or it would add them twice.
+    void insert(String path, bool d) {
+      if (busy) pending.add((path, d));
+      if (index != crawling) index.insert(path, d);
+    }
+
     out.send((index.count, index.count > 0, true));
 
     Future<void> build() async {
       if (busy) return;
       busy = true;
       final fresh = NameIndex();
+      // The very first time, searches see the list while it grows.
+      if (index.count == 0) index = fresh;
+      crawling = fresh;
       out.send((index.count, index.count > 0, true));
       await _crawl(fresh, roots, () => out.send((fresh.count, index.count > 0, true)));
       index = fresh;
+      crawling = null;
       for (final (path, d) in pending) {
         index.insert(path, d);
       }
@@ -310,8 +322,7 @@ class SearchService {
             out.send((id, hits));
           });
         case (String path, bool d):
-          if (busy) pending.add((path, d));
-          index.insert(path, d);
+          insert(path, d);
         case 'rebuild':
           unawaited(build());
       }
@@ -323,8 +334,7 @@ class SearchService {
           Directory(r).watch(events: FileSystemEvent.create | FileSystemEvent.move, recursive: true).listen((e) {
             final path = e is FileSystemMoveEvent ? e.destination : e.path;
             if (path == null || _skip(path)) return;
-            if (busy) pending.add((path, e.isDirectory));
-            index.insert(path, e.isDirectory);
+            insert(path, e.isDirectory);
           }, onError: (Object _) {});
         } catch (_) {}
       }
@@ -336,9 +346,11 @@ class SearchService {
   static Future<void> _crawl(NameIndex ix, List<String> roots, void Function() tick) async {
     final watch = Stopwatch()..start();
     for (final r in roots) {
-      final stack = <(String, int)>[(r, ix.add(r, -1, true))];
-      while (stack.isNotEmpty) {
-        final (dir, row) = stack.removeLast();
+      // Level by level: people keep their files near the top, system files lie
+      // deep.
+      final next = Queue<(String, int)>()..add((r, ix.add(r, -1, true)));
+      while (next.isNotEmpty) {
+        final (dir, row) = next.removeFirst();
         try {
           for (final e in Directory(dir).listSync(followLinks: false)) {
             final name = p.basename(e.path);
@@ -346,7 +358,7 @@ class SearchService {
             if (!Platform.isWindows && !Platform.isAndroid && (dir == '/' && const {'proc', 'sys', 'dev', 'run'}.contains(name))) continue;
             final isDir = e is Directory;
             final i = ix.add(name, row, isDir);
-            if (isDir) stack.add((e.path, i));
+            if (isDir) next.add((e.path, i));
           }
         } catch (_) {
           // Folders we may not read are simply not searchable.

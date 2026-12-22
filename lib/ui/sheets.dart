@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide showSearch;
@@ -340,14 +341,35 @@ class _SearchBoxState extends State<_SearchBox> {
   int _cursor = 0;
   late bool _here = false;
   final Pane _pane = app.pane;
+  bool _asking = false;
 
-  Future<void> _run() async {
+  /// While the first scan runs, more matches keep turning up.
+  late final Timer _more = Timer.periodic(const Duration(seconds: 1), (_) {
+    if (app.search.building && !_asking && _q.trim().isNotEmpty) _run(again: true);
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _more;
+  }
+
+  @override
+  void dispose() {
+    _more.cancel();
+    super.dispose();
+  }
+
+  Future<void> _run({bool again = false}) async {
     final q = _q;
+    _asking = true;
     final h = await app.search.search(q, under: _here ? _pane.path : null);
     if (mounted && q == _q) {
       setState(() {
+        _asking = false;
+        final at = again && _cursor > 0 && _cursor < _hits.length ? _hits[_cursor].path : null;
         _hits = h;
-        _cursor = 0;
+        _cursor = at == null ? 0 : max(0, h.indexWhere((x) => x.path == at));
       });
     }
   }
