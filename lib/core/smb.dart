@@ -52,6 +52,32 @@ class SmbVfs extends Vfs {
   Entry _entry(SmbFile f) => Entry(f.path, f.name, f.isDirectory(), f.isDirectory() ? 0 : f.size, f.lastModified,
       hidden: f.isHidden() || f.name.startsWith('.'));
 
+  /// The shares that hold files; printers and pipes are left out.
+  static Future<List<MsrpcShareInfo1>> _disks(SmbConnect c) async => [
+        for (final s in await c.shares())
+          if (s.type & 0xFFFF == 0 && !s.netName.contains('/') && s.netName.isNotEmpty) s
+      ];
+
+  /// The same with what the server's owner wrote about each.
+  Future<List<(String name, String remark)>> disks() async =>
+      [for (final s in await _disks(await _c)) (s.netName, s.remark?.trim() ?? '')];
+
+  /// Whether this sign-in may look into a share. Asks for one unlikely name, so
+  /// that a large folder is not sent for the answer.
+  Future<bool> opens(String path) async {
+    try {
+      final c = await _c;
+      await c.listFiles(await c.file('$path/'), 'ingun-explorer-probe');
+      return true;
+    } on SocketException {
+      rethrow;
+    } on TimeoutException {
+      rethrow;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static bool _isShare(String path) => path.split('/').where((s) => s.isNotEmpty).length < 2;
 
   @override
@@ -59,10 +85,7 @@ class SmbVfs extends Vfs {
     final c = await _c;
     if (path == '/' || path.isEmpty) {
       return [
-        for (final s in await c.listShares())
-          if (s.name.toUpperCase() != r'IPC$')
-            Entry('/${s.name}', s.name, true, 0, 0,
-                hidden: s.name.endsWith(r'$')),
+        for (final s in await _disks(c)) Entry('/${s.netName}', s.netName, true, 0, 0, hidden: s.netName.endsWith(r'$')),
       ];
     }
     final f = await c.file(path.endsWith('/') ? path : '$path/');

@@ -12,6 +12,7 @@ import 'package:smb_connect/src/connect/smb_session.dart';
 import 'package:smb_connect/src/connect/smb_transport.dart';
 import 'package:smb_connect/src/connect/smb_tree.dart';
 import 'package:smb_connect/src/credentials.dart';
+import 'package:smb_connect/src/dcerpc/msrpc/msrpc_share_info1.dart';
 import 'package:smb_connect/src/dialect_version.dart';
 import 'package:smb_connect/src/smb/authentication_type.dart';
 import 'package:smb_connect/src/smb/file_entry.dart';
@@ -192,7 +193,8 @@ abstract class SmbConnect {
 
   Future<RandomAccessFile> open(SmbFile file, {FileMode mode = FileMode.read});
 
-  Future<List<SmbFile>> listShares();
+  /// What the server shares, with the kind and the remark of each.
+  Future<List<MsrpcShareInfo1>> shares();
 
   Future<List<SmbFile>> listFiles(SmbFile folder, [String wildcard = "*"]);
 

@@ -3,6 +3,7 @@
 tap.py TEXT, tap.py --hold TEXT, or tap.py --drag TEXT ONTO_TEXT
 tap.py --end TEXT taps near the right end of it, where a file has its menu.
 tap.py --last TEXT taps the last place that has it.
+tap.py --pin TEXT drags it to the left edge, which opens the sidebar, and drops it there.
 tap.py --see TEXT only checks that it is there.
 """
 import re
@@ -46,6 +47,10 @@ elif how == "--drag":
     steps = [(x1 + (x2 - x1) * i // 5, y1 + (y2 - y1) * i // 5) for i in range(1, 6)]
     moves = "; ".join(f"input motionevent MOVE {x} {y}" for x, y in steps)
     adb("shell", f"input motionevent DOWN {x1} {y1}; sleep 1; {moves}; sleep 0.5; input motionevent UP {x2} {y2}")
+elif how == "--pin":
+    x, y = map(int, at[0][:2])
+    adb("shell", f"input motionevent DOWN {x} {y}; sleep 1; input motionevent MOVE {x // 2} {y}; input motionevent MOVE 25 {y}; sleep 2; "
+                 "input motionevent MOVE 200 500; input motionevent MOVE 300 300; sleep 1; screencap -p /sdcard/pin.png; input motionevent UP 300 300")
 elif how == "--hold":
     adb("shell", "input", "swipe", *at[0][:2], *at[0][:2], "900")
 else:

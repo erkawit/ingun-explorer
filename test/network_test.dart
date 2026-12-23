@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ingun_explorer/core/drives.dart';
 import 'package:ingun_explorer/core/local_fs.dart';
 import 'package:ingun_explorer/core/peer.dart';
 import 'package:ingun_explorer/core/transfer.dart';
@@ -199,6 +200,52 @@ void main() {
   ConnSpec peer([String code = 'abcd2345']) =>
       ConnSpec(id: 'p', kind: ConnKind.peer, host: '127.0.0.1', port: server.port, password: code);
   test('IP transfer', () => roundTrip(peer(), '/'));
+
+  group('what a server offers', () {
+    Future<Map<String, bool?>> found(ConnSpec c, [String at = '/']) async {
+      final v = Vfs.open(c);
+      try {
+        return {for (final d in await findDrives(v, at)) '${d.kind.name} ${d.name} ${d.note}'.trim(): await canOpen(v, d)};
+      } finally {
+        await v.close();
+      }
+    }
+
+    test('SMB: shares with their remarks, and which of them open', () async {
+      final l = await found(smb());
+      expect(l.keys, ['share accounts Accounting only', 'share share', 'share รูปภาพ รูปถ่ายของครอบครัว', 'disk C:', 'disk D:', 'hidden backup\$']);
+      expect(l.values, [false, true, true, true, false, true]);
+      final guest = await found(smb()..user = ''..password = '');
+      expect(guest['share share'], isTrue);
+      expect(guest['disk C:'], isFalse);
+      await expectLater(found(smb()..password = 'no'), throwsA(isA<VfsException>()));
+    });
+
+    test('SMB: a share opens directly, also one with a Thai name', () async {
+      final v = Vfs.open(smb());
+      await v.mkdir('/รูปภาพ/เที่ยวทะเล');
+      expect([for (final d in await findDrives(v, '/รูปภาพ')) d.path], ['/รูปภาพ/เที่ยวทะเล']);
+      expect((await v.list('/')).map((e) => e.name), isNot(contains('printer')));
+      await v.close();
+    });
+
+    test('FTP: folders, and the one where the sign-in starts', () async {
+      final v = Vfs.open(ftp());
+      await v.mkdir('/ไดรฟ์ 1');
+      await v.close();
+      expect(await found(ftp()), containsPair('folder ไดรฟ์ 1', true));
+      final own = await found(ftp(tls: TlsMode.explicit));
+      expect(own.keys.first, 'home ftpu');
+      expect(own.keys, contains('folder home'));
+    });
+
+    test('IP transfer: folders of the shared folder', () async {
+      final v = Vfs.open(peer());
+      await v.mkdir('/งาน');
+      await v.close();
+      expect(await found(peer()), containsPair('folder งาน', true));
+    });
+  });
 
   for (final kind in [ProxyKind.socks5, ProxyKind.http]) {
     test('through ${kind.name} proxy', () async {

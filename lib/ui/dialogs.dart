@@ -4,12 +4,15 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/drives.dart';
 import '../core/native.dart';
 import '../core/rename.dart';
 import '../core/transfer.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
+import 'drives.dart';
+import 'drives_text.dart';
 
 /// Checks for name clashes, asks once, then queues the transfer.
 Future<void> sendFiles(BuildContext context, List<Entry> items, ConnSpec? from, ConnSpec? to, String dir,
@@ -264,11 +267,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
         _kindTick++;
       });
 
-  Future<void> _save(bool open) async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+  void _tidyHost() {
     c.host = c.host.trim();
     // People paste addresses like ftp://host:2121/ or 192.168.1.5:42042.
     final m = RegExp(r'^(?:(?:ftps?|smb|http)://|\\\\)?([^/:\\]+)(?::(\d+))?[/\\]?$').firstMatch(c.host);
@@ -276,6 +275,32 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
       c.host = m[1]!;
       if (m[2] != null) c.port = int.parse(m[2]!);
     }
+  }
+
+  /// Looks up what the server offers and connects straight to the choice.
+  Future<void> _find() async {
+    setState(() {
+      _tidyHost();
+      _port.text = '${c.port}';
+      _error = null;
+      _kindTick++;
+    });
+    final path = await pickDrive(context, c);
+    if (path == null || !mounted) return;
+    setState(() {
+      c.name = connectionName(c.name, widget.name.isEmpty ? c.host : widget.name, c.startPath, path);
+      c.startPath = path;
+      _kindTick++;
+    });
+    await _save(true);
+  }
+
+  Future<void> _save(bool open) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    _tidyHost();
     if (open) {
       final v = Vfs.open(c);
       try {
@@ -345,7 +370,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
             const SizedBox(height: 14),
             text(tr('name'), c.name, (v) => c.name = v),
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: text(tr('host'), c.host, (v) => c.host = v, type: TextInputType.url, hint: '192.168.1.10')),
+              Expanded(child: text(tr('host'), c.host, (v) => setState(() => c.host = v), type: TextInputType.url, hint: '192.168.1.10')),
               const SizedBox(width: 8),
               SizedBox(
                 width: 100,
@@ -360,7 +385,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
             if (!peer) text(tr('user'), c.user, (v) => c.user = v),
             text(tr(peer ? 'pairingCode' : 'password'), c.password, (v) => c.password = v, secret: !peer),
             if (c.kind == ConnKind.smb) text(tr('domain'), c.domain, (v) => c.domain = v),
-            if (!peer) text(tr('startFolder'), c.startPath, (v) => c.startPath = v.startsWith('/') ? v : '/$v'),
+            text(tr('startFolder'), c.startPath, (v) => c.startPath = v.startsWith('/') ? v : '/$v'),
             if (c.kind == ConnKind.ftp) ...[
               pick(tr('security'), c.tls, {TlsMode.none: tr('none'), TlsMode.explicit: tr('tlsExplicit'), TlsMode.implicit: tr('tlsImplicit')},
                   (v) => c.tls = v),
@@ -379,6 +404,11 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
                   controlAffinity: ListTileControlAffinity.leading,
                   title: Text(tr('oldServer')),
                   onChanged: (v) => setState(() => c.oldServer = v!)),
+            Padding(
+              padding: const EdgeInsets.only(top: 2, bottom: 16),
+              child: FilledButton.tonalIcon(
+                  onPressed: _busy || c.host.trim().isEmpty ? null : _find, icon: const Icon(Icons.manage_search, size: 20), label: Text(td('find'))),
+            ),
             pick(tr('adapter'), c.interfaceName, nics, (v) => c.interfaceName = v),
             Align(
               alignment: AlignmentDirectional.centerStart,

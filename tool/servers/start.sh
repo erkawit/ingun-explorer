@@ -5,7 +5,7 @@
 # conflict, so set VSFTPD to an unpacked vsftpd binary.
 set -e
 D=${1:-/tmp/ingun-servers}
-mkdir -p "$D"/{ftp,smb,state}
+mkdir -p "$D"/{ftp,smb,state,music}
 [ -f "$D/cert.pem" ] || openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost \
   -keyout "$D/key.pem" -out "$D/crt.pem" 2>/dev/null && cat "$D/key.pem" "$D/crt.pem" > "$D/cert.pem"
 cat > "$D/smb.conf" <<C
@@ -30,6 +30,25 @@ cat > "$D/smb.conf" <<C
   read only = no
   force user = root
   guest ok = yes
+[รูปภาพ]
+  comment = รูปถ่ายของครอบครัว
+  path = $D/music
+  read only = no
+  force user = root
+[C$]
+  path = $D/music
+[backup$]
+  path = $D/music
+[accounts]
+  comment = Accounting only
+  path = $D/music
+  valid users = root
+[D$]
+  path = $D/music
+  valid users = root
+[printer]
+  path = $D/state
+  printable = yes
 C
 id ingun >/dev/null 2>&1 || useradd -M -s /usr/sbin/nologin ingun
 printf 'secret\nsecret\n' | smbpasswd -c "$D/smb.conf" -a -s ingun
