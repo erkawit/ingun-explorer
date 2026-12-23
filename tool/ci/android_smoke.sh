@@ -45,6 +45,11 @@ adb shell rm "'$D/Report 1.zip'"; sleep 3
 tap --drag 'Report 2.pdf' Box; tap ย้ายมาที่นี่; sleep 2
 adb shell ls $D/Box | grep -qxF 'Report 2.pdf'
 ! has 'Report 2.pdf'
+# A folder dragged to the left edge, where the sidebar opens to pin it.
+tap --pin Box; adb pull /sdcard/pin.png shots/14-pin-drag.png; adb shell rm /sdcard/pin.png
+tap --see 'เลิกปักหมุด'; shot 14-pinned
+adb shell ls $D | grep -qxF Box
+tap Box; tap --see 'Report 2.pdf'; adb shell input keyevent BACK; sleep 2
 for e in pdf docx; do tap --hold sample.$e; tap ดูด่วน; shot 11-$e 5; adb shell input keyevent BACK; sleep 1; tap ยกเลิก; done
 # A file's menu starts with the app that opens it; another can be chosen for good.
 tap --end cover.png; tap --see 'เปิดด้วยโปรแกรมอื่น'; shot 13-open-menu

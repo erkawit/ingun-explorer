@@ -17,6 +17,7 @@ import 'delete.dart';
 import 'dialogs.dart';
 import 'nearby.dart';
 import 'open_with.dart';
+import 'pin_text.dart';
 import 'drag.dart';
 import 'eject.dart';
 import 'preview.dart';
@@ -57,6 +58,11 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
   PopupMenuItem<VoidCallback> entry(Widget child, VoidCallback f) => PopupMenuItem(value: f, height: touchUi ? 46 : 34, child: child);
   PopupMenuItem<VoidCallback> item(String label, IconData icon, VoidCallback f, {String? keys, Color? color}) =>
       entry(row(label, Icon(icon, size: 18, color: color ?? faint), keys), f);
+  PopupMenuItem<VoidCallback> pinItem(String path) => app.isPinned(pane.conn, path)
+      ? item(tp('unpin'), Icons.push_pin, () => app.unpin(pane.conn, path))
+      : item(tp('pin'), Icons.push_pin_outlined, () {
+          if (app.pin(pane.conn, [path])) app.say(tp('done'));
+        });
   final f = await showMenu<VoidCallback>(
     context: context,
     position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
@@ -80,6 +86,7 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
             if (!tab.dual) app.toggleDual();
             unawaited((identical(tab.left, pane) ? tab.right : tab.left).go(pane.conn, one.path));
           }),
+        if (one.isDir && app.canPin(pane.conn)) pinItem(one.path),
         item(tr('quickLook'), Icons.visibility_outlined, () => quickLook(context, pane), keys: 'Space'),
         const PopupMenuDivider(),
       ],
@@ -108,6 +115,7 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
         item(tr('newFolder'), Icons.create_new_folder_outlined, () => newFolderIn(context, pane), keys: 'Ctrl+Shift+N'),
         item(tr('selectAll'), Icons.select_all, pane.selectAll, keys: 'Ctrl+A'),
         item(tr('refresh'), Icons.refresh, pane.refresh, keys: 'Ctrl+R'),
+        if (app.canPin(pane.conn)) pinItem(pane.path),
       ],
     ],
   );

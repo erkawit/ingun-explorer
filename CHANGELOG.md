@@ -11,6 +11,7 @@
 - **Eject and disconnect:** a button beside USB sticks, external disks, memory cards and discs removes them safely, and one beside network drives and open SMB, FTP and IP connections disconnects them. Saved connections stay in the list. If something still uses a drive, the app says so. Android ejects drives only in its own settings, so the button opens them. Drives also appear and disappear in the app by themselves.
 - **Delete, or delete permanently:** both are in the menu, and both ask first. A permanent delete lists what will go, waits five seconds and needs a tick; Enter does not confirm it. Each one is recorded on this device only, under "Permanent deletion history" in the settings.
 - **Folders stay up to date:** a file that another program makes just while the folder is being read no longer stays out of the list.
+- **Pin folders to the sidebar:** drag a folder onto the sidebar, from the app or from another program, and it stays there. Drag pins to reorder them; the pin on the right removes one. On a phone, drag the folder to the left edge and the sidebar opens. Folders on saved servers can be pinned too.
 - **Lighter:** the list of file names for the search is brought up to date slowly in the background, and programs that write many files no longer keep the app busy.
 
 # IngUn Explorer 1.2.0

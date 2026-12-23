@@ -54,14 +54,7 @@ class Pane extends ChangeNotifier {
   Vfs get vfs => app.vfs(conn);
   bool sameFs(Pane o) => conn?.id == o.conn?.id;
 
-  String get title {
-    if (isHome) return tr('thisDevice');
-    if (conn != null && (path == '/' || path.isEmpty)) return conn!.label;
-    final v = app.volumes.where((v) => v.path == path && conn == null).firstOrNull;
-    if (v != null) return v.label;
-    final b = conn == null ? p.basename(path) : path.split('/').where((s) => s.isNotEmpty).last;
-    return b.isEmpty ? path : b;
-  }
+  String get title => isHome ? tr('thisDevice') : app.folderName(conn, path);
 
   List<Entry> get selection => [for (final e in entries) if (selected.contains(e.path)) e];
 
@@ -307,6 +300,13 @@ class Undoable {
   final Future<void> Function() undo, redo;
 }
 
+/// A folder kept in the sidebar, on this device or on a saved connection.
+class Pin {
+  const Pin(this.conn, this.path);
+  final ConnSpec? conn;
+  final String path;
+}
+
 class FileClip {
   FileClip(this.entries, this.conn, this.cut);
   final List<Entry> entries;
@@ -340,6 +340,7 @@ class AppState extends ChangeNotifier {
   Map<String, String> places = {};
   final search = SearchService();
   FileClip? clip;
+  final pins = <Pin>[];
 
   final jobs = <TransferJob>[];
   final _undo = <Undoable>[], _redo = <Undoable>[];
@@ -426,6 +427,77 @@ class AppState extends ChangeNotifier {
     unawaited(search.start(roots, p.join(dataDir, 'names.idx')));
   }
 
+  /// What a folder is called where only its name is shown.
+  String folderName(ConnSpec? conn, String path) {
+    if (conn != null && (path == '/' || path.isEmpty)) return conn.label;
+    final v = volumes.where((v) => v.path == path && conn == null).firstOrNull;
+    if (v != null) return v.label;
+    final b = conn == null ? p.basename(path) : path.split('/').where((s) => s.isNotEmpty).last;
+    return b.isEmpty ? path : b;
+  }
+
+  // ---- pinned folders
+
+  static p.Context _paths(ConnSpec? c) => c == null ? p.context : p.posix;
+
+  int _pinAt(ConnSpec? c, String path) => pins.indexWhere((x) => x.conn?.id == c?.id && _paths(c).equals(x.path, path));
+  bool isPinned(ConnSpec? c, String path) => _pinAt(c, path) >= 0;
+
+  /// A folder on a connection that is not saved could not be opened again.
+  bool canPin(ConnSpec? c) => c == null || connections.any((x) => x.id == c.id);
+
+  /// Pins folders below the ones already there; false if all of them were.
+  bool pin(ConnSpec? c, Iterable<String> paths) {
+    if (!canPin(c)) return false;
+    final before = pins.length;
+    for (final x in paths) {
+      if (!isPinned(c, x)) pins.add(Pin(c, x));
+    }
+    if (pins.length == before) return false;
+    saveSoon();
+    notifyListeners();
+    return true;
+  }
+
+  void unpin(ConnSpec? c, String path) {
+    final i = _pinAt(c, path);
+    if (i >= 0) change(() => pins.removeAt(i));
+  }
+
+  void movePin(int from, int to) => change(() => pins.insert(to, pins.removeAt(from)));
+
+  /// Keeps pins on folders that this app renamed or moved, and on those inside.
+  void _repin(List<(String, String)> pairs, ConnSpec? from, ConnSpec? to) {
+    if (!canPin(to)) return;
+    final a = _paths(from), b = _paths(to);
+    var changed = false;
+    for (var i = 0; i < pins.length; i++) {
+      final x = pins[i];
+      if (x.conn?.id != from?.id) continue;
+      for (final (old, now) in pairs) {
+        if (!a.equals(old, x.path) && !a.isWithin(old, x.path)) continue;
+        final rest = a.relative(x.path, from: old);
+        pins[i] = Pin(to, rest == '.' ? now : b.joinAll([now, ...a.split(rest)]));
+        changed = true;
+        break;
+      }
+    }
+    if (changed) {
+      _dropTwins();
+      saveSoon();
+      notifyListeners();
+    }
+  }
+
+  /// One pin a folder: a folder may take the place of another that was pinned.
+  void _dropTwins() {
+    final all = [...pins];
+    pins.clear();
+    for (final x in all) {
+      if (!isPinned(x.conn, x.path)) pins.add(x);
+    }
+  }
+
   // ---- persistence
 
   File get _file => File(p.join(dataDir, 'ingun.json'));
@@ -449,6 +521,7 @@ class AppState extends ChangeNotifier {
       'connections': [
         for (final c in connections) {...c.toJson(), 'secret': _secrets[c.id]?.$1 ?? '', 'proxySecret': _secrets[c.id]?.$2 ?? ''}
       ],
+      'pins': [for (final x in pins) {'c': x.conn?.id, 'p': x.path}],
       'workspace': workspace,
       'workspaces': [
         for (final w in workspaces)
@@ -504,6 +577,11 @@ class AppState extends ChangeNotifier {
         s.proxyPassword = await Native.unprotect(c['proxySecret'] as String);
         connections.add(s);
       }
+      for (final x in (j['pins'] as List? ?? const []).cast<Map<String, dynamic>>()) {
+        final c = connections.where((c) => c.id == x['c']).firstOrNull;
+        if (x['c'] == null || c != null) pins.add(Pin(c, x['p'] as String));
+      }
+      _dropTwins();
       Pane pane(Map<String, dynamic> x) {
         final id = x['c'] as String?;
         final c = connections.where((c) => c.id == id).firstOrNull;
@@ -732,6 +810,7 @@ class AppState extends ChangeNotifier {
 
   void removeConnection(ConnSpec c) {
     connections.removeWhere((x) => x.id == c.id);
+    pins.removeWhere((x) => x.conn?.id == c.id);
     _secrets.remove(c.id);
     unawaited(_vfs.remove(c.id)?.close());
     for (final w in workspaces) {
@@ -793,6 +872,7 @@ class AppState extends ChangeNotifier {
       if (to == null) search.added(b, FileSystemEntity.isDirectorySync(b));
     }
     refreshWhere(to, {dest});
+    if (move) _repin(r.pairs, from, to);
     if (move) refreshWhere(from, {for (final e in src) vfs(from).parent(e.path)});
     if (r.errors.isNotEmpty) say(r.errors.first);
     if (record && r.clean && r.pairs.isNotEmpty) _recordTransfer(r.pairs, from, to, move);
@@ -903,8 +983,13 @@ class AppState extends ChangeNotifier {
 
   Future<bool> rename(Pane at, List<(String, String)> pairs) async {
     final conn = at.conn;
+    Future<void> run(List<(String, String)> x) async {
+      await renameAll(vfs(conn), x);
+      _repin(x, conn, conn);
+    }
+
     try {
-      await renameAll(vfs(conn), pairs);
+      await run(pairs);
     } catch (e) {
       say(describeError(e));
       return false;
@@ -914,8 +999,7 @@ class AppState extends ChangeNotifier {
         search.added(b, FileSystemEntity.isDirectorySync(b));
       }
     }
-    _record(Undoable('${tr('rename')} (${pairs.length})', () => renameAll(vfs(conn), [for (final (a, b) in pairs) (b, a)]),
-        () => renameAll(vfs(conn), pairs)));
+    _record(Undoable('${tr('rename')} (${pairs.length})', () => run([for (final (a, b) in pairs) (b, a)]), () => run(pairs)));
     await at.refresh(quiet: true, select: pairs.first.$2);
     return true;
   }
