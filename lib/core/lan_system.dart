@@ -6,17 +6,19 @@ import 'dart:isolate';
 import 'package:ffi/ffi.dart';
 
 import 'lan_scan.dart';
+import 'native.dart';
 
 /// The questions about the network that only the operating system can answer.
 class LanSystem {
   const LanSystem();
 
-  /// Android 10 and newer keep hardware addresses from apps.
-  static bool get hidesMac => Platform.isAndroid;
+  /// Android 10 and newer, and iOS, keep hardware addresses from apps.
+  static bool get hidesMac => Platform.isAndroid || Platform.isIOS;
 
   /// Milliseconds until [ip] answers a ping, or null.
   Future<double?> ping(String ip) async {
     if (Platform.isWindows) return _winPing(ip);
+    if (Platform.isIOS) return Native.ping(ip);
     try {
       final r = await Process.run(
         Platform.isMacOS ? '/sbin/ping' : (Platform.isAndroid ? '/system/bin/ping' : 'ping'),

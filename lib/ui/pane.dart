@@ -18,6 +18,7 @@ import 'dialogs.dart';
 import 'nearby.dart';
 import 'open_with.dart';
 import 'pin_text.dart';
+import 'place_text.dart';
 import 'drag.dart';
 import 'eject.dart';
 import 'preview.dart';
@@ -25,7 +26,7 @@ import 'share.dart';
 import 'theme.dart';
 import 'keys.dart';
 
-final bool touchUi = Platform.isAndroid;
+final bool touchUi = Platform.isAndroid || Platform.isIOS;
 
 /// Opens a folder, or a file in its usual program or the one called [using].
 Future<void> openEntry(BuildContext context, Pane pane, Entry e, {String? using}) async {
@@ -593,7 +594,9 @@ class PathBarState extends State<PathBar> {
           const SizedBox(width: 4),
           nav(Icons.arrow_back, tr('back'), pane.canBack ? pane.back : null),
           nav(Icons.arrow_forward, tr('forward'), pane.canForward ? pane.forward : null),
-        ],
+        ] else if (Platform.isIOS)
+          // Android has its own way back.
+          nav(Icons.arrow_back, tr('back'), pane.canBack ? pane.back : null),
         nav(Icons.arrow_upward, tr('up'), pane.isHome ? null : pane.up),
         Expanded(
           child: _edit
@@ -702,6 +705,7 @@ class HomeView extends StatelessWidget {
             card(volumeIcon(v), v.label,
                 v.total == 0 ? null : tr('freeOf', [formatSize(v.free), formatSize(v.total)]), () => pane.go(null, v.path),
                 fill: v.total == 0 ? null : 1 - v.free / v.total, drop: (null, v.path), trailing: canEject(v) ? EjectButton(v) : null),
+          if (Platform.isIOS) card(Icons.create_new_folder_outlined, tf('add'), tf('help'), addPlace),
         ]),
       ],
       if (app.places.isNotEmpty) ...[

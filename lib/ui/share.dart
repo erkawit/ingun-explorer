@@ -16,6 +16,7 @@ import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
 import 'keys.dart';
+import 'pane.dart' show touchUi;
 import 'share_text.dart';
 
 ShareAccounts get shareAccounts => ShareAccounts.of(app.dataDir);
@@ -263,7 +264,9 @@ Future<bool> _handTo(BuildContext context, ShareApp to, List<String> files) asyn
   }
 }
 
-String _download(ShareApp a) => Platform.isAndroid
+String _download(ShareApp a) => Platform.isIOS
+    ? 'https://apps.apple.com/app/${a == ShareApp.line ? 'id443904275' : 'id686449807'}'
+    : Platform.isAndroid
     ? 'https://play.google.com/store/apps/details?id=${a == ShareApp.line ? 'jp.naver.line.android' : 'org.telegram.messenger'}'
     : a == ShareApp.line
         ? 'https://www.line.me/en/'
@@ -665,7 +668,7 @@ class _MailDialogState extends State<_MailDialog> {
               ),
               if (typed) ...[
                 const SizedBox(height: 8),
-                TextField(controller: _to, enabled: !_busy, autofocus: !Platform.isAndroid, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: ts('to'))),
+                TextField(controller: _to, enabled: !_busy, autofocus: !touchUi, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: ts('to'))),
                 if (shareAccounts.recent.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),

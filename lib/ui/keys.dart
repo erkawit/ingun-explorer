@@ -2,11 +2,14 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-/// The key that starts shortcuts: Command on a Mac, Ctrl elsewhere.
-bool get commandDown => Platform.isMacOS ? HardwareKeyboard.instance.isMetaPressed : HardwareKeyboard.instance.isControlPressed;
+/// Macs, and iPads with a keyboard.
+final bool appleKeys = Platform.isMacOS || Platform.isIOS;
+
+/// The key that starts shortcuts: Command on Apple's systems, Ctrl elsewhere.
+bool get commandDown => appleKeys ? HardwareKeyboard.instance.isMetaPressed : HardwareKeyboard.instance.isControlPressed;
 
 /// Writes 'Ctrl+Shift+N' the way this system's own menus do.
-String keysText(String s) => Platform.isMacOS
+String keysText(String s) => appleKeys
     ? s
         .replaceAll(RegExp(r'^Shift\+Del$'), '⌥⌘⌫')
         .replaceAll('Ctrl+', '⌘')

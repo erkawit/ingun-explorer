@@ -1,0 +1,51 @@
+# Sends the iPhone and iPad app to TestFlight. Started by hand; README.md tells
+# which secrets it needs.
+name: TestFlight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: testflight
+
+jobs:
+  send:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
+    steps:
+      - name: Look for the secrets
+        env: { KEY: '${{ secrets.APPLE_API_KEY }}' }
+        run: |
+          for v in TEAM KEY_ID ISSUER KEY; do [ -n "${!v}" ] || { echo "::error::A secret is missing ($v); see README.md"; exit 1; }; done
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.p8"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with: { flutter-version: 3.50.4, cache: true }
+      - run: flutter pub get
+      # Apple wants a higher number each time.
+      - run: bash tool/ios_archive.sh ${{ github.run_number }}
+      - name: Sign and send
+        run: |
+          cat > "$RUNNER_TEMP/export.plist" <<P
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          P
+          xcodebuild -exportArchive -archivePath build/ios/IngUn.xcarchive -exportPath build/ios/out \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/key.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/key.p8"

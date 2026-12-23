@@ -354,4 +354,25 @@ void main() {
     expect(Trash.has(Directory.systemTemp.path), isTrue);
     expect(Trash.has(r'\\localhost\C$\Users'), isFalse);
   }, skip: !Platform.isWindows);
+
+  test('settings follow the app when iOS moves its folder', () {
+    const a = '/var/mobile/Containers/Data/Application/AAAA', b = '/var/mobile/Containers/Data/Application/BBBB';
+    const other = '/private/var/mobile/Containers/Shared/AppGroup/CCCC/File Provider Storage/x';
+    expect(AppState.moved('{"p":"$a/Documents/x","q":"/private$a/Documents","r":"$other"}', '$a/Library/Application Support', '$b/Library/Application Support'),
+        '{"p":"$b/Documents/x","q":"/private$b/Documents","r":"$other"}');
+  });
+
+  test('the trash follows its folder', () async {
+    if (Platform.isWindows || Platform.isMacOS) return;
+    final a = Directory(p.join(tmp.path, 'a'))..createSync();
+    File(p.join(a.path, 'x.txt')).writeAsStringSync('x');
+    Trash.volumes = [a.path];
+    await Trash.put([p.join(a.path, 'x.txt')]);
+    final b = a.renameSync(p.join(tmp.path, 'b')).path;
+    Trash.volumes = [b];
+    final t = (await Trash.list()).single;
+    expect(t.original, p.join(b, 'x.txt'));
+    await Trash.restore(t);
+    expect(File(p.join(b, 'x.txt')).readAsStringSync(), 'x');
+  });
 }

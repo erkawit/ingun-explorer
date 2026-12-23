@@ -501,7 +501,7 @@ class CopyEngine {
           final before = counted;
           final ok = await winCopy(longPath(f.src.path), longPath(tmp), cancelFlag, (done) => count(before + done - counted));
           if (!ok) throw _Cancelled();
-        } else if (Platform.isMacOS && macClone(f.src.path, tmp)) {
+        } else if ((Platform.isMacOS || Platform.isIOS) && macClone(f.src.path, tmp)) {
           count(f.src.size);
         } else if (f.src.size < 8 * 1024 * 1024) {
           // The system copies small files without passing them through us.

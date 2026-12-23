@@ -19,6 +19,7 @@ import '../state.dart';
 import 'delete.dart';
 import 'delete_text.dart';
 import 'dialogs.dart';
+import 'pane.dart' show touchUi;
 import 'share.dart';
 import 'share_text.dart';
 import 'theme.dart';
@@ -516,7 +517,7 @@ class _SearchBoxState extends State<_SearchBox> {
                         final h = _hits[i];
                         final (ic, col) = iconFor(Entry(h.path, h.name, h.isDir, h.size, h.modified), cs);
                         return Material(
-                          color: i == _cursor && !Platform.isAndroid ? cs.primary.withValues(alpha: 0.14) : Colors.transparent,
+                          color: i == _cursor && !touchUi ? cs.primary.withValues(alpha: 0.14) : Colors.transparent,
                           child: ListTile(
                             dense: true,
                             leading: Icon(ic, color: col),

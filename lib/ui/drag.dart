@@ -12,6 +12,7 @@ import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
 import 'dialogs.dart';
+import 'pane.dart' show touchUi;
 
 /// Files being dragged inside the app.
 class DragFiles {
@@ -134,7 +135,7 @@ class _DropZoneState extends State<DropZone> {
 /// keys there; on a phone,
 /// which has no such keys, it asks.
 Future<void> dropFiles(BuildContext context, DragFiles d, ConnSpec? to, String dir, {bool? move}) async {
-  if (Platform.isAndroid) {
+  if (touchUi) {
     move = await showDialog<bool>(
       context: context,
       builder: (c) => SimpleDialog(
@@ -275,7 +276,7 @@ class _FileDragState extends State<FileDrag> {
         ),
       );
     });
-    if (Platform.isAndroid) {
+    if (touchUi) {
       return LongPressDraggable<DragFiles>(
         data: widget.files(),
         dragAnchorStrategy: pointerDragAnchorStrategy,

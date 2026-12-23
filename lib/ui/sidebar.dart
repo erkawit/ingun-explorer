@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
@@ -15,6 +16,7 @@ import 'lan_text.dart';
 import 'nearby.dart';
 import 'pane.dart';
 import 'pin_text.dart';
+import 'place_text.dart';
 import 'sheets.dart';
 
 /// Workspaces, vertical tabs, places and connections. The same column serves
@@ -135,6 +137,14 @@ class Sidebar extends StatelessWidget {
           for (final e in app.places.entries) _Row(icon: placeIcon(e.key), label: tr(e.key), onTap: () => _go(null, e.value), drop: () => (null, e.value)),
           for (final v in app.volumes)
             _Row(icon: volumeIcon(v), label: v.label, onTap: () => _go(null, v.path), drop: () => (null, v.path), trailing: canEject(v) ? EjectButton(v) : null),
+          if (Platform.isIOS)
+            _Row(
+                icon: Icons.create_new_folder_outlined,
+                label: tf('add'),
+                onTap: () {
+                  onPick?.call();
+                  unawaited(addPlace());
+                }),
           _Row(
               icon: Icons.delete_outline,
               label: tr(Platform.isWindows ? 'recycleBin' : 'trash'),

@@ -410,6 +410,16 @@ class AppState extends ChangeNotifier {
         if (Directory(d).existsSync()) places[k] = d;
       }
     }
+    if (Platform.isIOS && volumes.isNotEmpty) {
+      // Inside the app's own folder, which the Files app shows too.
+      final d = p.join(volumes.first.path, 'Downloads');
+      try {
+        Directory(d).createSync();
+        places['downloads'] = d;
+      } on FileSystemException catch (e) {
+        debugPrint('downloads: $e');
+      }
+    }
     Trash.volumes = [for (final v in volumes) v.path];
     notifyListeners();
   }
@@ -423,7 +433,7 @@ class AppState extends ChangeNotifier {
         : Platform.isMacOS
         // The system disk itself holds little a person looks for by name.
         ? [?places['home'], ?places['applications'], for (final v in volumes) if (v.path != '/') v.path]
-        : [for (final v in volumes) if (v.total > 0 || Platform.isAndroid) v.path];
+        : [for (final v in volumes) if (v.total > 0 || Platform.isAndroid || Platform.isIOS) v.path];
     unawaited(search.start(roots, p.join(dataDir, 'names.idx')));
   }
 
@@ -513,6 +523,7 @@ class AppState extends ChangeNotifier {
   Future<void> save() async {
     Map<String, Object?> pane(Pane x) => {'c': x.conn?.id, 'p': x.path};
     final j = {
+      if (Platform.isIOS) 'at': dataDir,
       'theme': theme.name, 'textScale': textScale, 'bold': bold, 'language': language, 'hidden': showHidden,
       'grid': grid, 'preview': preview, 'previewPart': previewPart, 'sidebar': sidebar, 'sort': sort.name, 'desc': sortDesc,
       'share': {'folder': shareFolder, 'downloadOnly': shareReadOnly, 'port': sharePort}, 'markForeign': markForeign, 'openWith': openers,
@@ -540,10 +551,21 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// iOS gives the app's folder another name with every update, so the paths
+  /// in saved settings have to follow.
+  @visibleForTesting
+  static String moved(String text, String from, String to) {
+    String home(String dir) => dir.split('/Library/').first;
+    return text.replaceAll('${home(from)}/', '${home(to)}/');
+  }
+
   Future<void> _read() async {
     Map<String, dynamic> j;
     try {
-      j = jsonDecode(await _file.readAsString()) as Map<String, dynamic>;
+      final text = await _file.readAsString();
+      j = jsonDecode(text) as Map<String, dynamic>;
+      final at = j['at'];
+      if (at is String && at != dataDir) j = jsonDecode(moved(text, at, dataDir)) as Map<String, dynamic>;
     } catch (_) {
       return;
     }
@@ -827,6 +849,20 @@ class AppState extends ChangeNotifier {
   Future<void> startSharing() async {
     if (shareFolder.isEmpty) shareFolder = places['downloads'] ?? places['home'] ?? volumes.first.path;
     shareCode = PeerServer.newCode();
+    await _openServer();
+  }
+
+  /// iOS closes what was open while the app was suspended.
+  Future<void> wake() async {
+    await volumesChanged();
+    await share.wake();
+    final s = server;
+    if (s == null || await CloudShare.answers(s.port)) return;
+    await s.stop();
+    if (identical(s, server)) await _openServer();
+  }
+
+  Future<void> _openServer() async {
     if (deviceName.isEmpty) deviceName = await Native.deviceName();
     final s = PeerServer(root: shareFolder, code: shareCode, deviceName: deviceName, port: sharePort, readOnly: shareReadOnly, mark: markForeign);
     try {
@@ -834,6 +870,7 @@ class AppState extends ChangeNotifier {
       server = s;
       notice();
     } catch (e) {
+      server = null;
       say(describeError(e));
     }
     saveSoon();
@@ -898,7 +935,7 @@ class AppState extends ChangeNotifier {
 
   int _lastNotice = 0;
   void notice() {
-    if (!Platform.isAndroid) return;
+    if (!Platform.isAndroid && !Platform.isIOS) return;
     final act = jobs.where((j) => j.active).toList();
     final now = DateTime.now().millisecondsSinceEpoch;
     if (act.isNotEmpty && now - _lastNotice < 1000) return;

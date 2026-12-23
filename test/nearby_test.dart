@@ -332,4 +332,16 @@ void main() {
     q.close();
     await hidden.stop();
   });
+
+  test('without broadcasts it asks address by address', () async {
+    final own = [for (final a in await localAddresses()) if (NearbyService(id: DeviceId.create(), name: '', system: '', folder: () => '').mayTell(InternetAddress(a))) a];
+    if (own.isEmpty) return markTestSkipped('no local network here');
+    final x = NearbyService(id: DeviceId.create(), name: 'X', system: 'ios', folder: () => '${t.path}/in', around: () async => [own.first]);
+    await x.start();
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    // Its own question came back to it, and it answered.
+    expect(x.answered, 1);
+    expect(x.devices, isEmpty);
+    await x.stop();
+  });
 }

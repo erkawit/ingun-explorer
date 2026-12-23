@@ -63,6 +63,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s != AppLifecycleState.resumed) return;
     unawaited(_checkAccess());
+    if (Platform.isIOS) unawaited(app.wake());
     // Back from the settings, where drives are ejected.
     if (Platform.isAndroid && _access) unawaited(app.volumesChanged());
   }
@@ -117,7 +118,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   VoidCallback? _command(LogicalKeyboardKey key, bool ctrl, bool shift, bool alt, Pane pane) {
     // Command+Tab, Command+H and Command+Up mean something else on a Mac.
-    if (Platform.isMacOS) {
+    if (appleKeys) {
       if (key == LogicalKeyboardKey.tab && HardwareKeyboard.instance.isControlPressed) {
         return () => app.showTab((app.ws.active + (shift ? -1 : 1)) % app.ws.tabs.length);
       }
@@ -498,7 +499,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 child: Text('${tr('sortBy')}: ${tr(l)}')),
           CheckedPopupMenuItem(value: () => app.setView(() => app.showHidden = !app.showHidden), checked: app.showHidden, child: Text(tr('hiddenFiles'))),
           const PopupMenuDivider(),
-          PopupMenuItem(value: Native.secondWindow, child: Text(tr('secondWindow'))),
+          if (!Platform.isIOS) PopupMenuItem(value: Native.secondWindow, child: Text(tr('secondWindow'))),
           PopupMenuItem(value: () => showNearby(context, files: app.pane.selection, from: app.pane.conn), child: const Text('CloudShare')),
           PopupMenuItem(value: () => showShare(context), child: Text(tr('ipTransfer'))),
           PopupMenuItem(value: () => showLanScan(context), child: Text(tl('scan'))),

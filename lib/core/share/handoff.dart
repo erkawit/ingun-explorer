@@ -41,6 +41,8 @@ class Handoff {
         _ => Handed.missing,
       };
     }
+    // iOS names no single app; its share window has them all.
+    if (Platform.isIOS) return await system(paths) ? Handed.chooser : Handed.missing;
     await Native.setClipboardFiles(paths, false);
     if (Platform.isMacOS) return await _call<bool>('openApp', {'app': app.name}) ?? false ? Handed.paste : Handed.missing;
     if (Platform.isWindows) return _windows(app, paths);

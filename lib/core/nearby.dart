@@ -19,7 +19,7 @@ class NearbyDevice {
   NearbyDevice({required this.fingerprint, required this.name, required this.system, required this.port, required this.addresses, this.hosting = 0, this.radio});
   final String fingerprint, name;
 
-  /// windows, macos, android or linux.
+  /// windows, macos, android, ios or linux.
   final String system;
   final int port;
   List<String> addresses;
@@ -118,13 +118,18 @@ enum SendStep { asking, linking }
 /// same four digits. The sender commits to its half of the digits before it
 /// sees the other half, so someone in between cannot try until they match.
 class NearbyService {
-  NearbyService({required this.id, required this.name, required this.system, required this.folder, this.radio, this.mark});
+  NearbyService({required this.id, required this.name, required this.system, required this.folder, this.radio, this.mark, this.around});
   final DeviceId id;
   final String name, system;
 
   /// Whether to note on files that arrive that they are foreign.
   final bool Function()? mark;
   final Radio? radio;
+
+  /// The addresses to ask one by one, on a system that neither sends nor hears
+  /// broadcasts: iOS keeps those for apps with a permit from Apple. Null where
+  /// broadcasts work.
+  final Future<List<String>> Function()? around;
 
   /// Where received files go.
   final String Function() folder;
@@ -193,7 +198,7 @@ class NearbyService {
 
   Future<void> _listen() async {
     try {
-      final ear = await RawDatagramSocket.bind(InternetAddress.anyIPv4, beaconPort, reuseAddress: true, reusePort: Platform.isMacOS || Platform.isLinux);
+      final ear = await RawDatagramSocket.bind(InternetAddress.anyIPv4, beaconPort, reuseAddress: true, reusePort: Platform.isMacOS || Platform.isIOS || Platform.isLinux);
       _ear = ear;
       ear.listen((e) {
         if (e != RawSocketEvent.read) return;
@@ -230,7 +235,11 @@ class NearbyService {
   }
 
   Future<void> _tick(bool beacon) async {
-    if (beacon && _visible) await _announce();
+    if (beacon && around != null) {
+      unawaited(_goAround());
+    } else if (beacon && _visible) {
+      await _announce();
+    }
     final o = _open;
     if (o != null && DateTime.now().difference(o._heard) > (o._yes == true ? _patience : const Duration(seconds: 12))) _close(o);
     final old = DateTime.now().subtract(const Duration(seconds: 14));
@@ -277,7 +286,10 @@ class NearbyService {
     if (!_enter(code, mine: false, await radio?.join(_roomNet(code)) ?? false)) return false;
     for (var i = 0; i < 50 && room != null; i++) {
       if (devices.isNotEmpty) return true;
-      if (i % 4 == 0) unawaited(_announce());
+      if (i % 4 == 0) {
+        _round = 0;
+        unawaited(around == null ? _announce() : _goAround());
+      }
       await Future<void>.delayed(const Duration(milliseconds: 500));
     }
     await closeRoom();
@@ -337,6 +349,37 @@ class NearbyService {
       } catch (_) {}
     }
   }
+
+  int _round = 0;
+
+  /// Without broadcasts: looks at each address now and then, and keeps in touch
+  /// with the devices that were found. Asking one makes it tell about itself.
+  Future<void> _goAround() async {
+    final round = _round++;
+    for (final d in devices.values.toList()) {
+      final a = d.addresses.firstOrNull;
+      if (a == null) continue;
+      if (_visible) await _announce(to: InternetAddress(a));
+      ask(a);
+    }
+    if (round % 6 != 0) return;
+    for (final (i, a) in (await around!()).indexed) {
+      if (!running) return;
+      ask(a);
+      if (i % 32 == 31) await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+  }
+
+  /// Every other address of the Wi-Fi this device is on. Mobile networks are
+  /// left alone.
+  static Future<List<String>> wifiAddresses() async => [
+        for (final i in await NetworkInterface.list(type: InternetAddressType.IPv4))
+          if (i.name.startsWith('en') || i.name.startsWith('bridge'))
+            for (final a in i.addresses)
+              if (!a.isLoopback)
+                for (var n = 1; n < 255; n++)
+                  if ('${a.address.substring(0, a.address.lastIndexOf('.'))}.$n' case final x when x != a.address) x
+      ];
 
   final _told = <String, DateTime>{};
 

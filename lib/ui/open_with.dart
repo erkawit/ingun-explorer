@@ -10,6 +10,7 @@ import '../i18n.dart';
 import '../state.dart';
 import 'open_with_text.dart';
 import 'pane.dart';
+import 'share.dart';
 
 export 'open_with_text.dart' show to;
 
@@ -64,6 +65,8 @@ class _UsualAppState extends State<UsualApp> {
 
 /// Lets the person pick a program for [e], this once or for its file type.
 Future<void> chooseApp(BuildContext context, Pane pane, Entry e) async {
+  // iOS does not tell which apps there are, but its share window lists them.
+  if (Platform.isIOS) return shareOther(context, pane);
   final r = await showDialog<(String, bool)>(context: context, builder: (_) => AppChooser(entry: e));
   if (r == null) return;
   final (id, always) = r;

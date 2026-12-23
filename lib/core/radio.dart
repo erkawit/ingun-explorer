@@ -44,8 +44,8 @@ abstract class Radio {
   /// Undoes [host], [open] and [join].
   Future<void> leave();
 
-  /// Mac to Mac: a direct link without any network. Returns a local port that
-  /// leads to the other Mac.
+  /// Between two Apple devices: a direct link without any network. Returns a
+  /// local port that leads to the other one.
   Future<int?> tunnel(String name);
 
   /// Tells the system which local port incoming direct links lead to.
@@ -75,7 +75,8 @@ class NativeRadio extends Radio {
   }
 
   static const _ch = MethodChannel('ingun/radio');
-  static bool get supported => Platform.isWindows || Platform.isAndroid || Platform.isMacOS;
+  static bool get supported => Platform.isWindows || Platform.isAndroid || _apple;
+  static final bool _apple = Platform.isMacOS || Platform.isIOS;
 
   static RadioState _state(Object? s) => RadioState.values.asNameMap()[s] ?? RadioState.missing;
 
@@ -120,9 +121,9 @@ class NativeRadio extends Radio {
   @override
   Future<void> leave() => _ask('leave');
   @override
-  Future<int?> tunnel(String name) async => Platform.isMacOS ? await _ask<int>('tunnel', {'name': name}) : null;
+  Future<int?> tunnel(String name) async => _apple ? await _ask<int>('tunnel', {'name': name}) : null;
   @override
   Future<void> expose(String name, int port) async {
-    if (Platform.isMacOS) await _ask<void>('expose', {'name': name, 'port': port});
+    if (_apple) await _ask<void>('expose', {'name': name, 'port': port});
   }
 }

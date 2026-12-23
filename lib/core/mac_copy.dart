@@ -20,8 +20,8 @@ int _with(String a, String b, int Function(Pointer<Utf8>, Pointer<Utf8>) f) {
   }
 }
 
-/// Copies a file of any size at once by sharing its blocks, which a Mac's
-/// own disk format (APFS) can do within one volume. False when it cannot.
+/// Copies a file of any size at once by sharing its blocks, which the
+/// disk format of Macs and iPhones (APFS) can do within one volume. False when it cannot.
 bool macClone(String from, String to) => _with(from, to, (a, b) => _clone(a, b, 0)) == 0;
 
 /// Carries over permissions, tags and other attributes that a plain copy of

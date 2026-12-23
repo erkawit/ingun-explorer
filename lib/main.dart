@@ -67,6 +67,7 @@ class _IngUnAppState extends State<IngUnApp> with WidgetsBindingObserver {
               (app.theme == ThemeMode.system &&
                   WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark);
           Native.titleBar(dark);
+          Native.appearance(app.theme.name);
           return MaterialApp(
             title: 'IngUn Explorer',
             debugShowCheckedModeBanner: false,

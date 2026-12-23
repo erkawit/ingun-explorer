@@ -1,12 +1,17 @@
-import Cocoa
 import CoreBluetooth
+import Network
+#if os(macOS)
 import CoreWLAN
 import FlutterMacOS
-import Network
+#else
+import Flutter
+import NetworkExtension
+#endif
 
-/// The Mac half of lib/core/radio.dart: finds CloudShare devices with
-/// Bluetooth, carries short messages to them, joins a temporary Wi-Fi network
-/// and links two Macs directly. Everything runs on the main queue.
+/// The Apple half of lib/core/radio.dart, for Mac, iPhone and iPad: finds
+/// CloudShare devices with Bluetooth, carries short messages to them, joins a
+/// temporary Wi-Fi network and links two Apple devices directly. Everything
+/// runs on the main queue.
 ///
 /// A message is written to `call` in pieces, each led by a byte telling whether
 /// it is the first (1) and the last (2). The answer is then read from `answer`,
@@ -31,7 +36,6 @@ final class Radio: NSObject {
   private var hangUp: DispatchWorkItem?
 
   private let direct = DirectLink()
-  private var joinedNetwork = false
 
   func attach(_ messenger: FlutterBinaryMessenger) {
     let c = FlutterMethodChannel(name: "ingun/radio", binaryMessenger: messenger)
@@ -134,6 +138,9 @@ final class Radio: NSObject {
 
   // MARK: temporary Wi-Fi
 
+#if os(macOS)
+  private var joinedNetwork = false
+
   private func join(_ ssid: String, _ pass: String, _ result: @escaping FlutterResult) {
     guard let wifi = CWWiFiClient.shared().interface(), let device = wifi.interfaceName else { return result(false) }
     joinedNetwork = true
@@ -176,6 +183,27 @@ final class Radio: NSObject {
       try? wifi.setPower(true)
     }
   }
+#else
+  private var joined: String?
+
+  /// iOS asks the person first. The network is forgotten after the transfer.
+  private func join(_ ssid: String, _ pass: String, _ result: @escaping FlutterResult) {
+    let net = NEHotspotConfiguration(ssid: ssid, passphrase: pass, isWEP: false)
+    net.joinOnce = true
+    joined = ssid
+    NEHotspotConfigurationManager.shared.apply(net) { error in
+      let e = error as NSError?
+      let ok = e == nil || (e?.domain == NEHotspotConfigurationErrorDomain && e?.code == NEHotspotConfigurationError.alreadyAssociated.rawValue)
+      DispatchQueue.main.async { result(ok) }
+    }
+  }
+
+  private func leave() {
+    guard let ssid = joined else { return }
+    joined = nil
+    NEHotspotConfigurationManager.shared.removeConfiguration(forSSID: ssid)
+  }
+#endif
 }
 
 extension Radio: CBCentralManagerDelegate {
@@ -342,7 +370,7 @@ private final class Talk: NSObject, CBPeripheralDelegate {
   }
 }
 
-/// Mac to Mac without any network: Apple's peer-to-peer Wi-Fi, reached through
+/// Two Apple devices without any network: Apple's peer-to-peer Wi-Fi, reached through
 /// a local port on each side. The data inside is already encrypted.
 private final class DirectLink {
   private static let type = "_ingunshare._tcp"

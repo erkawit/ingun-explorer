@@ -11,7 +11,7 @@ import 'package:path/path.dart' as p;
 import 'apps.dart';
 
 class Volume {
-  Volume(this.path, this.label, this.free, this.total, {this.removable = false, this.network = false, this.disk = '', this.remote = ''});
+  Volume(this.path, this.label, this.free, this.total, {this.removable = false, this.network = false, this.disk = '', this.remote = '', this.picked = false});
   final String path, label;
   final int free, total;
 
@@ -26,6 +26,9 @@ class Volume {
 
   /// Address of a network drive, such as \\\\nas\\photos.
   final String remote;
+
+  /// A folder outside the app that the person chose (iPhone and iPad).
+  final bool picked;
 }
 
 enum EjectState {
@@ -67,8 +70,8 @@ class DropEvent {
 }
 
 /// Doorway to the parts only the operating system can do. The other half is
-/// windows/runner/native.cpp, macos/Runner/Native.swift and
-/// android/.../MainActivity.kt.
+/// windows/runner/native.cpp, macos/Runner/Native.swift,
+/// ios/Runner/Native.swift and android/.../MainActivity.kt.
 class Native {
   static const _ch = MethodChannel('ingun/native');
   static final _drops = StreamController<DropEvent>.broadcast();
@@ -82,7 +85,7 @@ class Native {
   static Stream<void> get volumesChanged => _volumesChanged.stream;
 
   /// Whether this system has such a half. Tests that stand in for it say yes.
-  static bool supported = Platform.isWindows || Platform.isAndroid || Platform.isMacOS;
+  static bool supported = Platform.isWindows || Platform.isAndroid || Platform.isMacOS || Platform.isIOS;
 
   static void init() {
     if (!supported) return;
@@ -135,18 +138,23 @@ class Native {
                 remote: by[v.path]?['remote'] as String? ?? '')
       ];
     }
-    if (Platform.isAndroid || Platform.isMacOS) {
+    if (supported) {
       return [
         for (final v in (await _call<List<dynamic>>('volumes') ?? []).cast<Map<dynamic, dynamic>>())
           Volume(v['path'] as String, v['label'] as String, v['free'] as int, v['total'] as int,
               removable: v['removable'] as bool,
               network: v['network'] as bool? ?? false,
               disk: v['disk'] as String? ?? '',
-              remote: v['remote'] as String? ?? '')
+              remote: v['remote'] as String? ?? '',
+              picked: v['picked'] as bool? ?? false)
       ];
     }
     return [Volume('/', 'System', 0, 0)];
   }
+
+  /// iPhone and iPad: lets the person choose a folder outside the app, which
+  /// then stays among the [volumes]. Returns its path.
+  static Future<String?> addFolder() => _call<String>('addFolder');
 
   /// Unplugs a drive safely, with everything else on the same disk, or
   /// disconnects a network drive. [force] cuts off files that are open on a
@@ -159,7 +167,7 @@ class Native {
 
   static Future<bool> openFile(String path) async {
     if (Platform.isWindows) return _shellOpen(path);
-    if (Platform.isAndroid || Platform.isMacOS) return await _call<bool>('open', {'path': path}) ?? false;
+    if (supported) return await _call<bool>('open', {'path': path}) ?? false;
     await Process.start('xdg-open', [path], mode: ProcessStartMode.detached);
     return true;
   }
@@ -275,16 +283,24 @@ class Native {
     if (Platform.isWindows || Platform.isMacOS) await _call('titleBar', {'dark': dark});
   }
 
-  /// Keeps Android from suspending the app during transfers.
+  /// The system's own windows and the status bar follow the theme (iPhone and iPad).
+  static Future<void> appearance(String theme) async {
+    if (Platform.isIOS) await _call('appearance', {'style': theme});
+  }
+
+  /// Milliseconds until [ip] answers, where no ping program can be started.
+  static Future<double?> ping(String ip) => _call<double>('ping', {'ip': ip});
+
+  /// Keeps a phone from suspending the app during transfers.
   static Future<void> transferNotice(String? text, [int percent = 0]) async {
-    if (Platform.isAndroid) await _call('service', {'text': text, 'percent': percent});
+    if (Platform.isAndroid || Platform.isIOS) await _call('service', {'text': text, 'percent': percent});
   }
 
   static Future<String> deviceName() async =>
       await _call<String>('deviceName') ?? Platform.localHostname;
 
   /// Encrypts with a key tied to this user account (Windows DPAPI, Mac
-  /// Keychain) or this phone (Android Keystore).
+  /// Keychain) or this phone (Android Keystore, iPhone Keychain).
   static Future<String> protect(String s) async {
     if (s.isEmpty) return '';
     final b = await _call<Uint8List>('protect', {'data': utf8.encode(s)});

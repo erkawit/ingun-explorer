@@ -154,7 +154,7 @@ extension on XmlNode {
 
 XmlDocument? _xml(Zip z, String name) {
   // As a tree it takes some fifty times the memory.
-  final b = z.read(name, most: Platform.isAndroid ? 6 << 20 : 16 << 20);
+  final b = z.read(name, most: Platform.isAndroid || Platform.isIOS ? 6 << 20 : 16 << 20);
   return b == null ? null : XmlDocument.parse(utf8.decode(b, allowMalformed: true));
 }
 

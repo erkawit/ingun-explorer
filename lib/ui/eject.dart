@@ -9,14 +9,17 @@ import '../i18n.dart';
 import '../state.dart';
 import 'eject_text.dart';
 import 'pane.dart';
+import 'place_text.dart';
 
-bool canEject(Volume v) => v.removable || v.network;
+bool canEject(Volume v) => v.removable || v.network || v.picked;
 
 IconData volumeIcon(Volume v) => v.network
     ? Icons.lan_outlined
     : v.removable
         ? Icons.usb
-        : Platform.isAndroid
+        : v.picked
+            ? Icons.folder_open
+        : Platform.isAndroid || Platform.isIOS
             ? Icons.smartphone
             : Icons.storage;
 
@@ -37,6 +40,7 @@ Future<void> ejectVolume(BuildContext context, Volume v) async {
     r = await app.eject(v, force: true);
   }
   final text = switch (r.state) {
+    EjectState.ok when v.picked => tf('forgotten', [v.label]),
     EjectState.ok => te(v.network ? 'disconnected' : 'ejected', [v.label]),
     EjectState.busy => r.by.isEmpty ? '${te('busy', [v.label])}. ${te('busyHelp')}' : te('busyBy', [v.label, r.by]),
     EjectState.copying => te('copying', [v.label]),
@@ -68,6 +72,14 @@ Future<bool> _ask(BuildContext context, String title, String text, String yes, {
       false;
 }
 
+/// Lets the person add a folder from outside the app, and opens it.
+Future<void> addPlace() async {
+  final path = await Native.addFolder();
+  if (path == null) return;
+  await app.volumesChanged();
+  await app.pane.go(null, path);
+}
+
 class EjectButton extends StatelessWidget {
   const EjectButton(this.volume, {super.key});
   final Volume volume;
@@ -75,7 +87,7 @@ class EjectButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => app.ejecting.contains(volume.path)
       ? const Padding(padding: EdgeInsets.all(5), child: SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)))
-      : _SmallButton(volume.network ? Icons.link_off : Icons.eject, te(volume.network ? 'disconnect' : 'eject'), () => unawaited(ejectVolume(context, volume)));
+      : _SmallButton(volume.picked ? Icons.close : volume.network ? Icons.link_off : Icons.eject, volume.picked ? tf('forget') : te(volume.network ? 'disconnect' : 'eject'), () => unawaited(ejectVolume(context, volume)));
 }
 
 class DisconnectButton extends StatelessWidget {

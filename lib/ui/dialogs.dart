@@ -410,7 +410,8 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
                   onPressed: _busy || c.host.trim().isEmpty ? null : _find, icon: const Icon(Icons.manage_search, size: 20), label: Text(td('find'))),
             ),
             pick(tr('adapter'), c.interfaceName, nics, (v) => c.interfaceName = v),
-            Align(
+            // iOS opens no page of its settings for other apps.
+            if (!Platform.isIOS) Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(onPressed: Native.vpnSettings, icon: const Icon(Icons.vpn_key_outlined, size: 18), label: Text(tr('openVpn'))),
             ),
