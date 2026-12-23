@@ -203,8 +203,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _select(Pane pane, int i, {bool range = false}) {
     pane.click(i, range: range);
     if (!pane.scroll.hasClients) return;
-    final scale = MediaQuery.textScalerOf(context).scale(1);
-    final h = app.grid ? 96 + 38 * scale : PaneView.rowHeight(scale);
+    final h = app.grid ? 96 + 38 * MediaQuery.textScalerOf(context).scale(1) : PaneView.rowHeight(context);
     final top = (app.grid ? i ~/ _gridColumns() : i) * h;
     final v = pane.scroll.position;
     if (top < v.pixels) {

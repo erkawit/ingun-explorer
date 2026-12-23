@@ -204,20 +204,20 @@ class PaneView extends StatelessWidget {
           ? Center(child: Text(tr(pane.filter.isEmpty ? 'emptyFolder' : 'noResults'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)))
           : app.grid
               ? _grid(context)
-              : Column(children: [if (MediaQuery.sizeOf(context).width >= 700) const _Header(), Expanded(child: _list(context))]),
+              : Column(children: [if (!tall(context)) const _Header(), Expanded(child: _list(context))]),
     );
   }
 
   Widget _list(BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final height = rowHeight(context);
     return Scrollbar(
       controller: pane.scroll,
       child: _band(
-        (area, _) => rowsIn(area, rowHeight(scale), pane.entries.length),
+        (area, _) => rowsIn(area, height, pane.entries.length),
         ListView.builder(
           controller: pane.scroll,
           // A fixed height lets a folder of any size scroll at full speed.
-          itemExtent: rowHeight(scale),
+          itemExtent: height,
           itemCount: pane.entries.length,
           itemBuilder: (context, i) => _Item(key: ValueKey(pane.entries[i].path), pane: pane, index: i),
         ),
@@ -228,7 +228,13 @@ class PaneView extends StatelessWidget {
   Widget _band(Iterable<int> Function(Rect area, double width) hits, Widget list) =>
       touchUi ? list : SelectionBand(pane: pane, hits: hits, child: list);
 
-  static double rowHeight(double scale) => touchUi ? 22 + 34 * scale : 10 + 22 * scale;
+  /// Two lines per file in a narrow window, where the columns do not fit.
+  static bool tall(BuildContext context) => MediaQuery.sizeOf(context).width < 700;
+
+  static double rowHeight(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    return touchUi || tall(context) ? 22 + 34 * scale : 10 + 22 * scale;
+  }
 
   Widget _grid(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(1);
@@ -376,7 +382,7 @@ class _ItemState extends State<_Item> {
     final cs = Theme.of(context).colorScheme;
     final sel = pane.selected.contains(e.path);
     final cut = app.clip?.cut == true && app.clip!.conn?.id == pane.conn?.id && app.clip!.entries.any((x) => x.path == e.path);
-    final Widget inner = widget.tile ? _tile(e, cs) : (MediaQuery.sizeOf(context).width < 700 ? _tall(e, cs, sel) : _row(e, cs));
+    final Widget inner = widget.tile ? _tile(e, cs) : (PaneView.tall(context) ? _tall(e, cs, sel) : _row(e, cs));
     Widget w = AnimatedContainer(
       duration: Duration.zero,
       margin: widget.tile ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 4),
