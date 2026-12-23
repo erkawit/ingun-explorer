@@ -25,7 +25,7 @@ jobs:
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
       - run: flutter analyze lib test
-      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/pin_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/pin_test.dart test/sidebar_test.dart
       - name: Transfers against real FTP, FTPS and SMB servers
         run: |
           sudo apt-get update -q
@@ -45,7 +45,7 @@ jobs:
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/pin_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/pin_test.dart test/sidebar_test.dart
       - run: flutter build windows --release
       - name: Add the Visual C++ runtime
         shell: pwsh
@@ -83,12 +83,13 @@ jobs:
         if: always()
         with: { name: windows-pictures, path: shots/ }
       - name: Keep the latest pictures, away from the branches that Vercel builds
-        if: always() && github.event_name != 'pull_request'
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        env: { BRANCH: '${{ github.head_ref || github.ref_name }}' }
         shell: bash
         run: |
           mkdir -p shots && cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/${{ github.ref_name }}/windows" || echo "::warning::Another build was saving its pictures."
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/$BRANCH/windows" || echo "::warning::Another build was saving its pictures."
 
   android:
     runs-on: ubuntu-latest
@@ -126,12 +127,13 @@ jobs:
         if: always()
         with: { name: android-pictures, path: shots/ }
       - name: Keep the latest pictures, away from the branches that Vercel builds
-        if: always() && github.event_name != 'pull_request'
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        env: { BRANCH: '${{ github.head_ref || github.ref_name }}' }
         shell: bash
         run: |
           mkdir -p shots && cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/${{ github.ref_name }}/android" || echo "::warning::Another build was saving its pictures."
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/$BRANCH/android" || echo "::warning::Another build was saving its pictures."
 
   # On its own, so that nobody else's code runs where the key is.
   sign:
@@ -164,7 +166,7 @@ jobs:
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/pin_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/pin_test.dart test/sidebar_test.dart
       - run: flutter build macos --release
       - name: Package
         run: |
@@ -182,11 +184,12 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: macos, path: dist/ }
       - name: Keep the latest pictures, away from the branches that Vercel builds
-        if: always() && github.event_name != 'pull_request'
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        env: { BRANCH: '${{ github.head_ref || github.ref_name }}' }
         run: |
           mkdir -p shots && cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/${{ github.ref_name }}/macos" || echo "::warning::Another build was saving its pictures."
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/$BRANCH/macos" || echo "::warning::Another build was saving its pictures."
 
   # Publishing a release on GitHub builds it and attaches the files. Windows
   # and Android don't wait for a Mac, which can take GitHub long to find.

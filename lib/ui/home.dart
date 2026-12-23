@@ -308,7 +308,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final x = app.pane;
     final roomy = size.width >= 1000;
     return Row(children: [
-      if (app.sidebar) SizedBox(width: (228 * app.textScale).clamp(200, 320), child: const Sidebar()),
+      // Not const, or new tabs and connections would only show up at the next resize.
+      // ignore: prefer_const_constructors
+      if (app.sidebar) SizedBox(width: (228 * app.textScale).clamp(200, 320), child: Sidebar()),
       Expanded(
         child: Padding(
           padding: EdgeInsets.fromLTRB(app.sidebar ? 0 : 8, 0, 8, 8),
