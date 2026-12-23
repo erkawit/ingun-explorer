@@ -452,8 +452,18 @@ class AppState extends ChangeNotifier {
       }
     }
     if (changed) {
+      _dropTwins();
       saveSoon();
       notifyListeners();
+    }
+  }
+
+  /// One pin a folder: a folder may take the place of another that was pinned.
+  void _dropTwins() {
+    final all = [...pins];
+    pins.clear();
+    for (final x in all) {
+      if (!isPinned(x.conn, x.path)) pins.add(x);
     }
   }
 
@@ -540,6 +550,7 @@ class AppState extends ChangeNotifier {
         final c = connections.where((c) => c.id == x['c']).firstOrNull;
         if (x['c'] == null || c != null) pins.add(Pin(c, x['p'] as String));
       }
+      _dropTwins();
       Pane pane(Map<String, dynamic> x) {
         final id = x['c'] as String?;
         final c = connections.where((c) => c.id == id).firstOrNull;

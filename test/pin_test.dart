@@ -82,6 +82,18 @@ void main() {
       expect(pinned().map(local).last, '/One2');
     });
 
+    test('a folder moved to where another pinned one was leaves one pin', () async {
+      final root = tmp.path;
+      for (final d in ['a/x', 'b/x']) {
+        Directory('$root/$d').createSync(recursive: true);
+      }
+      app.pin(null, ['$root/b/x', '$root/a/x']);
+      Directory('$root/b/x').deleteSync();
+      await app.transfer([Entry('$root/a/x', 'x', true, 0, 0)], null, null, '$root/b', move: true);
+      expect(app.pins, hasLength(1));
+      expect(app.isPinned(null, '$root/b/x'), isTrue);
+    });
+
     test('pins are saved, without a password or anything else of the connection', () async {
       app.connections.add(nas);
       app.pin(null, ['/a']);
