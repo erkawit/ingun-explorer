@@ -2,9 +2,12 @@ package com.ingun.explorer
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipDescription
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -67,6 +70,10 @@ class MainActivity : FlutterActivity() {
         radio = Radio(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ingun/radio"))
     }
 
+    private val mounted = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) = channel.invokeMethod("volumesChanged", null)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openAsked(intent)
@@ -81,6 +88,11 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.setOnDragListener(::onDrag)
+        val mounts = IntentFilter().apply {
+            for (a in listOf(Intent.ACTION_MEDIA_MOUNTED, Intent.ACTION_MEDIA_EJECT, Intent.ACTION_MEDIA_UNMOUNTED, Intent.ACTION_MEDIA_REMOVED)) addAction(a)
+            addDataScheme("file")
+        }
+        registerReceiver(mounted, mounts)
         if (savedInstanceState == null) openAsked(intent)
     }
 
@@ -100,6 +112,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(mounted)
         radio?.close()
         pool.shutdown()
         super.onDestroy()
@@ -114,6 +127,11 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "volumes" -> result.success(volumes())
+                // Only the system may unmount, so its own page does it.
+                "eject" -> {
+                    startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
+                    result.success(mapOf("state" to "system"))
+                }
                 "open" -> result.success(open(call.argument<String>("path")!!))
                 "appFor" -> background(result) { OpenWith.appFor(this, call.argument<String>("path")!!, call.argument<String>("app")!!) }
                 "appsFor" -> background(result) { OpenWith.appsFor(this, call.argument<String>("path")!!, call.argument<Boolean>("all")!!) }

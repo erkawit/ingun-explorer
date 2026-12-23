@@ -109,4 +109,22 @@ swift reveal.swift "$D/notes.md"; sleep 4; shot 8-default-off; front
 "$BIN" --default-on; tar cf app.tar -C /Applications "IngUn Explorer.app"; sudo rm -r "$APP"
 swift reveal.swift "$D/cover.png"; sleep 4; shot 8-default-gone; front
 defaults delete -g NSFileViewer; sudo tar xf app.tar -C /Applications
+# A disk image counts as a drive to eject. Without settings there are two tabs,
+# so the place of its button is known.
+rm -f "$S"
+hdiutil create -size 20m -fs HFS+ -volname STICK stick.dmg; hdiutil attach stick.dmg; echo hi > /Volumes/STICK/hi.txt
+"$APP/Contents/MacOS/IngUn Explorer" /Volumes/STICK > shots/log-eject.txt 2>&1 &
+P=$!
+sleep 10; own 9-drives
+osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '$P') to true'; sleep 1
+# The button beside it, while a program has a file on it open and after that.
+tail -f /Volumes/STICK/hi.txt > /dev/null & T=$!
+./mouse left 224 577; sleep 6; own 9-eject-busy
+[ -d /Volumes/STICK ] || fail "Ejected a drive in use"
+kill $T; sleep 6
+./mouse left 224 577; sleep 6; own 9-ejected
+[ ! -d /Volumes/STICK ] || fail "The button did not eject the drive"
+kill -0 $P || fail "The app closed"
+kill $P
+! grep -E "Unhandled Exception|EXCEPTION CAUGHT|Fatal" shots/log-eject.txt
 ! grep -E "Unhandled Exception|EXCEPTION CAUGHT|Fatal" shots/log.txt

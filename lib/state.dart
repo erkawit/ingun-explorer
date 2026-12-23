@@ -43,6 +43,7 @@ class Pane extends ChangeNotifier {
   final scroll = ScrollController();
   final _back = <(ConnSpec?, String)>[], _fwd = <(ConnSpec?, String)>[];
   int _load = 0;
+  bool _released = false;
   StreamSubscription<FileSystemEvent>? _watch;
   String? _watched;
   Timer? _soon;
@@ -148,7 +149,7 @@ class Pane extends ChangeNotifier {
     if (_watch != null && conn == null && _watched == path) return;
     unawaited(_watch?.cancel());
     _watch = null;
-    if (conn != null || isHome) return;
+    if (conn != null || isHome || _released) return;
     final at = _watched = path;
     final since = Stopwatch()..start();
     try {
@@ -188,6 +189,21 @@ class Pane extends ChangeNotifier {
       return dir * (r != 0 ? r : naturalCompare(a.name, b.name));
     });
     entries = out;
+  }
+
+  /// Stops looking at the folder, so that its drive can be unplugged.
+  Future<void> release() async {
+    _released = true;
+    _soon?.cancel();
+    _soon = null;
+    final w = _watch;
+    _watch = null;
+    await w?.cancel();
+  }
+
+  void resume() {
+    _released = false;
+    if (!isHome && _watch == null) _startWatch();
   }
 
   void reapply() {
@@ -633,6 +649,85 @@ class AppState extends ChangeNotifier {
     unawaited(_vfs.remove(c.id)?.close());
     saveSoon();
     notifyListeners();
+  }
+
+  Iterable<Pane> get _panes => [for (final w in workspaces) for (final t in w.tabs) ...[t.left, t.right]];
+
+  /// Whether a saved connection is open now.
+  bool connected(ConnSpec c) => _vfs.containsKey(c.id);
+
+  /// Closes a connection but keeps it in the list. False while files are
+  /// being copied over it.
+  Future<bool> disconnect(ConnSpec c) async {
+    if (jobs.any((j) => j.active && (j.spec.from?.id == c.id || j.spec.to?.id == c.id))) return false;
+    final v = _vfs.remove(c.id);
+    for (final x in _panes) {
+      if (x.conn?.id == c.id) unawaited(x.go(null, ''));
+    }
+    notifyListeners();
+    await v?.close();
+    return true;
+  }
+
+  // ---- drives
+
+  /// Paths of drives that are being ejected.
+  final ejecting = <String>{};
+
+  /// Ejects a drive or disconnects a network drive. Everything on the same
+  /// disk leaves with it, and this app lets go of all of it first.
+  Future<EjectResult> eject(Volume v, {bool force = false}) async {
+    final leaving = [for (final x in volumes) if (x.path == v.path || (v.disk.isNotEmpty && x.disk == v.disk)) x.path];
+    bool on(String path) => leaving.any((r) => p.equals(r, path) || p.isWithin(r, path));
+    if (jobs.any((j) => j.active && ((j.spec.from == null && j.spec.sources.any((e) => on(e.path))) || (j.spec.to == null && on(j.spec.destDir))))) {
+      return const EjectResult(EjectState.copying);
+    }
+    if (ejecting.contains(v.path)) return const EjectResult(EjectState.busy);
+    ejecting.addAll(leaving);
+    notifyListeners();
+    final panes = [for (final x in _panes) if (x.conn == null && !x.isHome && on(x.path)) x];
+    var r = const EjectResult(EjectState.failed);
+    try {
+      await Future.wait([for (final x in panes) x.release(), search.release(leaving)]);
+      // Windows starts programs inside the folder they were opened from.
+      if (on(Directory.current.path)) Directory.current = dataDir;
+      r = await Native.eject(v, force: force);
+    } catch (e) {
+      r = EjectResult(EjectState.failed, why: describeError(e));
+    }
+    ejecting.removeAll(leaving);
+    if (r.state == EjectState.ok) {
+      for (final x in panes) {
+        if (on(x.path)) unawaited(x.go(null, ''));
+      }
+      await loadPlaces();
+    } else {
+      search.resume(leaving);
+    }
+    for (final x in panes) {
+      // On Android the drive is still to be ejected by hand; see [volumesChanged].
+      if (r.state != EjectState.system) x.resume();
+    }
+    notifyListeners();
+    return r;
+  }
+
+  /// Drives came or went. Tabs that showed one that is gone return to the start page.
+  Future<void> volumesChanged() async {
+    final before = {for (final v in volumes) v.path};
+    await loadPlaces();
+    final now = {for (final v in volumes) v.path};
+    search.resume([...now.difference(before)]);
+    for (final x in _panes) {
+      if (x.conn != null || x.isHome) continue;
+      if (before.difference(now).any((r) => p.equals(r, x.path) || p.isWithin(r, x.path))) {
+        await x.release();
+        x._released = false;
+        unawaited(x.go(null, ''));
+      } else if (x._released && !ejecting.any((r) => p.equals(r, x.path) || p.isWithin(r, x.path))) {
+        x.resume();
+      }
+    }
   }
 
   void removeConnection(ConnSpec c) {

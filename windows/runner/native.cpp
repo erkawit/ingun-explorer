@@ -26,6 +26,7 @@
 
 #include "apps.h"
 #include "default.h"
+#include "eject.h"
 #include "share.h"
 
 using flutter::EncodableList;
@@ -442,6 +443,29 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr
   } else if (name == "pickFolder") {
     const std::wstring picked = PickFolder();
     result->Success(picked.empty() ? EncodableValue() : EncodableValue(Narrow(picked)));
+  } else if (name == "drives") {
+    Background(std::move(result), [] {
+      EncodableList list;
+      for (const auto& d : Drives()) {
+        list.push_back(EncodableValue(EncodableMap{{EncodableValue("path"), EncodableValue(Narrow(std::wstring(1, d.letter) + L":\\"))},
+                                                   {EncodableValue("external"), EncodableValue(d.external)},
+                                                   {EncodableValue("empty"), EncodableValue(d.empty)},
+                                                   {EncodableValue("disk"), EncodableValue(d.disk)},
+                                                   {EncodableValue("remote"), EncodableValue(Narrow(d.remote))}}));
+      }
+      return EncodableValue(list);
+    });
+  } else if (name == "eject" || name == "disconnect") {
+    auto path = Find(a, "path"), v = Find(a, "force");
+    const std::wstring w = path ? Wide(std::get<std::string>(*path)) : L"";
+    if (w.empty()) return result->Error("args");
+    const wchar_t letter = w[0];
+    const bool eject = name == "eject", force = v && std::get<bool>(*v);
+    Background(std::move(result), [letter, eject, force] {
+      const std::string r = eject ? EjectDrive(letter) : DisconnectDrive(letter, force);
+      return EncodableValue(EncodableMap{{EncodableValue("state"), EncodableValue(r == "ok" || r == "busy" ? r : "failed")},
+                                         {EncodableValue("why"), EncodableValue(r)}});
+    });
   } else if (name == "isDefault") {
     result->Success(DefaultAvailable() || DefaultIsOn() ? EncodableValue(DefaultIsOn()) : EncodableValue());
   } else if (name == "setDefault") {
@@ -536,6 +560,10 @@ bool FramelessWindow() { return g_frameless; }
 
 void OpenPath(const std::string& path) {
   if (g_channel) g_channel->InvokeMethod("openPath", std::make_unique<EncodableValue>(EncodableMap{{EncodableValue("path"), EncodableValue(path)}}));
+}
+
+void VolumesChanged() {
+  if (g_channel) g_channel->InvokeMethod("volumesChanged", nullptr);
 }
 
 void RegisterNative(flutter::FlutterEngine* engine, HWND window, HWND view) {

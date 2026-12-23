@@ -280,6 +280,20 @@ class SearchService {
 
   void added(String path, bool isDir) => _port?.send((path, isDir));
   void rebuild() => _port?.send('rebuild');
+
+  /// Lets go of whole drives, so that they can be unplugged; done once the
+  /// system knows.
+  Future<void> release(List<String> roots) async {
+    final port = _port;
+    if (port == null) return;
+    final done = ReceivePort();
+    port.send((roots, done.sendPort));
+    await done.first.timeout(const Duration(seconds: 3), onTimeout: () => null);
+    done.close();
+  }
+
+  /// Takes drives back that were released.
+  void resume(List<String> roots) => _port?.send((roots, null));
   void stop() => _iso?.kill();
 
   static Future<void> _main((SendPort, List<String>, String) a) async {
@@ -289,6 +303,7 @@ class SearchService {
     var index = NameIndex.load(cache) ?? NameIndex();
     var busy = false;
     var latest = -1;
+    final watches = <String, StreamSubscription<FileSystemEvent>>{}, released = <String>{};
     // Some programs make files without pause, so new names are added together:
     // every few seconds, or when someone searches. The scan would add them
     // twice, so they are also kept until it is over.
@@ -308,6 +323,18 @@ class SearchService {
       soon ??= Timer(const Duration(seconds: 5), flush);
     }
 
+    var watching = false;
+    void watch(String r) {
+      if (released.contains(r) || watches.containsKey(r)) return;
+      try {
+        watches[r] = Directory(r).watch(events: FileSystemEvent.create | FileSystemEvent.move, recursive: true).listen((e) {
+          final path = e is FileSystemMoveEvent ? e.destination : e.path;
+          if (path == null || _skip(path)) return;
+          insert(path, e.isDirectory);
+        }, onError: (Object _) {}, onDone: () => watches.remove(r));
+      } catch (_) {}
+    }
+
     out.send((index.count, index.count > 0, index.count == 0));
 
     Future<void> build() async {
@@ -320,7 +347,7 @@ class SearchService {
       if (first) index = next;
       crawling = next;
       out.send((index.count, index.count > 0, first));
-      await _crawl(next, roots, first ? () => out.send((next.count, true, true)) : null);
+      await _crawl(next, roots, released, first ? () => out.send((next.count, true, true)) : null);
       flush();
       index = next;
       crawling = null;
@@ -359,21 +386,25 @@ class SearchService {
           insert(path, d);
         case 'rebuild':
           unawaited(build());
+        case (List<String> gone, SendPort done):
+          released.addAll(gone);
+          unawaited(() async {
+            for (final r in gone) {
+              await watches.remove(r)?.cancel();
+            }
+            done.send(null);
+          }());
+        case (List<String> back, null):
+          released.removeAll(back);
+          if (watching) back.where(roots.contains).forEach(watch);
       }
     });
     // The list from last time is good enough while the app starts.
     if (index.count > 0) await Future<void>.delayed(const Duration(seconds: 20));
     await build();
     if (Platform.isWindows || Platform.isMacOS) {
-      for (final r in roots) {
-        try {
-          Directory(r).watch(events: FileSystemEvent.create | FileSystemEvent.move, recursive: true).listen((e) {
-            final path = e is FileSystemMoveEvent ? e.destination : e.path;
-            if (path == null || _skip(path)) return;
-            insert(path, e.isDirectory);
-          }, onError: (Object _) {});
-        } catch (_) {}
-      }
+      watching = true;
+      roots.forEach(watch);
     }
   }
 
@@ -391,14 +422,14 @@ class SearchService {
 
   /// With [tick] someone may be waiting; without, it takes a fifth of one
   /// processor at most.
-  static Future<void> _crawl(NameIndex ix, List<String> roots, void Function()? tick) async {
+  static Future<void> _crawl(NameIndex ix, List<String> roots, Set<String> released, void Function()? tick) async {
     final work = tick == null ? 10 : 30;
     final watch = Stopwatch()..start();
     for (final r in roots) {
       // Level by level: people keep their files near the top, system files lie
       // deep.
       final next = Queue<(String, int)>()..add((r, ix.add(r, -1, true)));
-      while (next.isNotEmpty) {
+      while (next.isNotEmpty && !released.contains(r)) {
         final (dir, row) = next.removeFirst();
         try {
           for (final e in Directory(dir).listSync(followLinks: false)) {

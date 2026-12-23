@@ -36,6 +36,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   double _split = 0.5;
   String _typed = '';
   DateTime _typedAt = DateTime.now();
+  Timer? _drives;
   final _subs = <StreamSubscription<dynamic>>[];
 
   @override
@@ -50,12 +51,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ..showSnackBar(SnackBar(content: Text(m, maxLines: 3, overflow: TextOverflow.ellipsis), width: wide ? 420 : null, duration: const Duration(seconds: 4)));
     }));
     _subs.add(Native.openRequests.stream.listen(app.openPath));
+    // One drive can report several times, once for each of its parts.
+    _subs.add(Native.volumesChanged.listen((_) {
+      _drives?.cancel();
+      _drives = Timer(const Duration(milliseconds: 600), () => unawaited(app.volumesChanged()));
+    }));
     unawaited(_checkAccess());
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) unawaited(_checkAccess());
+    if (s != AppLifecycleState.resumed) return;
+    unawaited(_checkAccess());
+    // Back from the settings, where drives are ejected.
+    if (Platform.isAndroid && _access) unawaited(app.volumesChanged());
   }
 
   Future<void> _checkAccess() async {
@@ -74,6 +83,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     for (final s in _subs) {
       unawaited(s.cancel());
     }
+    _drives?.cancel();
     _focus.dispose();
     super.dispose();
   }
