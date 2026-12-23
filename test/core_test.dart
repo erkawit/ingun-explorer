@@ -247,8 +247,12 @@ void main() {
     expect(q('*.pdf'), ['Report 2026.PDF']);
     expect(q('report', under: ix.find(p.join(tmp.path, 'other'))), ['my report.txt']);
     expect(ix.path(2), p.join(tmp.path, 'Docs', 'Report 2026.PDF'));
-    ix.insert(p.join(tmp.path, 'Docs', 'fresh.txt'), false);
-    ix.insert(p.join(tmp.path, 'Docs', 'fresh.txt'), false);
+    final fresh = p.join(tmp.path, 'Docs', 'fresh.txt'), deep = p.join(tmp.path, 'Docs', 'New', 'In', 'deep.txt');
+    ix.insertAll({fresh: false});
+    final before = ix.count;
+    ix.insertAll({deep: false, p.dirname(deep): true, fresh: false, p.dirname(p.dirname(deep)): true, p.join(tmp.path, 'Nowhere', 'x'): false});
+    expect(ix.count, before + 3);
+    expect(ix.path(ix.search('deep.txt').single), deep);
     expect(q('fresh'), ['fresh.txt']);
     ix.save(at('ix'));
     final back = NameIndex.load(at('ix'))!;

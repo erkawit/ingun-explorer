@@ -25,16 +25,25 @@ class DragFiles {
   final ConnSpec? conn;
 }
 
+/// What is being dragged inside the app now.
+final inHand = ValueNotifier<DragFiles?>(null);
+
+/// Whether dropping these on the sidebar pins them: folders and nothing else.
+bool pinnable(DragFiles d) => d.entries.isNotEmpty && d.entries.every((e) => e.isDir) && app.canPin(d.conn);
+
 /// A place files can be dropped on, both from inside the app and from other
 /// programs. Zones may nest (a folder row inside a pane); the innermost wins.
 class DropZone extends StatefulWidget {
-  const DropZone({super.key, required this.target, required this.child, this.radius = 0, this.accept});
+  const DropZone({super.key, required this.target, required this.child, this.radius = 0, this.accept, this.onFiles});
 
   /// Destination folder; null while nothing can be dropped here.
   final (ConnSpec?, String)? Function() target;
   final Widget child;
   final double radius;
   final bool Function(DragFiles)? accept;
+
+  /// Takes the files instead of copying them to [target].
+  final Future<void> Function(DragFiles)? onFiles;
   @override
   State<DropZone> createState() => _DropZoneState();
 }
@@ -44,12 +53,14 @@ class _DropZoneState extends State<DropZone> {
   static _DropZoneState? _hot;
   bool _native = false;
 
-  static _DropZoneState? _at(Offset pos) {
+  /// The innermost zone here, leaving out those that refuse [d].
+  static _DropZoneState? _at(Offset pos, [DragFiles? d]) {
     _DropZoneState? best;
     var area = double.infinity;
     for (final z in _all) {
       final b = z.context.findRenderObject() as RenderBox?;
       if (b == null || !b.attached || !b.hasSize || z.widget.target() == null) continue;
+      if (d != null && z.widget.accept?.call(d) == false) continue;
       if (!TickerMode.valuesOf(z.context).enabled) continue;
       final r = b.localToGlobal(Offset.zero) & b.size;
       if (r.contains(pos) && r.width * r.height < area) {
@@ -95,7 +106,12 @@ class _DropZoneState extends State<DropZone> {
         onWillAcceptWithDetails: (d) => _ok(d.data),
         onAcceptWithDetails: (d) {
           final t = widget.target();
-          if (t != null) unawaited(dropFiles(context, d.data, t.$1, t.$2));
+          final take = widget.onFiles;
+          if (take != null) {
+            unawaited(take(d.data));
+          } else if (t != null) {
+            unawaited(dropFiles(context, d.data, t.$1, t.$2));
+          }
         },
         builder: (context, hot, _) {
           final on = hot.isNotEmpty || _native;
@@ -178,7 +194,7 @@ class _NativeDropsState extends State<NativeDrops> {
   Future<void> _on(DropEvent e) async {
     if (e.kind == 'leave') return _DropZoneState._heat(null);
     final pos = e.pos / MediaQuery.devicePixelRatioOf(context);
-    final z = _DropZoneState._at(pos);
+    var z = _DropZoneState._at(pos);
     if (e.kind == 'over') return _DropZoneState._heat(z);
     _DropZoneState._heat(null);
     final t = z?.widget.target();
@@ -195,13 +211,23 @@ class _NativeDropsState extends State<NativeDrops> {
         return;
       }
       final items = [for (final x in paths) ?await LocalVfs().stat(x)];
+      final take = z?.widget.onFiles;
+      if (items.isNotEmpty && take != null) {
+        await take(DragFiles(items, null));
+        await Directory(dir).delete(recursive: true);
+        return;
+      }
       if (items.isNotEmpty) await app.transfer(items, null, t.$1, t.$2, move: true, record: false);
       return;
     }
     final items = [for (final x in paths) ?await LocalVfs().stat(x)];
     final d = DragFiles(items, null);
+    z = _DropZoneState._at(pos, d);
     if (items.isEmpty || z == null || !z._ok(d) || !mounted) return;
-    await dropFiles(context, d, t.$1, t.$2, move: e.move);
+    final take = z.widget.onFiles;
+    if (take != null) return take(d);
+    final to = z.widget.target();
+    if (to != null) await dropFiles(context, d, to.$1, to.$2, move: e.move);
   }
 
   @override
@@ -225,11 +251,14 @@ class FileDrag extends StatefulWidget {
 class _FileDragState extends State<FileDrag> {
   bool _handed = false;
 
+  static void _over() => inHand.value = null;
+
   void _system() {
     if (_handed) return;
     final f = widget.files();
     if (f.conn != null) return;
     _handed = true;
+    _over();
     unawaited(Native.startDrag([for (final e in f.entries) e.path]));
   }
 
@@ -253,9 +282,13 @@ class _FileDragState extends State<FileDrag> {
         feedback: feedback,
         onDragStarted: () async {
           widget.onStart?.call();
+          inHand.value = widget.files();
           _handed = false;
           if (await Native.inSplitScreen()) _system();
         },
+        // Unlike onDragEnd, these come even when the row has scrolled away.
+        onDragCompleted: _over,
+        onDraggableCanceled: (_, _) => _over(),
         child: widget.child,
       );
     }
@@ -267,7 +300,10 @@ class _FileDragState extends State<FileDrag> {
       onDragStarted: () {
         _handed = false;
         widget.onStart?.call();
+        inHand.value = widget.files();
       },
+      onDragCompleted: _over,
+      onDraggableCanceled: (_, _) => _over(),
       onDragUpdate: (d) {
         if (!Platform.isWindows && !Platform.isMacOS) return;
         final s = MediaQuery.sizeOf(context);
@@ -287,6 +323,8 @@ class _MouseDrag extends Draggable<DragFiles> {
     required super.child,
     super.dragAnchorStrategy,
     super.onDragStarted,
+    super.onDragCompleted,
+    super.onDraggableCanceled,
     super.onDragUpdate,
   });
   final bool Function(Offset global) grabs;

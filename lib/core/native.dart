@@ -8,11 +8,49 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import 'apps.dart';
+
 class Volume {
-  Volume(this.path, this.label, this.free, this.total, {this.removable = false});
+  Volume(this.path, this.label, this.free, this.total, {this.removable = false, this.network = false, this.disk = '', this.remote = ''});
   final String path, label;
   final int free, total;
+
+  /// Can be unplugged: USB sticks and disks, memory cards, discs, disk images.
   final bool removable;
+
+  /// A server's folder that the system shows as a drive.
+  final bool network;
+
+  /// The same for all volumes on one disk, which leave together; empty = unknown.
+  final String disk;
+
+  /// Address of a network drive, such as \\\\nas\\photos.
+  final String remote;
+}
+
+enum EjectState {
+  ok,
+
+  /// Something still uses the drive.
+  busy,
+
+  /// Files are being copied from or to it, by this app.
+  copying,
+
+  /// The system's own page was opened to do it there (Android).
+  system,
+  failed,
+}
+
+class EjectResult {
+  const EjectResult(this.state, {this.by = '', this.why = ''});
+  final EjectState state;
+
+  /// The program that uses the drive, where the system tells.
+  final String by;
+
+  /// What the system says went wrong.
+  final String why;
 }
 
 class DropEvent {
@@ -35,9 +73,16 @@ class Native {
   static const _ch = MethodChannel('ingun/native');
   static final _drops = StreamController<DropEvent>.broadcast();
   static Stream<DropEvent> get drops => _drops.stream;
-  static final openRequests = StreamController<String>.broadcast();
 
-  static bool get supported => Platform.isWindows || Platform.isAndroid || Platform.isMacOS;
+  /// Folders another program asked for; ones that come early wait for the window.
+  static final openRequests = StreamController<String>();
+
+  /// A drive was plugged in, unplugged, connected or disconnected.
+  static final _volumesChanged = StreamController<void>.broadcast();
+  static Stream<void> get volumesChanged => _volumesChanged.stream;
+
+  /// Whether this system has such a half. Tests that stand in for it say yes.
+  static bool supported = Platform.isWindows || Platform.isAndroid || Platform.isMacOS;
 
   static void init() {
     if (!supported) return;
@@ -45,6 +90,10 @@ class Native {
       final a = (c.arguments as Map?) ?? {};
       if (c.method == 'openPath') {
         openRequests.add(a['path'] as String);
+        return;
+      }
+      if (c.method == 'volumesChanged') {
+        _volumesChanged.add(null);
         return;
       }
       _drops.add(DropEvent(
@@ -72,15 +121,40 @@ class Native {
   static Future<void> requestStorageAccess() => _call('requestStorage');
 
   static Future<List<Volume>> volumes() async {
-    if (Platform.isWindows) return compute((_) => _windowsDrives(), null);
+    if (Platform.isWindows) {
+      final about = _call<List<dynamic>>('drives');
+      final drives = await compute((_) => _windowsDrives(), null);
+      final by = {for (final m in (await about ?? []).cast<Map<dynamic, dynamic>>()) m['path'] as String: m};
+      return [
+        for (final v in drives)
+          if (by[v.path]?['empty'] != true)
+            Volume(v.path, v.label, v.free, v.total,
+                removable: by[v.path]?['external'] as bool? ?? v.removable,
+                network: v.network,
+                disk: switch (by[v.path]?['disk']) { final int n when n >= 0 => '$n', _ => '' },
+                remote: by[v.path]?['remote'] as String? ?? '')
+      ];
+    }
     if (Platform.isAndroid || Platform.isMacOS) {
       return [
         for (final v in (await _call<List<dynamic>>('volumes') ?? []).cast<Map<dynamic, dynamic>>())
           Volume(v['path'] as String, v['label'] as String, v['free'] as int, v['total'] as int,
-              removable: v['removable'] as bool)
+              removable: v['removable'] as bool,
+              network: v['network'] as bool? ?? false,
+              disk: v['disk'] as String? ?? '',
+              remote: v['remote'] as String? ?? '')
       ];
     }
     return [Volume('/', 'System', 0, 0)];
+  }
+
+  /// Unplugs a drive safely, with everything else on the same disk, or
+  /// disconnects a network drive. [force] cuts off files that are open on a
+  /// network drive (Windows).
+  static Future<EjectResult> eject(Volume v, {bool force = false}) async {
+    final m = await _call<Map<dynamic, dynamic>>(v.network && Platform.isWindows ? 'disconnect' : 'eject', {'path': v.path, 'force': force});
+    if (m == null) return const EjectResult(EjectState.failed);
+    return EjectResult(EjectState.values.byName(m['state'] as String), by: m['by'] as String? ?? '', why: m['why'] as String? ?? '');
   }
 
   static Future<bool> openFile(String path) async {
@@ -88,6 +162,27 @@ class Native {
     if (Platform.isAndroid || Platform.isMacOS) return await _call<bool>('open', {'path': path}) ?? false;
     await Process.start('xdg-open', [path], mode: ProcessStartMode.detached);
     return true;
+  }
+
+  /// The program that opens files like [path]: the one called [id], or the
+  /// system's own choice. Null if it is gone or the system has none.
+  static Future<AppInfo?> appFor(String path, [String id = '']) async {
+    final m = await _call<Map<dynamic, dynamic>>('appFor', {'path': path, 'app': id});
+    return m == null ? null : AppInfo.of(m);
+  }
+
+  /// Programs that can open files like [path], the system's choice first. On
+  /// Android [all] adds the ones that did not ask for this kind of file.
+  static Future<List<AppInfo>> appsFor(String path, {bool all = false}) async => [
+        for (final m in await _call<List<dynamic>>('appsFor', {'path': path, 'all': all}) ?? const []) AppInfo.of(m as Map<dynamic, dynamic>)
+      ];
+
+  static Future<bool> openIn(String path, String id) async => await _call<bool>('openIn', {'path': path, 'app': id}) ?? false;
+
+  /// Asks for a program that is not in the list (Windows and Mac).
+  static Future<AppInfo?> pickApp() async {
+    final m = await _call<Map<dynamic, dynamic>>('pickApp');
+    return m == null ? null : AppInfo.of(m);
   }
 
   /// Whether a Mac started the app from its disk image, where it installs itself.
@@ -109,6 +204,11 @@ class Native {
       await _call('secondWindow');
     }
   }
+
+  /// Whether folders open in this app instead of the system's file manager;
+  /// null where that can't be chosen, such as in a portable copy.
+  static Future<bool?> isDefault() => _call<bool>('isDefault');
+  static Future<bool> setDefault(bool on) async => await _call<bool>('setDefault', {'on': on}) ?? false;
 
   static Future<void> vpnSettings() async {
     if (Platform.isWindows) {
@@ -277,7 +377,7 @@ class Native {
       calloc.free(nums);
       if (t == 5 && total == 0) continue;
       final d = root.substring(0, 2);
-      out.add(Volume(root, name.isEmpty ? d : '$name ($d)', free, total, removable: t == 2));
+      out.add(Volume(root, name.isEmpty ? d : '$name ($d)', free, total, removable: t == 2, network: t == 4));
     }
     return out;
   }

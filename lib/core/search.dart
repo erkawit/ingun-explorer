@@ -48,11 +48,11 @@ class NameIndex {
     return p.joinAll(parts.reversed);
   }
 
-  int _child(int parent, String n, {bool dirsOnly = true}) {
+  int _child(int parent, String n) {
     final want = utf8.encode(n);
     outer:
     for (var i = 0; i < count; i++) {
-      if (_parent[i] != parent || (dirsOnly && !isDir(i))) continue;
+      if (_parent[i] != parent || !isDir(i)) continue;
       final s = _start[i] + 1;
       if (_end(i) - s != want.length) continue;
       for (var k = 0; k < want.length; k++) {
@@ -63,26 +63,47 @@ class NameIndex {
     return -1;
   }
 
+  /// Rows of folders looked up before. Rows never move, so these stay true.
+  final _rows = <String, int>{};
+
   /// Row of a folder, or -1 when it is not indexed.
   int find(String path) {
+    final known = _rows[path];
+    if (known != null) return known;
+    var row = -1;
     for (var r = 0; r < count; r++) {
-      if (_parent[r] != -1) continue;
-      final root = name(r);
-      if (path == root) return r;
-      if (!p.isWithin(root, path)) continue;
-      var at = r;
-      for (final part in p.split(p.relative(path, from: root))) {
-        at = _child(at, part);
-        if (at < 0) return -1;
-      }
-      return at;
+      if (_parent[r] == -1 && name(r) == path) row = r;
     }
-    return -1;
+    final up = p.dirname(path);
+    if (row < 0 && up != path) {
+      final at = find(up);
+      if (at >= 0) row = _child(at, p.basename(path));
+    }
+    if (row >= 0) _rows[path] = row;
+    return row;
   }
 
-  void insert(String path, bool dir) {
-    final at = find(p.dirname(path));
-    if (at >= 0 && _child(at, p.basename(path), dirsOnly: false) < 0) add(p.basename(path), at, dir);
+  /// Adds names that appeared since the scan. Many at once cost hardly more
+  /// than one: the list is gone through once.
+  void insertAll(Map<String, bool> paths) {
+    if (_rows.length > 5000) _rows.clear();
+    // A new folder comes before what is in it.
+    final sorted = paths.keys.toList()..sort((a, b) => a.length - b.length);
+    final under = <int, Set<String>>{};
+    for (final dir in {for (final path in sorted) p.dirname(path)}) {
+      final at = find(dir);
+      if (at >= 0) under[at] = {};
+    }
+    for (var i = 0; i < count; i++) {
+      under[_parent[i]]?.add(name(i));
+    }
+    for (final path in sorted) {
+      // Folders that are new themselves were added a moment ago.
+      final at = _rows[p.dirname(path)], n = p.basename(path);
+      if (at == null || !(under[at] ??= {}).add(n)) continue;
+      final row = add(n, at, paths[path]!);
+      if (paths[path]!) _rows[path] = row;
+    }
   }
 
   /// Rows whose name holds every word of [query]; `*` and `?` work as
@@ -259,6 +280,20 @@ class SearchService {
 
   void added(String path, bool isDir) => _port?.send((path, isDir));
   void rebuild() => _port?.send('rebuild');
+
+  /// Lets go of whole drives, so that they can be unplugged; done once the
+  /// system knows.
+  Future<void> release(List<String> roots) async {
+    final port = _port;
+    if (port == null) return;
+    final done = ReceivePort();
+    port.send((roots, done.sendPort));
+    await done.first.timeout(const Duration(seconds: 3), onTimeout: () => null);
+    done.close();
+  }
+
+  /// Takes drives back that were released.
+  void resume(List<String> roots) => _port?.send((roots, null));
   void stop() => _iso?.kill();
 
   static Future<void> _main((SendPort, List<String>, String) a) async {
@@ -268,30 +303,55 @@ class SearchService {
     var index = NameIndex.load(cache) ?? NameIndex();
     var busy = false;
     var latest = -1;
-    final pending = <(String, bool)>[];
+    final watches = <String, StreamSubscription<FileSystemEvent>>{}, released = <String>{};
+    // Some programs make files without pause, so new names are added together:
+    // every few seconds, or when someone searches. The scan would add them
+    // twice, so they are also kept until it is over.
+    final fresh = <String, bool>{}, pending = <String, bool>{};
     NameIndex? crawling;
-    // New names wait until the scan is over, or it would add them twice.
-    void insert(String path, bool d) {
-      if (busy) pending.add((path, d));
-      if (index != crawling) index.insert(path, d);
+    Timer? soon;
+    void flush() {
+      soon?.cancel();
+      soon = null;
+      if (busy && pending.length < 100000) pending.addAll(fresh);
+      if (index != crawling && fresh.isNotEmpty) index.insertAll(fresh);
+      fresh.clear();
     }
 
-    out.send((index.count, index.count > 0, true));
+    void insert(String path, bool d) {
+      fresh[path] = d;
+      soon ??= Timer(const Duration(seconds: 5), flush);
+    }
+
+    var watching = false;
+    void watch(String r) {
+      if (released.contains(r) || watches.containsKey(r)) return;
+      try {
+        watches[r] = Directory(r).watch(events: FileSystemEvent.create | FileSystemEvent.move, recursive: true).listen((e) {
+          final path = e is FileSystemMoveEvent ? e.destination : e.path;
+          if (path == null || _skip(path)) return;
+          insert(path, e.isDirectory);
+        }, onError: (Object _) {}, onDone: () => watches.remove(r));
+      } catch (_) {}
+    }
+
+    out.send((index.count, index.count > 0, index.count == 0));
 
     Future<void> build() async {
       if (busy) return;
       busy = true;
-      final fresh = NameIndex();
-      // The very first time, searches see the list while it grows.
-      if (index.count == 0) index = fresh;
-      crawling = fresh;
-      out.send((index.count, index.count > 0, true));
-      await _crawl(fresh, roots, () => out.send((fresh.count, index.count > 0, true)));
-      index = fresh;
+      final next = NameIndex();
+      // The very first time, searches see the list while it grows, and someone
+      // may be waiting for it. Later it only catches up, in the background.
+      final first = index.count == 0;
+      if (first) index = next;
+      crawling = next;
+      out.send((index.count, index.count > 0, first));
+      await _crawl(next, roots, released, first ? () => out.send((next.count, true, true)) : null);
+      flush();
+      index = next;
       crawling = null;
-      for (final (path, d) in pending) {
-        index.insert(path, d);
-      }
+      if (pending.isNotEmpty) index.insertAll(pending);
       pending.clear();
       busy = false;
       out.send((index.count, true, false));
@@ -307,6 +367,7 @@ class SearchService {
           // Let newer keystrokes overtake this one.
           Timer.run(() {
             if (id != latest) return;
+            flush();
             final row = under == null ? -1 : index.find(under);
             final hits = <Hit>[];
             if (under == null || row >= 0) {
@@ -325,37 +386,50 @@ class SearchService {
           insert(path, d);
         case 'rebuild':
           unawaited(build());
+        case (List<String> gone, SendPort done):
+          released.addAll(gone);
+          unawaited(() async {
+            for (final r in gone) {
+              await watches.remove(r)?.cancel();
+            }
+            done.send(null);
+          }());
+        case (List<String> back, null):
+          released.removeAll(back);
+          if (watching) back.where(roots.contains).forEach(watch);
       }
     });
+    // The list from last time is good enough while the app starts.
+    if (index.count > 0) await Future<void>.delayed(const Duration(seconds: 20));
     await build();
     if (Platform.isWindows || Platform.isMacOS) {
-      for (final r in roots) {
-        try {
-          Directory(r).watch(events: FileSystemEvent.create | FileSystemEvent.move, recursive: true).listen((e) {
-            final path = e is FileSystemMoveEvent ? e.destination : e.path;
-            if (path == null || _skip(path)) return;
-            insert(path, e.isDirectory);
-          }, onError: (Object _) {});
-        } catch (_) {}
-      }
+      watching = true;
+      roots.forEach(watch);
     }
   }
 
   static bool _skip(String path) => Platform.isMacOS
       ? _macPrivate.hasMatch(path)
-      : path.contains(r'\AppData\Local\Temp') || path.contains(r'$Recycle.Bin');
+      : _winPrivate.hasMatch(path);
+
+  /// Where programs and Windows itself write all day. The scan at the next
+  /// start still finds these.
+  static final _winPrivate = RegExp(r'\\AppData\\|\\\$Recycle\.Bin\\|^.:\\(Windows|ProgramData)\\', caseSensitive: false);
 
   /// Inside of apps, photo libraries and the Library folder: nobody searches
   /// there, and looking makes the Mac ask for permission after permission.
   static final _macPrivate = RegExp(r'^/Users/[^/]+/Library/|/\.Trash/|\.(app|photoslibrary|musiclibrary|tvlibrary|xcodeproj|framework|bundle)/');
 
-  static Future<void> _crawl(NameIndex ix, List<String> roots, void Function() tick) async {
+  /// With [tick] someone may be waiting; without, it takes a fifth of one
+  /// processor at most.
+  static Future<void> _crawl(NameIndex ix, List<String> roots, Set<String> released, void Function()? tick) async {
+    final work = tick == null ? 10 : 30;
     final watch = Stopwatch()..start();
     for (final r in roots) {
       // Level by level: people keep their files near the top, system files lie
       // deep.
       final next = Queue<(String, int)>()..add((r, ix.add(r, -1, true)));
-      while (next.isNotEmpty) {
+      while (next.isNotEmpty && !released.contains(r)) {
         final (dir, row) = next.removeFirst();
         try {
           for (final e in Directory(dir).listSync(followLinks: false)) {
@@ -370,10 +444,11 @@ class SearchService {
           // Folders we may not read are simply not searchable.
         }
         // Breathe: answer searches and leave the disk to others.
-        if (watch.elapsedMilliseconds > 30) {
-          await Future<void>.delayed(const Duration(milliseconds: 2));
+        final took = watch.elapsedMilliseconds;
+        if (took > work) {
+          await Future<void>.delayed(Duration(milliseconds: tick == null ? took * 4 : took));
           watch.reset();
-          if (ix.count & 0xff < 8) tick();
+          if (ix.count & 0xff < 8) tick?.call();
         }
       }
     }

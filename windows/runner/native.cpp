@@ -1,9 +1,11 @@
 #include "native.h"
 
 #include "pdf.h"
+#include "radio.h"
 
 #include <dwmapi.h>
 #include <flutter/method_channel.h>
+#include <flutter/method_result_functions.h>
 #include <flutter/standard_method_codec.h>
 #include <objidl.h>
 #include <shellapi.h>
@@ -16,11 +18,15 @@
 
 #include <algorithm>
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include "apps.h"
+#include "default.h"
+#include "eject.h"
 #include "share.h"
 
 using flutter::EncodableList;
@@ -33,6 +39,7 @@ using Result = flutter::MethodResult<EncodableValue>;
 namespace {
 
 std::unique_ptr<Channel> g_channel;
+std::unique_ptr<Channel> g_radio;
 HWND g_window = nullptr;
 HWND g_view = nullptr;
 bool g_dragging_out = false;
@@ -249,27 +256,18 @@ std::vector<uint8_t> Thumbnail(const std::wstring& path, int size) {
   if (FAILED(shell->GetImage({size, size}, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK, &bmp))) return out;
   ComPtr<IWICImagingFactory> wic;
   ComPtr<IWICBitmap> src;
-  ComPtr<IStream> stream;
-  ComPtr<IWICBitmapEncoder> enc;
-  ComPtr<IWICBitmapFrameEncode> frame;
   if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))) &&
-      SUCCEEDED(wic->CreateBitmapFromHBITMAP(bmp, nullptr, WICBitmapIgnoreAlpha, &src)) &&
-      SUCCEEDED(CreateStreamOnHGlobal(nullptr, TRUE, &stream)) &&
-      SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &enc)) &&
-      SUCCEEDED(enc->Initialize(stream.Get(), WICBitmapEncoderNoCache)) &&
-      SUCCEEDED(enc->CreateNewFrame(&frame, nullptr)) && SUCCEEDED(frame->Initialize(nullptr)) &&
-      SUCCEEDED(frame->WriteSource(src.Get(), nullptr)) && SUCCEEDED(frame->Commit()) && SUCCEEDED(enc->Commit())) {
-    HGLOBAL h = nullptr;
-    STATSTG st = {};
-    if (SUCCEEDED(GetHGlobalFromStream(stream.Get(), &h)) && SUCCEEDED(stream->Stat(&st, STATFLAG_NONAME))) {
-      if (auto* p = static_cast<uint8_t*>(GlobalLock(h))) {
-        out.assign(p, p + st.cbSize.QuadPart);
-        GlobalUnlock(h);
-      }
-    }
+      SUCCEEDED(wic->CreateBitmapFromHBITMAP(bmp, nullptr, WICBitmapIgnoreAlpha, &src))) {
+    out = PngOf(wic.Get(), src.Get());
   }
   DeleteObject(bmp);
   return out;
+}
+
+EncodableValue Encoded(const FileApp& a) {
+  return EncodableValue(EncodableMap{{EncodableValue("id"), EncodableValue(Narrow(a.id))},
+                                     {EncodableValue("name"), EncodableValue(Narrow(a.name))},
+                                     {EncodableValue("icon"), a.icon.empty() ? EncodableValue() : EncodableValue(a.icon)}});
 }
 
 struct Reply {
@@ -370,6 +368,32 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr
       }
       return png.empty() ? EncodableValue() : EncodableValue(png);
     });
+  } else if (name == "appFor" || name == "appsFor") {
+    auto path = Find(a, "path"), id = Find(a, "app");
+    if (!path) return result->Error("args");
+    const bool all = name == "appsFor";
+    std::wstring w = Wide(std::get<std::string>(*path)), app = id ? Wide(std::get<std::string>(*id)) : L"";
+    Background(std::move(result), [w, app, all] {
+      EncodableValue out;
+      if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return out;
+      if (all) {
+        EncodableList list;
+        for (const auto& x : AppsFor(w)) list.push_back(Encoded(x));
+        out = EncodableValue(list);
+      } else {
+        FileApp one;
+        if (AppFor(w, app, &one)) out = Encoded(one);
+      }
+      CoUninitialize();
+      return out;
+    });
+  } else if (name == "openIn") {
+    auto path = Find(a, "path"), id = Find(a, "app");
+    if (!path || !id) return result->Error("args");
+    result->Success(EncodableValue(OpenIn(g_window, Wide(std::get<std::string>(*path)), Wide(std::get<std::string>(*id)))));
+  } else if (name == "pickApp") {
+    FileApp one;
+    result->Success(PickApp(g_window, &one) ? Encoded(one) : EncodableValue());
   } else if (name == "pdfPages") {
     auto path = Find(a, "path");
     if (!path) return result->Error("args");
@@ -419,6 +443,34 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr
   } else if (name == "pickFolder") {
     const std::wstring picked = PickFolder();
     result->Success(picked.empty() ? EncodableValue() : EncodableValue(Narrow(picked)));
+  } else if (name == "drives") {
+    Background(std::move(result), [] {
+      EncodableList list;
+      for (const auto& d : Drives()) {
+        list.push_back(EncodableValue(EncodableMap{{EncodableValue("path"), EncodableValue(Narrow(std::wstring(1, d.letter) + L":\\"))},
+                                                   {EncodableValue("external"), EncodableValue(d.external)},
+                                                   {EncodableValue("empty"), EncodableValue(d.empty)},
+                                                   {EncodableValue("disk"), EncodableValue(d.disk)},
+                                                   {EncodableValue("remote"), EncodableValue(Narrow(d.remote))}}));
+      }
+      return EncodableValue(list);
+    });
+  } else if (name == "eject" || name == "disconnect") {
+    auto path = Find(a, "path"), v = Find(a, "force");
+    const std::wstring w = path ? Wide(std::get<std::string>(*path)) : L"";
+    if (w.empty()) return result->Error("args");
+    const wchar_t letter = w[0];
+    const bool eject = name == "eject", force = v && std::get<bool>(*v);
+    Background(std::move(result), [letter, eject, force] {
+      const std::string r = eject ? EjectDrive(letter) : DisconnectDrive(letter, force);
+      return EncodableValue(EncodableMap{{EncodableValue("state"), EncodableValue(r == "ok" || r == "busy" ? r : "failed")},
+                                         {EncodableValue("why"), EncodableValue(r)}});
+    });
+  } else if (name == "isDefault") {
+    result->Success(DefaultAvailable() || DefaultIsOn() ? EncodableValue(DefaultIsOn()) : EncodableValue());
+  } else if (name == "setDefault") {
+    auto v = Find(a, "on");
+    result->Success(EncodableValue(SetDefault(v && std::get<bool>(*v))));
   } else if (name == "deviceName") {
     wchar_t buf[MAX_COMPUTERNAME_LENGTH + 1];
     DWORD n = MAX_COMPUTERNAME_LENGTH + 1;
@@ -428,15 +480,98 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr
   }
 }
 
+// ---- CloudShare, see radio.h
+
+std::vector<uint8_t> Bytes(const EncodableValue* v) {
+  const auto* b = v ? std::get_if<std::vector<uint8_t>>(v) : nullptr;
+  return b ? *b : std::vector<uint8_t>();
+}
+
+std::string Text(const EncodableMap& m, const char* key) {
+  const auto* v = Find(m, key);
+  const auto* s = v ? std::get_if<std::string>(v) : nullptr;
+  return s ? *s : "";
+}
+
+void HandleRadio(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr<Result> owned) {
+  std::shared_ptr<Result> result = std::move(owned);
+  static const EncodableMap none;
+  const auto* args = call.arguments() ? std::get_if<EncodableMap>(call.arguments()) : nullptr;
+  const EncodableMap& a = args ? *args : none;
+  const std::string& name = call.method_name();
+  if (name == "start") {
+    const auto* v = Find(a, "visible");
+    RadioStart(v && std::get<bool>(*v), [result](std::string state) { result->Success(EncodableValue(state)); });
+  } else if (name == "stop") {
+    RadioStop();
+    result->Success();
+  } else if (name == "call") {
+    RadioCall(Text(a, "radio"), Bytes(Find(a, "data")), [result](bool ok, std::vector<uint8_t> data, std::string why) {
+      if (ok) {
+        result->Success(EncodableValue(data));
+      } else {
+        result->Error("radio", why);
+      }
+    });
+  } else if (name == "host") {
+    RadioHost([result](bool ok, std::string ssid, std::string pass) {
+      if (!ok) return result->Success();
+      result->Success(EncodableValue(EncodableMap{
+          {EncodableValue("ssid"), EncodableValue(ssid)}, {EncodableValue("pass"), EncodableValue(pass)}}));
+    });
+  } else if (name == "join") {
+    RadioJoin(Text(a, "ssid"), Text(a, "pass"), [result](bool ok) { result->Success(EncodableValue(ok)); });
+  } else if (name == "leave") {
+    RadioLeave();
+    result->Success();
+  } else {
+    result->NotImplemented();
+  }
+}
+
+void StartRadio(flutter::FlutterEngine* engine) {
+  g_radio = std::make_unique<Channel>(engine->messenger(), "ingun/radio", &flutter::StandardMethodCodec::GetInstance());
+  g_radio->SetMethodCallHandler([](const auto& call, auto result) { HandleRadio(call, std::move(result)); });
+  RadioEvents events;
+  events.seen = [](std::string who) {
+    if (g_radio) g_radio->InvokeMethod("seen", std::make_unique<EncodableValue>(EncodableMap{{EncodableValue("radio"), EncodableValue(who)}}));
+  };
+  events.state = [](std::string state) {
+    if (g_radio) g_radio->InvokeMethod("state", std::make_unique<EncodableValue>(EncodableMap{{EncodableValue("state"), EncodableValue(state)}}));
+  };
+  events.call = [](std::vector<uint8_t> data, std::function<void(std::vector<uint8_t>)> answer) {
+    if (!g_radio) return;
+    auto none = [answer] { answer({'{', '}'}); };
+    g_radio->InvokeMethod(
+        "call", std::make_unique<EncodableValue>(EncodableMap{{EncodableValue("data"), EncodableValue(data)}}),
+        std::make_unique<flutter::MethodResultFunctions<EncodableValue>>(
+            [answer, none](const EncodableValue* v) {
+              auto b = Bytes(v);
+              if (b.empty()) none(); else answer(b);
+            },
+            [none](const std::string&, const std::string&, const EncodableValue*) { none(); }, none));
+  };
+  RadioInit(events);
+}
+
 }  // namespace
 
 bool FramelessWindow() { return g_frameless; }
+
+void OpenPath(const std::string& path) {
+  if (g_channel) g_channel->InvokeMethod("openPath", std::make_unique<EncodableValue>(EncodableMap{{EncodableValue("path"), EncodableValue(path)}}));
+}
+
+void VolumesChanged() {
+  if (g_channel) g_channel->InvokeMethod("volumesChanged", nullptr);
+}
 
 void RegisterNative(flutter::FlutterEngine* engine, HWND window, HWND view) {
   g_window = window;
   g_view = view;
   g_channel = std::make_unique<Channel>(engine->messenger(), "ingun/native", &flutter::StandardMethodCodec::GetInstance());
   g_channel->SetMethodCallHandler([](const auto& call, auto result) { HandleCall(call, std::move(result)); });
+  StartRadio(engine);
   SetWindowSubclass(view, ViewProc, kSubclass, 0);
   auto* target = new DropTarget();
   RegisterDragDrop(view, target);
@@ -446,5 +581,7 @@ void RegisterNative(flutter::FlutterEngine* engine, HWND window, HWND view) {
 void UnregisterNative(HWND view) {
   RevokeDragDrop(view);
   RemoveWindowSubclass(view, ViewProc, kSubclass);
+  RadioClose();
+  g_radio = nullptr;
   g_channel = nullptr;
 }

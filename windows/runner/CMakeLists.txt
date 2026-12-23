@@ -7,6 +7,9 @@ project(runner LANGUAGES CXX)
 #
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
+  "apps.cpp"
+  "default.cpp"
+  "eject.cpp"
   "flutter_window.cpp"
   "main.cpp"
   "native.cpp"
@@ -20,6 +23,16 @@ add_executable(${BINARY_NAME} WIN32
 # Apply the standard set of build settings. This can be removed for applications
 # that need different build settings.
 apply_standard_settings(${BINARY_NAME})
+
+# CloudShare's Bluetooth and Wi-Fi. C++/WinRT reports trouble with exceptions,
+# which the standard settings switch off, so this part is built on its own.
+add_library(radio STATIC "radio.cpp")
+# C++/WinRT needs C++20 for its coroutines.
+target_compile_features(radio PRIVATE cxx_std_20)
+target_compile_options(radio PRIVATE /W4 /wd4100 /EHsc /permissive- /bigobj)
+target_compile_definitions(radio PRIVATE "NOMINMAX" "WIN32_LEAN_AND_MEAN")
+target_link_libraries(radio PUBLIC windowsapp wlanapi)
+target_link_libraries(${BINARY_NAME} PRIVATE radio)
 
 # The PDF preview. C++/WinRT reports trouble with exceptions, which the standard
 # settings switch off, and needs C++20 for its coroutines, so this part is
@@ -53,7 +66,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # Add dependency libraries and include directories. Add any application-specific
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
-target_link_libraries(${BINARY_NAME} PRIVATE dwmapi ole32 shell32 shlwapi comctl32 crypt32 windowscodecs uuid)
+target_link_libraries(${BINARY_NAME} PRIVATE dwmapi ole32 advapi32 shell32 shlwapi comctl32 crypt32 windowscodecs uuid cfgmgr32 mpr)
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.

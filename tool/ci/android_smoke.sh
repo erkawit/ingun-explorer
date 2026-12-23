@@ -45,7 +45,31 @@ adb shell rm "'$D/Report 1.zip'"; sleep 3
 tap --drag 'Report 2.pdf' Box; tap ย้ายมาที่นี่; sleep 2
 adb shell ls $D/Box | grep -qxF 'Report 2.pdf'
 ! has 'Report 2.pdf'
+# A folder dragged to the left edge, where the sidebar opens to pin it.
+tap --pin Box; adb pull /sdcard/pin.png shots/14-pin-drag.png; adb shell rm /sdcard/pin.png
+tap --see 'เลิกปักหมุด'; shot 14-pinned
+adb shell ls $D | grep -qxF Box
+tap Box; tap --see 'Report 2.pdf'; adb shell input keyevent BACK; sleep 2
 for e in pdf docx; do tap --hold sample.$e; tap ดูด่วน; shot 11-$e 5; adb shell input keyevent BACK; sleep 1; tap ยกเลิก; done
+# A file's menu starts with the app that opens it; another can be chosen for good.
+tap --end cover.png; tap --see 'เปิดด้วยโปรแกรมอื่น'; shot 13-open-menu
+tap 'เปิดด้วยโปรแกรมอื่น'; shot 13-open-chooser
+tap 'แสดงแอพทั้งหมด'; shot 13-open-all 4
+tap 'ใช้กับ .png ทุกครั้ง'; shot 13-opened 5
+! adb shell dumpsys activity activities | grep -m1 topResumedActivity | grep $P
+adb shell am start -n $P/.MainActivity --activity-reorder-to-front; sleep 2
+tap --end cover.png; tap --see 'เปิดด้วย '; shot 13-open-again; adb shell input keyevent BACK; sleep 1; tap ยกเลิก
+# To the trash and back, then for good.
+tap --hold 'Report 3.pdf'; tap ลบ; shot 14-delete-menu; tap ย้ายไปถังขยะ; shot 14-delete-trash; tap ย้ายไปถังขยะ; sleep 2
+! has 'Report 3.pdf'
+tap เพิ่มเติม; tap เลิกทำ; sleep 3
+has 'Report 3.pdf'
+tap --hold 'Report 3.pdf'; tap ลบ; tap ลบถาวร; shot 14-delete-forever 6
+has 'Report 3.pdf'
+tap ตรวจสอบแล้ว; shot 14-delete-ready
+# The tick's own text says the same words as the button below it.
+tap --last ลบถาวร; sleep 2
+! has 'Report 3.pdf'
 tap สองแผง; shot 6-two-panes
 adb shell cmd uimode night yes; shot 7-dark 3
 adb shell cmd uimode night no; sleep 2
@@ -53,6 +77,32 @@ tap ค้นหา; adb shell input text cover; shot 8-search 3
 adb shell input keyevent BACK; adb shell input keyevent BACK; sleep 2
 adb shell am start -n $P/.MainActivity
 tap เพิ่มเติม; tap 'โอนผ่าน IP'; shot 9-ip-transfer
+adb shell input keyevent BACK; sleep 1
+# The scan starts from the keyboard: its button shares a word with the title.
+tap เพิ่มเติม; tap 'สแกนเครือข่าย'; shot 9-scan-ready
+tap 10.0.2.1-254; adb shell input keyevent ENTER; shot 9-scan 25; tap --see 'พบ '
+adb shell input keyevent BACK; sleep 1
+# A folder another app asks for, before and after switching that on.
+FOLDER="am start -W -p $P -a android.intent.action.VIEW -d content://com.android.externalstorage.documents/document/primary%3ADownload%2FBox -t vnd.android.document/directory"
+! adb shell "$FOLDER" | grep -q 'Status: ok'
+tap เพิ่มเติม; tap ตั้งค่า; adb shell input swipe 540 1700 540 700 300; sleep 2
+tap 'ใช้ IngUn Explorer เปิด'; shot 12-default
+adb shell input keyevent BACK; sleep 1; adb shell input keyevent HOME; sleep 1
+adb shell "$FOLDER"; sleep 4; shot 12-default-folder; tap --see 'Report 2.pdf'
+# A pretend memory card: the button beside it leads to the system's own page.
+adb shell sm set-virtual-disk true; sleep 5
+adb shell sm partition "$(adb shell sm list-disks | tr -d '\r' | head -1)" public; sleep 8
+adb shell sm list-volumes
+# The picture opened above still covers the app, in the app's own task.
+adb shell am start -W --activity-clear-task -n $P/.MainActivity; sleep 8
+tap แท็บ; shot 14-drives
+tap 'นำไดรฟ์ออก (Eject)'; shot 14-eject-ask
+tap เปิดการตั้งค่า; shot 14-eject-settings 5
+adb shell dumpsys activity activities | grep -m1 topResumedActivity | grep -i settings
+adb shell input keyevent BACK; sleep 3
+tap --see 'นำไดรฟ์ออก (Eject)'
+adb shell sm set-virtual-disk false; sleep 6; shot 14-drive-gone
+! python3 tool/ci/tap.py --see 'นำไดรฟ์ออก (Eject)'
 adb shell input keyevent HOME; sleep 2; adb shell input swipe 540 1900 540 500 300; shot 10-launcher 3
 alive
 # Everything the app logged, to catch errors the pictures do not show.

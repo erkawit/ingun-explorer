@@ -4,13 +4,15 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/drives.dart';
 import '../core/native.dart';
 import '../core/rename.dart';
 import '../core/transfer.dart';
-import '../core/trash.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
+import 'drives.dart';
+import 'drives_text.dart';
 
 /// Checks for name clashes, asks once, then queues the transfer.
 Future<void> sendFiles(BuildContext context, List<Entry> items, ConnSpec? from, ConnSpec? to, String dir,
@@ -63,32 +65,6 @@ Future<void> pasteInto(BuildContext context, Pane pane) async {
 }
 
 bool _same(List<String> a, List<String> b) => a.length == b.length && a.toSet().containsAll(b);
-
-Future<void> confirmDelete(BuildContext context, Pane pane, {bool forever = false}) async {
-  final items = pane.selection;
-  if (items.isEmpty) return;
-  // Some places have no bin, so what is deleted there is gone.
-  final final_ = forever || pane.conn != null || !items.every((e) => Trash.has(e.path));
-  if (final_) {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(tr('confirmDelete', ['${items.length}'])),
-        content: Text(tr('cannotUndo')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('cancel'))),
-          FilledButton(
-              autofocus: true,
-              style: FilledButton.styleFrom(backgroundColor: Theme.of(c).colorScheme.error, foregroundColor: Theme.of(c).colorScheme.onError),
-              onPressed: () => Navigator.pop(c, true),
-              child: Text(tr('deleteForever'))),
-        ],
-      ),
-    );
-    if (ok != true) return;
-  }
-  await app.delete(pane, items, forever: final_);
-}
 
 Future<String?> askName(BuildContext context, String title, String initial, {bool file = false}) {
   final c = TextEditingController(text: initial);
@@ -249,8 +225,12 @@ class _BatchRenameState extends State<BatchRename> {
 }
 
 class ConnectionDialog extends StatefulWidget {
-  const ConnectionDialog({super.key, this.edit, this.host, this.port});
+  const ConnectionDialog({super.key, this.edit, this.host, this.port, this.kind = ConnKind.peer, this.name = ''});
   final ConnSpec? edit;
+
+  /// What to connect to on [host], and what to call it.
+  final ConnKind kind;
+  final String name;
   final String? host;
   final int? port;
   @override
@@ -270,7 +250,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
     super.initState();
     final e = widget.edit;
     c = e == null
-        ? ConnSpec(id: 'c${DateTime.now().microsecondsSinceEpoch}', kind: widget.host != null ? ConnKind.peer : ConnKind.smb, host: widget.host ?? '', port: widget.port)
+        ? ConnSpec(id: 'c${DateTime.now().microsecondsSinceEpoch}', kind: widget.host != null ? widget.kind : ConnKind.smb, name: widget.name, host: widget.host ?? '', port: widget.port)
         : (ConnSpec.fromJson(Map.of(e.toJson()))
           ..password = e.password
           ..proxyPassword = e.proxyPassword);
@@ -287,11 +267,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
         _kindTick++;
       });
 
-  Future<void> _save(bool open) async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+  void _tidyHost() {
     c.host = c.host.trim();
     // People paste addresses like ftp://host:2121/ or 192.168.1.5:42042.
     final m = RegExp(r'^(?:(?:ftps?|smb|http)://|\\\\)?([^/:\\]+)(?::(\d+))?[/\\]?$').firstMatch(c.host);
@@ -299,6 +275,32 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
       c.host = m[1]!;
       if (m[2] != null) c.port = int.parse(m[2]!);
     }
+  }
+
+  /// Looks up what the server offers and connects straight to the choice.
+  Future<void> _find() async {
+    setState(() {
+      _tidyHost();
+      _port.text = '${c.port}';
+      _error = null;
+      _kindTick++;
+    });
+    final path = await pickDrive(context, c);
+    if (path == null || !mounted) return;
+    setState(() {
+      c.name = connectionName(c.name, widget.name.isEmpty ? c.host : widget.name, c.startPath, path);
+      c.startPath = path;
+      _kindTick++;
+    });
+    await _save(true);
+  }
+
+  Future<void> _save(bool open) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    _tidyHost();
     if (open) {
       final v = Vfs.open(c);
       try {
@@ -368,7 +370,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
             const SizedBox(height: 14),
             text(tr('name'), c.name, (v) => c.name = v),
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: text(tr('host'), c.host, (v) => c.host = v, type: TextInputType.url, hint: '192.168.1.10')),
+              Expanded(child: text(tr('host'), c.host, (v) => setState(() => c.host = v), type: TextInputType.url, hint: '192.168.1.10')),
               const SizedBox(width: 8),
               SizedBox(
                 width: 100,
@@ -383,7 +385,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
             if (!peer) text(tr('user'), c.user, (v) => c.user = v),
             text(tr(peer ? 'pairingCode' : 'password'), c.password, (v) => c.password = v, secret: !peer),
             if (c.kind == ConnKind.smb) text(tr('domain'), c.domain, (v) => c.domain = v),
-            if (!peer) text(tr('startFolder'), c.startPath, (v) => c.startPath = v.startsWith('/') ? v : '/$v'),
+            text(tr('startFolder'), c.startPath, (v) => c.startPath = v.startsWith('/') ? v : '/$v'),
             if (c.kind == ConnKind.ftp) ...[
               pick(tr('security'), c.tls, {TlsMode.none: tr('none'), TlsMode.explicit: tr('tlsExplicit'), TlsMode.implicit: tr('tlsImplicit')},
                   (v) => c.tls = v),
@@ -402,6 +404,11 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
                   controlAffinity: ListTileControlAffinity.leading,
                   title: Text(tr('oldServer')),
                   onChanged: (v) => setState(() => c.oldServer = v!)),
+            Padding(
+              padding: const EdgeInsets.only(top: 2, bottom: 16),
+              child: FilledButton.tonalIcon(
+                  onPressed: _busy || c.host.trim().isEmpty ? null : _find, icon: const Icon(Icons.manage_search, size: 20), label: Text(td('find'))),
+            ),
             pick(tr('adapter'), c.interfaceName, nics, (v) => c.interfaceName = v),
             Align(
               alignment: AlignmentDirectional.centerStart,

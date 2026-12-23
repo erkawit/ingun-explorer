@@ -11,18 +11,24 @@ import 'i18n.dart';
 import 'setup/setup_page.dart';
 import 'state.dart';
 import 'ui/home.dart';
+import 'ui/nearby.dart';
 import 'ui/theme.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   Native.init();
   if (args.contains('--setup') || (Platform.isMacOS && await Native.isSetup())) return runSetup(args);
+  if (Platform.isMacOS && args.length == 1 && args.first.startsWith('--default-')) {
+    // For scripts; Windows answers these before the app starts.
+    exit(await Native.setDefault(args.first == '--default-on') ? 0 : 1);
+  }
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(['smb_connect'], await rootBundle.loadString('third_party/smb_connect/LICENSE'));
+    yield LicenseEntryWithLineBreaks(['oui-data'], await rootBundle.loadString('assets/makers.LICENSE'));
     yield LicenseEntryWithLineBreaks(['Anuphan'], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
   await AppState.load();
-  if (args.isNotEmpty) app.openTab(null, args.first);
+  if (args.isNotEmpty) app.openPath(args.first == '--home' ? '' : args.first);
   app.refreshVisible();
   runApp(const IngUnApp());
 }
@@ -83,7 +89,7 @@ class _IngUnAppState extends State<IngUnApp> with WidgetsBindingObserver {
                   textScaler: TextScaler.linear((mq.textScaler.scale(100) / 100 * app.textScale).clamp(0.7, 2.4)),
                   boldText: mq.boldText || app.bold,
                 ),
-                child: child!,
+                child: NearbyPrompts(child: child!),
               );
             },
             home: const HomePage(),

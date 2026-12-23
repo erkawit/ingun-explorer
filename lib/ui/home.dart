@@ -6,10 +6,15 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide showSearch;
 
 import '../core/native.dart';
+import '../core/natural.dart';
 import '../core/transfer.dart';
 import '../i18n.dart';
 import '../state.dart';
+import 'delete.dart';
 import 'dialogs.dart';
+import 'lan_scan.dart';
+import 'lan_text.dart';
+import 'nearby.dart';
 import 'drag.dart';
 import 'pane.dart';
 import 'preview.dart';
@@ -31,6 +36,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   double _split = 0.5;
   String _typed = '';
   DateTime _typedAt = DateTime.now();
+  Timer? _drives;
   final _subs = <StreamSubscription<dynamic>>[];
 
   @override
@@ -44,13 +50,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(m, maxLines: 3, overflow: TextOverflow.ellipsis), width: wide ? 420 : null, duration: const Duration(seconds: 4)));
     }));
-    _subs.add(Native.openRequests.stream.listen((path) => app.openTab(null, path)));
+    _subs.add(Native.openRequests.stream.listen(app.openPath));
+    // One drive can report several times, once for each of its parts.
+    _subs.add(Native.volumesChanged.listen((_) {
+      _drives?.cancel();
+      _drives = Timer(const Duration(milliseconds: 600), () => unawaited(app.volumesChanged()));
+    }));
     unawaited(_checkAccess());
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) unawaited(_checkAccess());
+    if (s != AppLifecycleState.resumed) return;
+    unawaited(_checkAccess());
+    // Back from the settings, where drives are ejected.
+    if (Platform.isAndroid && _access) unawaited(app.volumesChanged());
   }
 
   Future<void> _checkAccess() async {
@@ -69,6 +83,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     for (final s in _subs) {
       unawaited(s.cancel());
     }
+    _drives?.cancel();
     _focus.dispose();
     super.dispose();
   }
@@ -199,8 +214,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _select(Pane pane, int i, {bool range = false}) {
     pane.click(i, range: range);
     if (!pane.scroll.hasClients) return;
-    final scale = MediaQuery.textScalerOf(context).scale(1);
-    final h = app.grid ? 96 + 38 * scale : PaneView.rowHeight(scale);
+    final h = app.grid ? 96 + 38 * MediaQuery.textScalerOf(context).scale(1) : PaneView.rowHeight(context);
     final top = (app.grid ? i ~/ _gridColumns() : i) * h;
     final v = pane.scroll.position;
     if (top < v.pixels) {
@@ -263,6 +277,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         onPressed: f,
         icon: Icon(i),
       );
+
+  /// Two ways to delete, or straight to the only one where there is no bin.
+  Widget _deleteTool(Pane x) => !canTrash(x)
+      ? _tool(Icons.delete_forever_outlined, tr('deleteForever'), () => confirmDelete(context, x, forever: true), tight: true)
+      : MenuAnchor(
+          menuChildren: [
+            MenuItemButton(
+                leadingIcon: const Icon(Icons.delete_outline), onPressed: () => confirmDelete(context, x), child: Text(toTrashLabel)),
+            MenuItemButton(
+                leadingIcon: Icon(Icons.delete_forever_outlined, color: Theme.of(context).colorScheme.error),
+                onPressed: () => confirmDelete(context, x, forever: true),
+                child: Text('${tr('deleteForever')}…')),
+          ],
+          builder: (_, menu, _) => _tool(Icons.delete_outline, tr('delete'), () => menu.isOpen ? menu.close() : menu.open(), tight: true),
+        );
 
   Widget _panes(bool sideBySide) {
     final t = app.tab;
@@ -374,9 +403,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             _menu(),
           ]),
         ),
-        Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(6, 0, 6, 6), child: _panes(false))),
+        Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(6, 0, 6, 6), child: _drawerEdge(_panes(false)))),
         _selectionBar(),
         _progress(),
+      ]);
+
+  /// Opens the sidebar when a folder is dragged to the left edge, so that it
+  /// can be pinned there.
+  Widget _drawerEdge(Widget child) => Stack(children: [
+        Positioned.fill(child: child),
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: 36,
+          child: DragTarget<DragFiles>(
+            onWillAcceptWithDetails: (d) {
+              if (pinnable(d.data)) _scaffold.currentState?.openDrawer();
+              // Only a doorway: the drop itself belongs to what lies below.
+              return false;
+            },
+            builder: (_, _, _) => const SizedBox.expand(),
+          ),
+        ),
       ]);
 
   /// Actions for the selected files, within reach of the thumb.
@@ -410,7 +459,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 _tool(Icons.drive_file_rename_outline, tr('rename'), () => renameSelection(context, x), tight: true),
                 _tool(Icons.visibility_outlined, tr('quickLook'), () => quickLook(context, x), tight: true),
                 _tool(Icons.select_all, tr('selectAll'), x.selectAll, tight: true),
-                _tool(Icons.delete_outline, tr('delete'), () => confirmDelete(context, x), tight: true),
+                _deleteTool(x),
               ],
             ]),
           );
@@ -450,14 +499,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           CheckedPopupMenuItem(value: () => app.setView(() => app.showHidden = !app.showHidden), checked: app.showHidden, child: Text(tr('hiddenFiles'))),
           const PopupMenuDivider(),
           PopupMenuItem(value: Native.secondWindow, child: Text(tr('secondWindow'))),
+          PopupMenuItem(value: () => showNearby(context, files: app.pane.selection, from: app.pane.conn), child: const Text('CloudShare')),
           PopupMenuItem(value: () => showShare(context), child: Text(tr('ipTransfer'))),
+          PopupMenuItem(value: () => showLanScan(context), child: Text(tl('scan'))),
           PopupMenuItem(value: () => showSettings(context), child: Text(tr('settings'))),
         ],
       );
 
   Widget _progress() {
     final j = app.jobs.where((j) => j.state == JobState.running || j.state == JobState.paused).firstOrNull;
-    if (j == null) return const SizedBox();
+    if (j == null) return const _Incoming();
     final cs = Theme.of(context).colorScheme;
     return InkWell(
       onTap: () => showTransfers(context),
@@ -479,6 +530,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 }
 
+
+/// Files arriving from a nearby device.
+class _Incoming extends StatelessWidget {
+  const _Incoming();
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: app.share,
+        builder: (context, _) {
+          final i = app.share.incoming;
+          if (i == null) return const SizedBox();
+          final all = i.offer.bytes;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${tr('csReceiving', [i.offer.from])}   ${formatSize(i.bytes)} / ${formatSize(all)}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              const SizedBox(height: 4),
+              LinearProgressIndicator(value: all == 0 ? null : (i.bytes / all).clamp(0, 1).toDouble(), minHeight: 4, borderRadius: BorderRadius.circular(2)),
+            ]),
+          );
+        },
+      );
+}
 
 class _Divider extends StatefulWidget {
   const _Divider({required this.sideBySide, required this.move, required this.reset});

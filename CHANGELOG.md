@@ -1,3 +1,20 @@
+# IngUn Explorer 1.3.0
+
+- **CloudShare:** send files straight to devices around you. Drag them onto a device in the sidebar, or choose "Send with CloudShare", and the other side accepts. No pairing, no address, no shared network needed.
+  - Devices find each other with Bluetooth, and over the network when they share one.
+  - Files travel over Wi-Fi, encrypted. Without a common network, an Android phone or a Windows PC opens a temporary one for the transfer; two Macs link directly.
+  - A PC without Bluetooth types eight digits from an Android phone and joins the phone's own Wi-Fi. No router needed.
+  - Both devices need IngUn Explorer open with CloudShare on.
+- **Open with the right program:** the right-click menu starts with the program that opens the file, by name. "Open with another program" picks a different one, once or for every file of that type. The choice stays inside IngUn Explorer.
+- **Network scan:** a table of the devices on your network with name, IP, MAC address, maker, ping and services. Open their shared files from there, or send them files with CloudShare, which appears only on devices that can take them. Give devices names of your own, which only you see. Android does not let apps read MAC addresses.
+- **Find the drives of a server:** when you add an SMB, FTP or IP connection, "Find drives on this server" lists what it shares, with a lock on what your sign-in may not open. Press one to connect straight to it.
+- **Open folders with IngUn Explorer:** a switch in the settings makes it the app that opens folders. It is off at first, and switching it off or uninstalling brings back what was there before. On Windows it needs the installed version. On a Mac it takes over "Show in Finder"; macOS keeps double-clicked folders for Finder.
+- **Eject and disconnect:** a button beside USB sticks, external disks, memory cards and discs removes them safely, and one beside network drives and open SMB, FTP and IP connections disconnects them. Saved connections stay in the list. If something still uses a drive, the app says so. Android ejects drives only in its own settings, so the button opens them. Drives also appear and disappear in the app by themselves.
+- **Delete, or delete permanently:** both are in the menu, and both ask first. A permanent delete lists what will go, waits five seconds and needs a tick; Enter does not confirm it. Each one is recorded on this device only, under "Permanent deletion history" in the settings.
+- **Folders stay up to date:** a file that another program makes just while the folder is being read no longer stays out of the list.
+- **Pin folders to the sidebar:** drag a folder onto the sidebar, from the app or from another program, and it stays there. Drag pins to reorder them; the pin on the right removes one. On a phone, drag the folder to the left edge and the sidebar opens. Folders on saved servers can be pinned too.
+- **Lighter:** the list of file names for the search is brought up to date slowly in the background, and programs that write many files no longer keep the app busy. The Android download is half the size.
+
 # IngUn Explorer 1.2.0
 
 - **Share from the preview or the right-click menu:** Line, Telegram, email, any other app, copy, and compress to ZIP, for one file or many. Folders and files on a server work too.

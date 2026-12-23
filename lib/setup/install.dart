@@ -60,7 +60,7 @@ class WindowsInstaller extends Installer {
     });
     try {
       final proc = await Process.start(_setup, [
-        '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', //
+        '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/FORCECLOSEAPPLICATIONS', //
         everyone ? '/ALLUSERS' : '/CURRENTUSER',
         '/TASKS=${shortcut ? 'desktopicon' : ''}',
         if (folder != _first) '/DIR=$folder',

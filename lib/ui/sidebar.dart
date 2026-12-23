@@ -9,7 +9,12 @@ import '../i18n.dart';
 import '../state.dart';
 import 'dialogs.dart';
 import 'drag.dart';
+import 'eject.dart';
+import 'lan_scan.dart';
+import 'lan_text.dart';
+import 'nearby.dart';
 import 'pane.dart';
+import 'pin_text.dart';
 import 'sheets.dart';
 
 /// Workspaces, vertical tabs, places and connections. The same column serves
@@ -28,8 +33,21 @@ class Sidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    // Rows that take files stay on top of this zone; anywhere else on the
+    // sidebar, a dropped folder is pinned.
+    return DropZone(
+      target: () => (_pinHere, '/'),
+      accept: pinnable,
+      onFiles: (f) async => app.say(tp(app.pin(f.conn, [for (final e in f.entries) e.path]) ? 'done' : 'already')),
+      // On a wide window nothing above rebuilds this column.
+      child: ListenableBuilder(listenable: app, builder: (context, _) => _column(context, cs)),
+    );
+  }
+
+  Widget _column(BuildContext context, ColorScheme cs) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _workspace(context),
+      const _PinHere(),
       Expanded(
         child: ListView(padding: const EdgeInsets.fromLTRB(8, 0, 8, 8), children: [
           _title(context, tr('tabs'), Icons.add, tr('newTab'), () {
@@ -74,11 +92,49 @@ class Sidebar extends StatelessWidget {
               );
             },
           ),
+          _title(context, tp('pinned')),
+          if (app.pins.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 2, 8, 6),
+              child: Text(tp('hint'), style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+            ),
+          ReorderableListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
+            itemCount: app.pins.length,
+            onReorderItem: app.movePin,
+            itemBuilder: (context, i) {
+              final x = app.pins[i];
+              final row = Tooltip(
+                message: touchUi ? '' : '${x.conn == null ? '' : '${x.conn!.label}  '}${x.path}',
+                child: _Row(
+                  icon: x.conn == null ? Icons.folder_outlined : connIcon(x.conn!),
+                  label: app.folderName(x.conn, x.path),
+                  selected: app.pane.path == x.path && app.pane.conn?.id == x.conn?.id,
+                  onTap: () => _go(x.conn, x.path),
+                  drop: () => (x.conn, x.path),
+                  // Folders brought here are to be pinned, not moved inside.
+                  accept: (d) => !pinnable(d),
+                  trailing: IconButton(
+                      tooltip: tp('unpin'),
+                      visualDensity: VisualDensity.compact,
+                      constraints: BoxConstraints.tightFor(width: touchUi ? 40 : 24, height: touchUi ? 40 : 24),
+                      padding: EdgeInsets.zero,
+                      iconSize: 15,
+                      onPressed: () => app.unpin(x.conn, x.path),
+                      icon: Icon(Icons.push_pin, color: cs.onSurfaceVariant)),
+                ),
+              );
+              final key = ValueKey((x.conn?.id, x.path));
+              return touchUi ? ReorderableDelayedDragStartListener(key: key, index: i, child: row) : ReorderableDragStartListener(key: key, index: i, child: row);
+            },
+          ),
           _title(context, tr('places')),
           _Row(icon: Icons.computer, label: tr('thisDevice'), onTap: () => _go(null, '')),
           for (final e in app.places.entries) _Row(icon: placeIcon(e.key), label: tr(e.key), onTap: () => _go(null, e.value), drop: () => (null, e.value)),
           for (final v in app.volumes)
-            _Row(icon: v.removable ? Icons.usb : (Platform.isAndroid ? Icons.smartphone : Icons.storage), label: v.label, onTap: () => _go(null, v.path), drop: () => (null, v.path)),
+            _Row(icon: volumeIcon(v), label: v.label, onTap: () => _go(null, v.path), drop: () => (null, v.path), trailing: canEject(v) ? EjectButton(v) : null),
           _Row(
               icon: Icons.delete_outline,
               label: tr(Platform.isWindows ? 'recycleBin' : 'trash'),
@@ -94,7 +150,9 @@ class Sidebar extends StatelessWidget {
               label: c.label,
               onTap: () => _go(c, c.startPath),
               drop: () => (c, c.startPath),
-              trailing: PopupMenuButton<int>(
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (app.connected(c)) DisconnectButton(c),
+                PopupMenuButton<int>(
                 tooltip: tr('more'),
                 iconSize: 16,
                 padding: EdgeInsets.zero,
@@ -102,15 +160,49 @@ class Sidebar extends StatelessWidget {
                 itemBuilder: (_) => [PopupMenuItem(value: 0, child: Text(tr('edit'))), PopupMenuItem(value: 1, child: Text(tr('remove')))],
                 onSelected: (v) => v == 0 ? showDialog<void>(context: context, builder: (_) => ConnectionDialog(edit: c)) : app.removeConnection(c),
                 child: Icon(Icons.more_horiz, size: 16, color: cs.onSurfaceVariant),
-              ),
+                ),
+              ]),
             ),
+          _title(context, 'CloudShare'),
+          ListenableBuilder(
+            listenable: app.share,
+            builder: (context, _) => Column(children: [
+              for (final d in app.share.devices)
+                _Row(
+                  icon: systemIcon(d.system),
+                  label: d.name,
+                  onTap: () {
+                    onPick?.call();
+                    final s = app.pane.selection;
+                    s.isEmpty ? showNearby(context) : app.share.send(d, s, app.pane.conn);
+                  },
+                  drop: () => (_nearby, '/'),
+                  onFiles: (f) => app.share.send(d, f.entries, f.conn),
+                ),
+              _Row(
+                  icon: Icons.radar,
+                  label: tr('nearby'),
+                  selected: app.share.on,
+                  onTap: () {
+                    onPick?.call();
+                    showNearby(context);
+                  }),
+            ]),
+          ),
           _Row(
-              icon: Icons.wifi_tethering,
+              icon: Icons.lan_outlined,
               label: tr('ipTransfer'),
               selected: app.server != null,
               onTap: () {
                 onPick?.call();
                 showShare(context);
+              }),
+          _Row(
+              icon: Icons.travel_explore,
+              label: tl('scan'),
+              onTap: () {
+                onPick?.call();
+                showLanScan(context);
               }),
         ]),
       ),
@@ -179,8 +271,47 @@ class Sidebar extends StatelessWidget {
   }
 }
 
+/// Stands for "another device" where a drop asks for its destination.
+final _nearby = ConnSpec(id: 'nearby', kind: ConnKind.peer);
+
+/// Stands for the pinned folders in the same way.
+final _pinHere = ConnSpec(id: 'pin', kind: ConnKind.peer);
+
+/// Shows where to let go while a folder is being dragged, however far the
+/// list is scrolled.
+class _PinHere extends StatelessWidget {
+  const _PinHere();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: inHand,
+        builder: (context, d, _) {
+          final c = Theme.of(context).colorScheme.primary;
+          return AnimatedSize(
+            duration: const Duration(milliseconds: 120),
+            alignment: Alignment.topCenter,
+            child: d == null || !pinnable(d)
+                ? const SizedBox(width: double.infinity)
+                : Container(
+                    height: 52,
+                    margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                        color: c.withValues(alpha: 0.12), border: Border.all(color: c, width: 1.5), borderRadius: BorderRadius.circular(8)),
+                    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(Icons.push_pin_outlined, size: 18, color: c),
+                      const SizedBox(width: 8),
+                      Flexible(
+                          child: Text(tp('drop'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c))),
+                    ]),
+                  ),
+          );
+        },
+      );
+}
+
 class _Row extends StatelessWidget {
-  const _Row({required this.icon, required this.label, required this.onTap, this.selected = false, this.trailing, this.onMiddle, this.drop});
+  const _Row({required this.icon, required this.label, required this.onTap, this.selected = false, this.trailing, this.onMiddle, this.drop, this.accept, this.onFiles});
   final IconData icon;
   final String label;
   final bool selected;
@@ -188,6 +319,8 @@ class _Row extends StatelessWidget {
   final VoidCallback? onMiddle;
   final Widget? trailing;
   final (ConnSpec?, String)? Function()? drop;
+  final bool Function(DragFiles)? accept;
+  final Future<void> Function(DragFiles)? onFiles;
 
   @override
   Widget build(BuildContext context) {
@@ -217,6 +350,6 @@ class _Row extends StatelessWidget {
         ),
       ),
     );
-    return drop == null ? w : DropZone(radius: 7, target: drop!, child: w);
+    return drop == null ? w : DropZone(radius: 7, target: drop!, accept: accept, onFiles: onFiles, child: w);
   }
 }

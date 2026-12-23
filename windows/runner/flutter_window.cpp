@@ -1,7 +1,10 @@
 #include "flutter_window.h"
 
+#include <dbt.h>
+
 #include <optional>
 
+#include "default.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "native.h"
 
@@ -31,6 +34,9 @@ bool FlutterWindow::OnCreate() {
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
+    if (!wcsstr(::GetCommandLineW(), L"--setup")) {
+      ::SetPropW(GetHandle(), kTakesPaths, reinterpret_cast<HANDLE>(1));
+    }
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -42,6 +48,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  ::RemovePropW(GetHandle(), kTakesPaths);
   if (flutter_controller_) {
     UnregisterNative(flutter_controller_->view()->GetNativeWindow());
     flutter_controller_ = nullptr;
@@ -70,6 +77,28 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_COPYDATA: {
+      const auto* data = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
+      if (data->dwData != kOpenPath || data->cbData > 200000) return FALSE;
+      OpenPath(std::string(static_cast<const char*>(data->lpData), data->cbData));
+      if (::IsIconic(hwnd)) ::ShowWindow(hwnd, SW_RESTORE);
+      ::SetForegroundWindow(hwnd);
+      return TRUE;
+    }
+    case WM_DEVICECHANGE: {
+      const auto* what = reinterpret_cast<const DEV_BROADCAST_HDR*>(lparam);
+      if ((wparam == DBT_DEVICEARRIVAL || wparam == DBT_DEVICEREMOVECOMPLETE) && what && what->dbch_devicetype == DBT_DEVTYP_VOLUME) {
+        VolumesChanged();
+      }
+      break;
+    }
+    case WM_ENDSESSION:
+      // An installer asks open copies to close, so that it can replace them.
+      if (wparam && (lparam & ENDSESSION_CLOSEAPP)) {
+        ::PostMessage(hwnd, WM_CLOSE, 0, 0);
+        return 0;
+      }
+      break;
     case WM_SETFOCUS:
       // Other programs (window switchers, automation) may focus the frame,
       // where key presses would go nowhere.

@@ -2,9 +2,12 @@ package com.ingun.explorer
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipDescription
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -57,20 +60,60 @@ class MainActivity : FlutterActivity() {
     private val pool = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
     private lateinit var channel: MethodChannel
+    private var radio: Radio? = null
     private val drops = HashMap<Int, Pair<List<Uri>, DragAndDropPermissions?>>()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ingun/native")
         channel.setMethodCallHandler(::onCall)
+        radio = Radio(this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ingun/radio"))
+    }
+
+    private val mounted = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) = channel.invokeMethod("volumesChanged", null)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openAsked(intent)
+    }
+
+    private fun openAsked(i: Intent) {
+        val path = i.getStringExtra(OpenFolder.PATH) ?: return
+        i.removeExtra(OpenFolder.PATH)
+        channel.invokeMethod("openPath", mapOf("path" to path))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.setOnDragListener(::onDrag)
+        val mounts = IntentFilter().apply {
+            for (a in listOf(Intent.ACTION_MEDIA_MOUNTED, Intent.ACTION_MEDIA_EJECT, Intent.ACTION_MEDIA_UNMOUNTED, Intent.ACTION_MEDIA_REMOVED)) addAction(a)
+            addDataScheme("file")
+        }
+        registerReceiver(mounted, mounts)
+        if (savedInstanceState == null) openAsked(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        radio?.foreground(true)
+    }
+
+    override fun onStop() {
+        radio?.foreground(false)
+        super.onStop()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == Radio.PERMISSIONS) radio?.answered()
     }
 
     override fun onDestroy() {
+        unregisterReceiver(mounted)
+        radio?.close()
         pool.shutdown()
         super.onDestroy()
     }
@@ -84,7 +127,15 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "volumes" -> result.success(volumes())
+                // Only the system may unmount, so its own page does it.
+                "eject" -> {
+                    startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
+                    result.success(mapOf("state" to "system"))
+                }
                 "open" -> result.success(open(call.argument<String>("path")!!))
+                "appFor" -> background(result) { OpenWith.appFor(this, call.argument<String>("path")!!, call.argument<String>("app")!!) }
+                "appsFor" -> background(result) { OpenWith.appsFor(this, call.argument<String>("path")!!, call.argument<Boolean>("all")!!) }
+                "openIn" -> result.success(OpenWith.open(this, call.argument<String>("path")!!, call.argument<String>("app")!!))
                 "secondWindow" -> {
                     startActivity(
                         Intent(this, MainActivity::class.java).addFlags(
@@ -92,6 +143,11 @@ class MainActivity : FlutterActivity() {
                         ),
                     )
                     result.success(null)
+                }
+                "isDefault" -> result.success(OpenFolder.isOn(this))
+                "setDefault" -> {
+                    OpenFolder.set(this, call.argument<Boolean>("on") == true)
+                    result.success(true)
                 }
                 "vpnSettings" -> {
                     startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
@@ -202,11 +258,8 @@ class MainActivity : FlutterActivity() {
     // ---- other apps
 
     private fun open(path: String): Boolean {
-        val i = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(Files.uri(this, path), Files.mime(path))
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         return try {
-            startActivity(i)
+            startActivity(OpenWith.view(this, path))
             true
         } catch (_: ActivityNotFoundException) {
             false

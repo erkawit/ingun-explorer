@@ -6,14 +6,20 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/apps.dart';
 import '../core/native.dart';
 import '../core/natural.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
 import 'band.dart';
+import 'delete.dart';
 import 'dialogs.dart';
+import 'nearby.dart';
+import 'open_with.dart';
+import 'pin_text.dart';
 import 'drag.dart';
+import 'eject.dart';
 import 'preview.dart';
 import 'share.dart';
 import 'theme.dart';
@@ -21,7 +27,8 @@ import 'keys.dart';
 
 final bool touchUi = Platform.isAndroid;
 
-Future<void> openEntry(BuildContext context, Pane pane, Entry e) async {
+/// Opens a folder, or a file in its usual program or the one called [using].
+Future<void> openEntry(BuildContext context, Pane pane, Entry e, {String? using}) async {
   if (e.isDir) return pane.go(pane.conn, e.path);
   if (pane.conn != null) {
     // Remote files open from a temporary copy; big ones are better copied
@@ -29,40 +36,57 @@ Future<void> openEntry(BuildContext context, Pane pane, Entry e) async {
     if (e.size > 200 * 1024 * 1024) return quickLook(context, pane);
     final dir = await Directory.systemTemp.createTemp('ingun');
     final r = await app.transfer([e], pane.conn, null, dir.path, move: false, record: false);
-    if (r.pairs.isNotEmpty) await Native.openFile(r.pairs.first.$2);
+    if (r.pairs.isNotEmpty && !await app.openFile(r.pairs.first.$2, using)) app.say(tr('cannotOpen'));
     return;
   }
-  if (!await Native.openFile(e.path)) app.say(tr('cannotOpen'));
+  if (!await app.openFile(e.path, using)) app.say(tr('cannotOpen'));
 }
 
 Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
   final s = pane.selection;
   final tab = app.tab;
   final one = s.length == 1 ? s.first : null;
+  final bin = s.isNotEmpty && canTrash(pane);
   final canPaste = !pane.isHome && (app.clip != null || Platform.isWindows || Platform.isMacOS);
-  PopupMenuItem<VoidCallback> item(String label, IconData icon, VoidCallback f, {String? keys, Color? color}) => PopupMenuItem(
-        value: f,
-        height: touchUi ? 46 : 34,
-        child: Row(children: [
-          Icon(icon, size: 18, color: color ?? Theme.of(context).colorScheme.onSurfaceVariant),
-          const SizedBox(width: 12),
-          Expanded(child: Text(label)),
-          if (keys != null && !touchUi) Text(keysText(keys), style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        ]),
-      );
+  final faint = Theme.of(context).colorScheme.onSurfaceVariant;
+  Widget row(String label, Widget icon, String? keys) => Row(children: [
+        icon,
+        const SizedBox(width: 12),
+        Expanded(child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis)),
+        if (keys != null && !touchUi) Text(keysText(keys), style: TextStyle(fontSize: 12, color: faint)),
+      ]);
+  PopupMenuItem<VoidCallback> entry(Widget child, VoidCallback f) => PopupMenuItem(value: f, height: touchUi ? 46 : 34, child: child);
+  PopupMenuItem<VoidCallback> item(String label, IconData icon, VoidCallback f, {String? keys, Color? color}) =>
+      entry(row(label, Icon(icon, size: 18, color: color ?? faint), keys), f);
+  PopupMenuItem<VoidCallback> pinItem(String path) => app.isPinned(pane.conn, path)
+      ? item(tp('unpin'), Icons.push_pin, () => app.unpin(pane.conn, path))
+      : item(tp('pin'), Icons.push_pin_outlined, () {
+          if (app.pin(pane.conn, [path])) app.say(tp('done'));
+        });
   final f = await showMenu<VoidCallback>(
     context: context,
     position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
     constraints: const BoxConstraints(minWidth: 260, maxWidth: 340),
     items: [
       if (one != null) ...[
-        item(tr('open'), Icons.open_in_new, () => openEntry(context, pane, one), keys: 'Enter'),
+        if (Native.supported && opensInApp(one)) ...[
+          entry(
+              UsualApp(
+                  entry: one,
+                  builder: (a) => a == null
+                      ? row(tr('open'), Icon(Icons.open_in_new, size: 18, color: faint), 'Enter')
+                      : row(to('openWith', [a.name]), AppIcon(app: a, size: 18), 'Enter')),
+              () => openEntry(context, pane, one)),
+          item(to('openOther'), Icons.apps, () => chooseApp(context, pane, one)),
+        ] else
+          item(tr('open'), Icons.open_in_new, () => openEntry(context, pane, one), keys: 'Enter'),
         if (one.isDir) item(tr('openNewTab'), Icons.tab, () => app.openTab(pane.conn, one.path)),
         if (one.isDir)
           item(tr('openOther'), Icons.vertical_split_outlined, () {
             if (!tab.dual) app.toggleDual();
             unawaited((identical(tab.left, pane) ? tab.right : tab.left).go(pane.conn, one.path));
           }),
+        if (one.isDir && app.canPin(pane.conn)) pinItem(one.path),
         item(tr('quickLook'), Icons.visibility_outlined, () => quickLook(context, pane), keys: 'Space'),
         const PopupMenuDivider(),
       ],
@@ -83,11 +107,15 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
             item(run == compressSelection ? label : '${tr('share')}: $label', icon, () => run(context, pane), color: color),
         const PopupMenuDivider(),
         item(tr(s.length > 1 ? 'batchRename' : 'rename'), Icons.drive_file_rename_outline, () => renameSelection(context, pane), keys: 'F2'),
-        item(tr('delete'), Icons.delete_outline, () => confirmDelete(context, pane), keys: 'Del'),
+        item(tr('csSend'), Icons.wifi_tethering, () => showNearby(context, files: s, from: pane.conn)),
+        if (bin) item(toTrashLabel, Icons.delete_outline, () => confirmDelete(context, pane), keys: 'Del'),
+        item('${tr('deleteForever')}…', Icons.delete_forever_outlined, () => confirmDelete(context, pane, forever: true),
+            keys: bin ? 'Shift+Del' : 'Del', color: Theme.of(context).colorScheme.error),
       ] else if (!pane.isHome) ...[
         item(tr('newFolder'), Icons.create_new_folder_outlined, () => newFolderIn(context, pane), keys: 'Ctrl+Shift+N'),
         item(tr('selectAll'), Icons.select_all, pane.selectAll, keys: 'Ctrl+A'),
         item(tr('refresh'), Icons.refresh, pane.refresh, keys: 'Ctrl+R'),
+        if (app.canPin(pane.conn)) pinItem(pane.path),
       ],
     ],
   );
@@ -189,20 +217,20 @@ class PaneView extends StatelessWidget {
           ? Center(child: Text(tr(pane.filter.isEmpty ? 'emptyFolder' : 'noResults'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)))
           : app.grid
               ? _grid(context)
-              : Column(children: [if (MediaQuery.sizeOf(context).width >= 700) const _Header(), Expanded(child: _list(context))]),
+              : Column(children: [if (!tall(context)) const _Header(), Expanded(child: _list(context))]),
     );
   }
 
   Widget _list(BuildContext context) {
-    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final height = rowHeight(context);
     return Scrollbar(
       controller: pane.scroll,
       child: _band(
-        (area, _) => rowsIn(area, rowHeight(scale), pane.entries.length),
+        (area, _) => rowsIn(area, height, pane.entries.length),
         ListView.builder(
           controller: pane.scroll,
           // A fixed height lets a folder of any size scroll at full speed.
-          itemExtent: rowHeight(scale),
+          itemExtent: height,
           itemCount: pane.entries.length,
           itemBuilder: (context, i) => _Item(key: ValueKey(pane.entries[i].path), pane: pane, index: i),
         ),
@@ -213,7 +241,13 @@ class PaneView extends StatelessWidget {
   Widget _band(Iterable<int> Function(Rect area, double width) hits, Widget list) =>
       touchUi ? list : SelectionBand(pane: pane, hits: hits, child: list);
 
-  static double rowHeight(double scale) => touchUi ? 22 + 34 * scale : 10 + 22 * scale;
+  /// Two lines per file in a narrow window, where the columns do not fit.
+  static bool tall(BuildContext context) => MediaQuery.sizeOf(context).width < 700;
+
+  static double rowHeight(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    return touchUi || tall(context) ? 22 + 34 * scale : 10 + 22 * scale;
+  }
 
   Widget _grid(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(1);
@@ -361,7 +395,7 @@ class _ItemState extends State<_Item> {
     final cs = Theme.of(context).colorScheme;
     final sel = pane.selected.contains(e.path);
     final cut = app.clip?.cut == true && app.clip!.conn?.id == pane.conn?.id && app.clip!.entries.any((x) => x.path == e.path);
-    final Widget inner = widget.tile ? _tile(e, cs) : (MediaQuery.sizeOf(context).width < 700 ? _tall(e, cs, sel) : _row(e, cs));
+    final Widget inner = widget.tile ? _tile(e, cs) : (PaneView.tall(context) ? _tall(e, cs, sel) : _row(e, cs));
     Widget w = AnimatedContainer(
       duration: Duration.zero,
       margin: widget.tile ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 4),
@@ -625,7 +659,7 @@ class HomeView extends StatelessWidget {
     Widget head(String t) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
         child: Text(t, style: TextStyle(fontWeight: FontWeight.w600, color: cs.onSurfaceVariant, fontSize: 13)));
-    Widget card(IconData i, String title, String? sub, VoidCallback f, {double? fill, (ConnSpec?, String)? drop}) => DropZone(
+    Widget card(IconData i, String title, String? sub, VoidCallback f, {double? fill, (ConnSpec?, String)? drop, Widget? trailing}) => DropZone(
           radius: 10,
           target: () => drop,
           child: Material(
@@ -650,6 +684,7 @@ class HomeView extends StatelessWidget {
                       if (sub != null) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
                     ]),
                   ),
+                  ?trailing,
                 ]),
               ),
             ),
@@ -664,9 +699,9 @@ class HomeView extends StatelessWidget {
         head(tr('thisDevice')),
         wrap([
           for (final v in app.volumes)
-            card(v.removable ? Icons.usb : (Platform.isAndroid ? Icons.smartphone : Icons.storage), v.label,
+            card(volumeIcon(v), v.label,
                 v.total == 0 ? null : tr('freeOf', [formatSize(v.free), formatSize(v.total)]), () => pane.go(null, v.path),
-                fill: v.total == 0 ? null : 1 - v.free / v.total, drop: (null, v.path)),
+                fill: v.total == 0 ? null : 1 - v.free / v.total, drop: (null, v.path), trailing: canEject(v) ? EjectButton(v) : null),
         ]),
       ],
       if (app.places.isNotEmpty) ...[
@@ -675,7 +710,7 @@ class HomeView extends StatelessWidget {
       ],
       head(tr('connections')),
       wrap([
-        for (final c in app.connections) card(connIcon(c), c.label, '${c.kind == ConnKind.peer ? 'IP' : c.kind.name.toUpperCase()}  ${c.host}:${c.port}', () => pane.go(c, c.startPath)),
+        for (final c in app.connections) card(connIcon(c), c.label, '${c.kind == ConnKind.peer ? 'IP' : c.kind.name.toUpperCase()}  ${c.host}:${c.port}', () => pane.go(c, c.startPath), trailing: app.connected(c) ? DisconnectButton(c) : null),
         card(Icons.add, tr('addConnection'), null, () => showDialog<void>(context: context, builder: (_) => const ConnectionDialog())),
       ]),
     ]);

@@ -1,0 +1,46 @@
+# CloudShare between two emulated phones, which share a virtual Bluetooth.
+name: Nearby
+
+on:
+  push:
+    branches: [cloudshare]
+    paths: ['android/**', 'lib/core/**', 'tool/ci/nearby.sh', '.github/workflows/nearby.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  phones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17, cache: gradle }
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with: { flutter-version: 3.50.4, cache: true }
+      - run: flutter pub get
+      - run: flutter build apk --release --target-platform android-x64
+      - name: Sign a throwaway copy
+        run: |
+          keytool -genkeypair -keystore t.jks -storepass android -alias t -keyalg RSA -validity 10 -dname CN=t
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
+          "$BT/zipalign" -f -p 4 build/app/outputs/flutter-apk/app-release.apk test.apk
+          "$BT/apksigner" sign --ks t.jks --ks-pass pass:android test.apk
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash tool/ci/nearby.sh
+      - name: Keep the pictures
+        if: always()
+        run: |
+          mkdir -p shots && cd shots && git init -q -b pictures && git add .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/pictures/nearby

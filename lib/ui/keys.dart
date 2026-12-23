@@ -8,6 +8,7 @@ bool get commandDown => Platform.isMacOS ? HardwareKeyboard.instance.isMetaPress
 /// Writes 'Ctrl+Shift+N' the way this system's own menus do.
 String keysText(String s) => Platform.isMacOS
     ? s
+        .replaceAll(RegExp(r'^Shift\+Del$'), '⌥⌘⌫')
         .replaceAll('Ctrl+', '⌘')
         .replaceAll('Shift+', '⇧')
         .replaceAll('Alt+', '⌥')

@@ -3,6 +3,7 @@ import CryptoKit
 import FlutterMacOS
 import PDFKit
 import QuickLookThumbnailing
+import UniformTypeIdentifiers
 
 /// The Mac half of lib/core/native.dart.
 final class Native: NSObject, NSDraggingSource {
@@ -28,6 +29,11 @@ final class Native: NSObject, NSDraggingSource {
     target.send = { [weak c] name, args in c?.invokeMethod(name, arguments: args) }
     target.registerForDraggedTypes([.fileURL])
     controller.view.addSubview(target)
+    for n in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
+      NSWorkspace.shared.notificationCenter.addObserver(forName: n, object: nil, queue: .main) { [weak c] _ in
+        c?.invokeMethod("volumesChanged", arguments: nil)
+      }
+    }
   }
 
   func open(_ path: String) {
@@ -40,7 +46,12 @@ final class Native: NSObject, NSDraggingSource {
     let paths = a["paths"] as? [String] ?? []
     switch call.method {
     case "volumes": result(volumes())
+    case "eject": eject(path, result)
     case "open": result(NSWorkspace.shared.open(URL(fileURLWithPath: path)))
+    case "appFor": result(Apps.appFor(path, a["app"] as? String ?? ""))
+    case "appsFor": background(result) { Apps.appsFor(path) }
+    case "openIn": Apps.open(path, a["app"] as? String ?? "") { result($0) }
+    case "pickApp": Apps.pick(view?.window) { result($0) }
     case "openTrash":
       let trash = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
       result(trash.map { NSWorkspace.shared.open($0) } ?? false)
@@ -59,6 +70,8 @@ final class Native: NSObject, NSDraggingSource {
       view?.window?.appearance = NSAppearance(named: a["dark"] as? Bool == true ? .darkAqua : .aqua)
       result(nil)
     case "isSetup": result(Native.isSetup)
+    case "isDefault": result(DefaultApp.isOn)
+    case "setDefault": DefaultApp.set(a["on"] as? Bool == true) { result($0) }
     case "dragWindow":
       result(nil)
       if let e = NSApp.currentEvent { view?.window?.performDrag(with: e) }
@@ -98,6 +111,7 @@ final class Native: NSObject, NSDraggingSource {
     let keys: Set<URLResourceKey> = [
       .volumeLocalizedNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey,
       .volumeAvailableCapacityForImportantUsageKey, .volumeIsInternalKey, .volumeIsBrowsableKey,
+      .volumeIsLocalKey, .volumeIsEjectableKey, .volumeURLForRemountingKey,
     ]
     let all = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: Array(keys), options: [.skipHiddenVolumes]) ?? []
     return all.compactMap { url in
@@ -110,8 +124,34 @@ final class Native: NSObject, NSDraggingSource {
         "label": v.volumeLocalizedName ?? url.lastPathComponent,
         "free": important > 0 ? important : v.volumeAvailableCapacity ?? 0,
         "total": v.volumeTotalCapacity ?? 0,
-        "removable": url.path != "/" && v.volumeIsInternal != true,
+        "removable": url.path != "/" && v.volumeIsLocal != false && (v.volumeIsInternal != true || v.volumeIsEjectable == true),
+        "network": v.volumeIsLocal == false,
+        "disk": disk(url.path),
+        "remote": v.volumeURLForRemounting.map { "\($0.host ?? "")\($0.path)" } ?? "",
       ]
+    }
+  }
+
+  /// "disk4" for every volume on /dev/disk4s1, /dev/disk4s2 and so on.
+  private func disk(_ path: String) -> String {
+    var s = statfs()
+    guard statfs(path, &s) == 0 else { return "" }
+    let from = withUnsafeBytes(of: &s.f_mntfromname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    guard let r = from.range(of: "^/dev/disk[0-9]+", options: .regularExpression) else { return "" }
+    return String(from[r].dropFirst(5))
+  }
+
+  /// Unmounts a disk with all of its volumes and ejects it, or disconnects a
+  /// server's folder.
+  private func eject(_ path: String, _ result: @escaping FlutterResult) {
+    FileManager.default.unmountVolume(at: URL(fileURLWithPath: path), options: [.allPartitionsAndEjectDisk, .withoutUI]) { error in
+      DispatchQueue.main.async {
+        guard let e = error as NSError? else { return result(["state": "ok"]) }
+        let pid = e.userInfo[NSFileManagerUnmountDissentingProcessIdentifierErrorKey] as? Int
+        let by = pid.flatMap { NSRunningApplication(processIdentifier: pid_t($0))?.localizedName }
+        let busy = pid != nil || (e.domain == NSCocoaErrorDomain && e.code == NSFileManagerUnmountBusyError)
+        result(["state": busy ? "busy" : "failed", "by": by ?? "", "why": e.localizedDescription])
+      }
     }
   }
 
@@ -298,5 +338,54 @@ enum Pdf {
     c.scaleBy(x: scale, y: scale)
     page.draw(with: .cropBox, to: c)
     return c.makeImage().flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+  }
+}
+
+/// Opening folders with this app instead of Finder. The desktop and Finder's
+/// own windows always stay with Finder.
+enum DefaultApp {
+  private static let viewer = "NSFileViewer" as CFString
+  private static var id: String { Bundle.main.bundleIdentifier ?? "com.ingun.explorer" }
+
+  private static func viewing() -> String? {
+    CFPreferencesCopyValue(viewer, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? String
+  }
+
+  static var isOn: Bool { viewing() == id }
+
+  static func set(_ on: Bool, _ done: @escaping (Bool) -> Void) {
+    // Which app shows a file when others say "Show in Finder".
+    if on || isOn {
+      CFPreferencesSetValue(viewer, on ? id as CFString : nil, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+      CFPreferencesSynchronize(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+    }
+    let ok = isOn == on
+    // Which app opens a folder. macOS 26 keeps that for Finder and refuses, so
+    // the answer does not matter; older versions may allow it.
+    let ws = NSWorkspace.shared
+    let ours = ws.urlForApplication(toOpen: .folder).flatMap { Bundle(url: $0)?.bundleIdentifier } == id
+    guard on != ours, let app = on ? Bundle.main.bundleURL : ws.urlForApplication(withBundleIdentifier: "com.apple.finder") else { return done(ok) }
+    ws.setDefaultApplication(at: app, toOpen: .folder) { _ in
+      DispatchQueue.main.async { done(ok) }
+    }
+  }
+
+  /// "Show in Finder" usually arrives as files to open, and from some apps as
+  /// this event.
+  static func listen() {
+    NSAppleEventManager.shared().setEventHandler(
+      Reveal.shared, andSelector: #selector(Reveal.reveal(_:reply:)), forEventClass: 0x6D69_7363 /* misc */, andEventID: 0x6D76_6973 /* mvis */)
+  }
+
+  private final class Reveal: NSObject {
+    static let shared = Reveal()
+
+    @objc func reveal(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+      guard let what = event.paramDescriptor(forKeyword: keyDirectObject) else { return }
+      let items = what.descriptorType == typeAEList ? (1...max(1, what.numberOfItems)).compactMap { what.atIndex($0) } : [what]
+      let paths = items.compactMap { $0.coerce(toDescriptorType: typeFileURL)?.fileURLValue?.path }
+      for folder in Set(paths.map { ($0 as NSString).deletingLastPathComponent }) { Native.shared.open(folder) }
+      NSApp.activate(ignoringOtherApps: true)
+    }
   }
 }

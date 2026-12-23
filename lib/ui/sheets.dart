@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide showSearch;
 import 'package:path/path.dart' as p;
 
+import '../core/local_fs.dart';
 import '../core/native.dart';
 import '../core/natural.dart';
 import '../core/peer.dart';
@@ -15,12 +16,18 @@ import '../core/trash.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
+import 'delete.dart';
+import 'delete_text.dart';
 import 'dialogs.dart';
 import 'share.dart';
 import 'share_text.dart';
 import 'theme.dart';
 
-const appVersion = '1.2.0';
+const appVersion = '1.3.0';
+
+/// Counts the builds given out for trying; a released one does not show it.
+const testBuild = 6;
+const appLabel = bool.fromEnvironment('RELEASE') ? appVersion : '$appVersion · Test $testBuild';
 
 Future<void> _panel(BuildContext context, String title, Widget child, {double width = 480, List<Widget> actions = const []}) => showDialog<void>(
       context: context,
@@ -84,19 +91,70 @@ Future<void> showSettings(BuildContext context) => _panel(
             SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('hiddenFiles')), value: app.showHidden, onChanged: (v) => app.setView(() => app.showHidden = v)),
             if (Platform.isWindows || Platform.isMacOS)
               SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('markForeign')), value: app.markForeign, onChanged: (v) => app.change(() => app.markForeign = v)),
+            const _DefaultSwitch(),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(td('log')),
+              subtitle: Text(td('logHint')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => showDeleteLog(context),
+            ),
             label(ts('accounts')),
             const ShareAccountsList(),
             const SizedBox(height: 12),
             const Divider(),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('IngUn Explorer $appVersion'),
-              trailing: TextButton(onPressed: () => showLicensePage(context: context, applicationName: 'IngUn Explorer', applicationVersion: appVersion), child: const Text('Licenses')),
+              title: const Text('IngUn Explorer $appLabel'),
+              trailing: TextButton(onPressed: () => showLicensePage(context: context, applicationName: 'IngUn Explorer', applicationVersion: appLabel), child: const Text('Licenses')),
             ),
           ]);
         },
       ),
     );
+
+/// Opening folders in this app everywhere. The system holds the answer, not our
+/// own settings, since other programs can change it too.
+class _DefaultSwitch extends StatefulWidget {
+  const _DefaultSwitch();
+  @override
+  State<_DefaultSwitch> createState() => _DefaultSwitchState();
+}
+
+class _DefaultSwitchState extends State<_DefaultSwitch> {
+  bool? _on;
+  bool _known = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_read());
+  }
+
+  Future<void> _read() async {
+    final v = await Native.isDefault();
+    if (!mounted) return;
+    setState(() {
+      _on = v;
+      _known = true;
+    });
+  }
+
+  Future<void> _set(bool v) async {
+    if (!await Native.setDefault(v)) app.say(tr('defaultFailed'));
+    await _read();
+  }
+
+  @override
+  Widget build(BuildContext context) => !_known || (_on == null && !Platform.isWindows)
+      ? const SizedBox()
+      : SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('defaultApp')),
+          subtitle: Text(tr(_on == null ? 'defaultPortable' : Platform.isWindows ? 'defaultWindows' : Platform.isMacOS ? 'defaultMac' : 'defaultAndroid')),
+          value: _on ?? false,
+          onChanged: _on == null ? null : _set);
+}
 
 Future<void> showTransfers(BuildContext context) => _panel(
       context,
@@ -178,6 +236,26 @@ Future<void> showTrash(BuildContext context) async {
         if (c.mounted) set(() {});
       }
 
+      Future<void> purge(List<Trashed> all) async {
+        final now = <Entry>[];
+        for (final t in all) {
+          final e = await LocalVfs().stat(t.stored);
+          now.add(Entry(t.stored, p.basename(t.original), e?.isDir ?? false, e?.size ?? 0, 0));
+        }
+        if (!c.mounted) return;
+        await deleteForever(c, now, from: tr('trash'), paths: [for (final t in all) t.original], run: () async {
+          try {
+            for (final t in all) {
+              await Trash.purge(t);
+            }
+            return null;
+          } catch (e) {
+            app.say(describeError(e));
+            return describeError(e);
+          }
+        });
+      }
+
       return AlertDialog(
         title: Text(tr('trash')),
         content: SizedBox(
@@ -193,7 +271,7 @@ Future<void> showTrash(BuildContext context) async {
                     subtitle: Text('${p.dirname(items[i].original)}\n${formatDate(items[i].when)}', maxLines: 2, overflow: TextOverflow.ellipsis),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       IconButton(tooltip: tr('restore'), onPressed: () => run(() => Trash.restore(items[i])), icon: const Icon(Icons.restore)),
-                      IconButton(tooltip: tr('deleteForever'), onPressed: () => run(() => Trash.purge(items[i])), icon: const Icon(Icons.delete_forever_outlined)),
+                      IconButton(tooltip: tr('deleteForever'), onPressed: () => run(() => purge([items[i]])), icon: const Icon(Icons.delete_forever_outlined)),
                     ]),
                   ),
                 ),
@@ -202,23 +280,7 @@ Future<void> showTrash(BuildContext context) async {
           TextButton(
               onPressed: items.isEmpty
                   ? null
-                  : () => run(() async {
-                        final ok = await showDialog<bool>(
-                          context: c,
-                          builder: (d) => AlertDialog(
-                            title: Text(tr('confirmDelete', ['${items.length}'])),
-                            content: Text(tr('cannotUndo')),
-                            actions: [
-                              TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr('cancel'))),
-                              FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr('emptyTrash'))),
-                            ],
-                          ),
-                        );
-                        if (ok != true) return;
-                        for (final t in items) {
-                          await Trash.purge(t);
-                        }
-                      }),
+                  : () => run(() => purge(items)),
               child: Text(tr('emptyTrash'))),
           FilledButton(onPressed: () => Navigator.pop(c), child: Text(tr('close'))),
         ],

@@ -255,6 +255,15 @@ class FtpVfs extends Vfs {
     return out;
   }
 
+  /// The folder this sign-in starts in, which may lie far below the root.
+  Future<String> home() => _exclusive(() async {
+        await _ensure();
+        final (code, text) = await _cmd('PWD');
+        final m = RegExp('"((?:[^"]|"")*)"').firstMatch(text);
+        final path = m?[1]!.replaceAll('""', '"') ?? '';
+        return code == 257 && path.startsWith('/') ? path : '/';
+      });
+
   static Entry? parseMlsd(String l, String dir) {
     final i = l.indexOf(' ');
     if (i < 0) return null;
