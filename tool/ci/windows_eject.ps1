@@ -11,7 +11,18 @@ function Expect($want, $got) { if ("$got" -ne $want) { throw "Expected $want, go
 New-Item -ItemType Directory -Force C:\Disc | Out-Null
 Set-Content C:\Disc\hello.txt 'hello'
 & "$env:WINDIR\System32\tar.exe" --format iso9660 -cf C:\disc.iso -C C:\Disc .
-function Insert { (Mount-DiskImage C:\disc.iso -PassThru | Get-Volume).DriveLetter }
+function Insert {
+  Write-Host "The disc is attached: $((Get-DiskImage C:\disc.iso).Attached)"
+  Dismount-DiskImage C:\disc.iso -ErrorAction SilentlyContinue | Out-Null
+  Mount-DiskImage C:\disc.iso | Out-Null
+  # The letter comes a moment before the files.
+  foreach ($i in 1..40) {
+    $l = (Get-DiskImage C:\disc.iso | Get-Volume -ErrorAction SilentlyContinue).DriveLetter
+    if ($l -and [IO.File]::Exists("${l}:\hello.txt")) { Write-Host "The disc is ${l}:"; return $l }
+    Start-Sleep -Milliseconds 500
+  }
+  throw 'The disc did not appear'
+}
 function MapZ { net use Z: '\\localhost\C$' /persistent:yes | Out-Null; if ($LASTEXITCODE) { throw 'No network drive' } }
 $x = Insert; MapZ
 $all = Check drives
