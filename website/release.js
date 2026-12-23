@@ -7,7 +7,7 @@ window.RELEASE = {
   version: "1.2.0",
   sums: "https://github.com/erkawit/ingun-explorer/releases/download/v1.2.0/SHA256SUMS.txt",
   windows: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.2.0/IngUn-Explorer-Setup.exe", portable: "https://github.com/erkawit/ingun-explorer/releases/download/v1.2.0/IngUn-Explorer-Portable.zip", size: "13.1 MB", requires: "Windows 10 (1809)+ 64-bit" },
-  mac: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.2.0/IngUn-Explorer.dmg", pkg: "https://github.com/erkawit/ingun-explorer/releases/download/v1.2.0/IngUn-Explorer.pkg", size: "MAC SIZE", requires: "macOS 12+, Apple silicon / Intel" },
+  mac: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.2.0/IngUn-Explorer.dmg", pkg: "https://github.com/erkawit/ingun-explorer/releases/download/v1.2.0/IngUn-Explorer.pkg", size: "23.4 MB", requires: "macOS 12+, Apple silicon / Intel" },
   android: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.2.0/IngUn-Explorer.apk", size: "66.3 MB", requires: "Android 7+" },
   // [Thai, English, Windows, Mac, Android]: true, false or "untested" (built, not tried on a real device).
   features: [
