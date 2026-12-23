@@ -7,6 +7,7 @@
 - **NAS and Windows shares:** connections with a name and password are signed, so nobody on the network can change files on the way. SMB 1 servers need "Allow old, less safe servers" in the connection's settings.
 - **Files from other devices** are marked, so Windows and macOS check them before they open. The settings can switch this off.
 - **Drives without a Recycle Bin:** Windows destroys files deleted from network drives and memory sticks. IngUn Explorer now asks before it deletes there.
+- **Sidebar:** new tabs and connections show up at once, also in a wide window.
 - **Android:** the app no longer closes when a transfer ends just as its notification appears.
 
 # IngUn Explorer 1.1.0
