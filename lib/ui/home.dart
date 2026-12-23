@@ -391,9 +391,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             _menu(),
           ]),
         ),
-        Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(6, 0, 6, 6), child: _panes(false))),
+        Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(6, 0, 6, 6), child: _drawerEdge(_panes(false)))),
         _selectionBar(),
         _progress(),
+      ]);
+
+  /// Opens the sidebar when a folder is dragged to the left edge, so that it
+  /// can be pinned there.
+  Widget _drawerEdge(Widget child) => Stack(children: [
+        Positioned.fill(child: child),
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: 36,
+          child: DragTarget<DragFiles>(
+            onWillAcceptWithDetails: (d) {
+              if (pinnable(d.data)) _scaffold.currentState?.openDrawer();
+              // Only a doorway: the drop itself belongs to what lies below.
+              return false;
+            },
+            builder: (_, _, _) => const SizedBox.expand(),
+          ),
+        ),
       ]);
 
   /// Actions for the selected files, within reach of the thumb.

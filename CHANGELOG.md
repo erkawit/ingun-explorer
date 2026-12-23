@@ -9,6 +9,7 @@
 - **Network scan:** a table of the devices on your network with name, IP, MAC address, maker, ping and services. Open their shared files from there, or send them files with CloudShare, which appears only on devices that can take them. Give devices names of your own, which only you see. Android does not let apps read MAC addresses.
 - **Open folders with IngUn Explorer:** a switch in the settings makes it the app that opens folders. It is off at first, and switching it off or uninstalling brings back what was there before. On Windows it needs the installed version. On a Mac it takes over "Show in Finder"; macOS keeps double-clicked folders for Finder.
 - **Delete, or delete permanently:** both are in the menu, and both ask first. A permanent delete lists what will go, waits five seconds and needs a tick; Enter does not confirm it. Each one is recorded on this device only, under "Permanent deletion history" in the settings.
+- **Pin folders to the sidebar:** drag a folder onto the sidebar, from the app or from another program, and it stays there. Drag pins to reorder them; the pin on the right removes one. On a phone, drag the folder to the left edge and the sidebar opens. Folders on saved servers can be pinned too.
 - **Lighter:** the list of file names for the search is brought up to date slowly in the background, and programs that write many files no longer keep the app busy.
 
 # IngUn Explorer 1.2.0
