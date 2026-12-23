@@ -69,6 +69,26 @@ final class Native: NSObject, NSDraggingSource {
     case "titleBar":
       view?.window?.appearance = NSAppearance(named: a["dark"] as? Bool == true ? .darkAqua : .aqua)
       result(nil)
+    case "burners": background(result) { Disc.burners() }
+    case "burnTargets": background(result) { Burn.targets() }
+    case "burnFiles", "burnImage", "writeImage":
+      let id = a["id"] as? String ?? "", erase = a["erase"] as? Bool == true, check = a["check"] as? Bool == true
+      let what = call.method, name = a["name"] as? String ?? "", big = a["big"] as? Bool == true, device = a["device"] as? String ?? ""
+      let report: (String, Double) -> Bool = { [weak self] phase, part in
+        DispatchQueue.main.async { self?.channel?.invokeMethod("burnProgress", arguments: ["phase": phase, "part": part]) }
+        return !Burn.stopped
+      }
+      Burn.stopped = false
+      background(result) {
+        switch what {
+        case "burnFiles": return Burn.answer(Disc.burnFiles(paths, name: name, big: big, on: id, erase: erase, check: check, report: report))
+        case "burnImage": return Burn.answer(Disc.burnImage(path, on: id, erase: erase, check: check, report: report))
+        default: return Burn.answer(Burn.writeImage(path, device, id, check: check, report: report))
+        }
+      }
+    case "burnCancel":
+      Burn.stopped = true
+      result(nil)
     case "isSetup": result(Native.isSetup)
     case "isDefault": result(DefaultApp.isOn)
     case "setDefault": DefaultApp.set(a["on"] as? Bool == true) { result($0) }

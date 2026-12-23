@@ -25,9 +25,11 @@
 #include <vector>
 
 #include "apps.h"
+#include "burn.h"
 #include "default.h"
 #include "eject.h"
 #include "share.h"
+#include "write_image.h"
 
 using flutter::EncodableList;
 using flutter::EncodableMap;
@@ -46,6 +48,8 @@ bool g_dragging_out = false;
 bool g_frameless = false;
 
 constexpr UINT kReply = WM_APP + 71;
+constexpr UINT kBurnProgress = WM_APP + 73;
+constexpr const char* kBurnPhases[] = {"prepare", "erase", "write", "finish", "check"};
 constexpr UINT_PTR kSubclass = 71;
 
 std::wstring Wide(const std::string& s) {
@@ -331,7 +335,30 @@ LRESULT CALLBACK ViewProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_
     r->result->Success(r->value);
     return 0;
   }
+  if (msg == kBurnProgress) {
+    if (g_channel) {
+      g_channel->InvokeMethod("burnProgress", std::make_unique<EncodableValue>(EncodableMap{
+                                                  {EncodableValue("phase"), EncodableValue(std::string(kBurnPhases[w]))},
+                                                  {EncodableValue("part"), EncodableValue(static_cast<double>(l) / 10000)}}));
+    }
+    return 0;
+  }
   return DefSubclassProc(h, msg, w, l);
+}
+
+// One at a time: the app does not start a second.
+std::atomic<bool> g_burn_stop{false};
+
+bool BurnReport(const char* phase, double part) {
+  for (WPARAM i = 0; i < std::size(kBurnPhases); i++) {
+    if (strcmp(phase, kBurnPhases[i]) == 0) PostMessage(g_view, kBurnProgress, i, static_cast<LPARAM>(part * 10000));
+  }
+  return !g_burn_stop;
+}
+
+EncodableValue BurnResult(const std::string& r) {
+  const bool known = r == "ok" || r == "busy" || r == "cancelled" || r == "different";
+  return EncodableValue(EncodableMap{{EncodableValue("state"), EncodableValue(known ? r : "failed")}, {EncodableValue("why"), EncodableValue(known ? "" : r)}});
 }
 
 void HandleCall(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr<Result> result) {
@@ -466,6 +493,57 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr
       return EncodableValue(EncodableMap{{EncodableValue("state"), EncodableValue(r == "ok" || r == "busy" ? r : "failed")},
                                          {EncodableValue("why"), EncodableValue(r)}});
     });
+  } else if (name == "burners") {
+    Background(std::move(result), [] {
+      EncodableList list;
+      for (const auto& b : Burners()) {
+        list.push_back(EncodableValue(EncodableMap{{EncodableValue("id"), EncodableValue(b.id)},
+                                                   {EncodableValue("name"), EncodableValue(b.name)},
+                                                   {EncodableValue("disc"), EncodableValue(b.disc)},
+                                                   {EncodableValue("blank"), EncodableValue(b.blank)},
+                                                   {EncodableValue("erasable"), EncodableValue(b.erasable)},
+                                                   {EncodableValue("size"), EncodableValue(b.size)}}));
+      }
+      return EncodableValue(list);
+    });
+  } else if (name == "burnTargets") {
+    Background(std::move(result), [] {
+      EncodableList list;
+      for (const auto& t : WriteTargets()) {
+        EncodableList paths;
+        for (wchar_t l : t.letters) paths.push_back(EncodableValue(Narrow(std::wstring(1, l) + L":\\")));
+        list.push_back(EncodableValue(EncodableMap{{EncodableValue("device"), EncodableValue(std::to_string(t.disk))},
+                                                   {EncodableValue("id"), EncodableValue(t.id)},
+                                                   {EncodableValue("name"), EncodableValue(t.name)},
+                                                   {EncodableValue("size"), EncodableValue(t.size)},
+                                                   {EncodableValue("paths"), EncodableValue(paths)}}));
+      }
+      return EncodableValue(list);
+    });
+  } else if (name == "burnFiles" || name == "burnImage" || name == "writeImage") {
+    const auto text = [&](const char* key) {
+      auto v = Find(a, key);
+      const auto* s = v ? std::get_if<std::string>(v) : nullptr;
+      return s ? *s : std::string();
+    };
+    const auto flag = [&](const char* key) {
+      auto v = Find(a, key);
+      const auto* b = v ? std::get_if<bool>(v) : nullptr;
+      return b && *b;
+    };
+    const std::string id = text("id"), device = text("device");
+    const std::wstring path = Wide(text("path")), label = Wide(text("name"));
+    const bool erase = flag("erase"), check = flag("check"), big = flag("big");
+    const std::vector<std::wstring> paths = Paths(a);
+    g_burn_stop = false;
+    Background(std::move(result), [=] {
+      if (name == "burnFiles") return BurnResult(BurnFiles(id, paths, label, big, erase, check, BurnReport));
+      if (name == "burnImage") return BurnResult(BurnImage(id, path, erase, check, BurnReport));
+      return BurnResult(WriteImage(path, atoi(device.c_str()), id, check, BurnReport));
+    });
+  } else if (name == "burnCancel") {
+    g_burn_stop = true;
+    result->Success();
   } else if (name == "isDefault") {
     result->Success(DefaultAvailable() || DefaultIsOn() ? EncodableValue(DefaultIsOn()) : EncodableValue());
   } else if (name == "setDefault") {
