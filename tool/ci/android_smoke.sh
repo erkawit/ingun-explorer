@@ -94,7 +94,7 @@ tap แท็บ; shot 14-drives
 tap 'นำไดรฟ์ออก (Eject)'; shot 14-eject-ask
 tap เปิดการตั้งค่า; shot 14-eject-settings 5
 adb shell dumpsys activity activities | grep -m1 topResumedActivity | grep -i settings
-adb shell am start -n $P/.MainActivity --activity-clear-top; sleep 3
+adb shell input keyevent BACK; sleep 3
 tap --see 'นำไดรฟ์ออก (Eject)'
 adb shell sm set-virtual-disk false; sleep 6; shot 14-drive-gone
 ! python3 tool/ci/tap.py --see 'นำไดรฟ์ออก (Eject)'
