@@ -11,9 +11,9 @@ function Expect($want, $got) { if ("$got" -ne $want) { throw "Expected $want, go
 New-Item -ItemType Directory -Force C:\Disc | Out-Null
 Set-Content C:\Disc\hello.txt 'hello'
 & "$env:WINDIR\System32\tar.exe" --format iso9660 -cf C:\disc.iso -C C:\Disc .
-function Mount { (Mount-DiskImage C:\disc.iso -PassThru | Get-Volume).DriveLetter }
-function Map { net use Z: '\\localhost\C$' /persistent:yes | Out-Null; if ($LASTEXITCODE) { throw 'No network drive' } }
-$x = Mount; Map
+function Insert { (Mount-DiskImage C:\disc.iso -PassThru | Get-Volume).DriveLetter }
+function MapZ { net use Z: '\\localhost\C$' /persistent:yes | Out-Null; if ($LASTEXITCODE) { throw 'No network drive' } }
+$x = Insert; MapZ
 $all = Check drives
 if (-not ($all -match '^C external=0 .*device=\S+')) { throw 'The system disk is wrong' }
 if (-not ($all -match "^$x external=1")) { throw 'The disc is not seen as one' }
@@ -27,7 +27,7 @@ foreach ($t in @("${x}:\hello.txt", 'eject', $x), @('Z:\Disc\hello.txt', 'discon
 }
 if (Test-Path HKCU:\Network\Z) { throw 'Windows would connect the drive again' }
 if ((Check eject C) -eq 'ok') { throw 'Ejected the system disk' }
-$x = Mount; Map
+$x = Insert; MapZ
 $p = Start-Process build\windows\x64\runner\Release\IngUnExplorer.exe "${x}:\" -WorkingDirectory "${x}:\" -PassThru
 Start-Sleep 12
 (New-Object -ComObject WScript.Shell).AppActivate($p.Id) | Out-Null

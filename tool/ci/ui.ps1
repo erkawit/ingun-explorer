@@ -27,7 +27,7 @@ public static class Ui {
   public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(200); mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(500); }
   public static void RightClick(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(200); mouse_event(8, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(16, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(2500); }
   // Real scan codes, as a keyboard sends; SendKeys leaves them out.
-  static void Key(byte vk, bool up) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), up ? 2u : 0u, UIntPtr.Zero); System.Threading.Thread.Sleep(30); }
+  static void Key(byte vk, bool up) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), (up ? 2u : 0u) | (vk == 46 ? 1u : 0u), UIntPtr.Zero); System.Threading.Thread.Sleep(30); }
   public static void Press(byte mod, byte vk) { if (mod != 0) Key(mod, false); Key(vk, false); Key(vk, true); if (mod != 0) Key(mod, true); }
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   public static void CloseFront() { PostMessage(GetForegroundWindow(), 0x10, IntPtr.Zero, IntPtr.Zero); }
@@ -38,6 +38,10 @@ public static class Ui {
 function Keys($k, $wait = 2) {
   if ($k -eq '{ESC}') { [Ui]::Press(0, 27) }
   elseif ($k -eq '{ENTER}') { [Ui]::Press(0, 13) }
+  elseif ($k -eq '{TAB}') { [Ui]::Press(0, 9) }
+  elseif ($k -eq '+{TAB}') { [Ui]::Press(16, 9) }
+  elseif ($k -eq '{DEL}') { [Ui]::Press(0, 46) }
+  elseif ($k -eq '+{DEL}') { [Ui]::Press(16, 46) }
   elseif ($k[0] -eq '^') { [Ui]::Press(17, [byte][char]"$($k[1])".ToUpper()) }
   elseif ($k[0] -eq '%') { [Ui]::Press(18, [byte][char]"$($k[1])".ToUpper()) }
   else { foreach ($c in $k.ToUpper().ToCharArray()) { [Ui]::Press(0, [byte]$c) } }

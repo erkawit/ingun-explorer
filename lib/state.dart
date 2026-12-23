@@ -18,6 +18,7 @@ import 'core/transfer.dart';
 import 'core/trash.dart';
 import 'core/vfs.dart';
 import 'cloudshare.dart';
+import 'core/lan_names.dart';
 import 'i18n.dart';
 
 enum SortKey { name, size, modified, type }
@@ -358,6 +359,9 @@ class AppState extends ChangeNotifier {
   /// CloudShare was opened once, and with that switched on.
   bool shareSeen = false;
 
+  /// The person's own names for devices found by the network scan.
+  final lanNames = LanNames();
+
   /// Messages for the snack bar.
   final messages = StreamController<String>.broadcast();
   void say(String s) => messages.add(s);
@@ -425,6 +429,7 @@ class AppState extends ChangeNotifier {
       'theme': theme.name, 'textScale': textScale, 'bold': bold, 'language': language, 'hidden': showHidden,
       'grid': grid, 'preview': preview, 'previewPart': previewPart, 'sidebar': sidebar, 'sort': sort.name, 'desc': sortDesc,
       'share': {'folder': shareFolder, 'downloadOnly': shareReadOnly, 'port': sharePort}, 'markForeign': markForeign, 'openWith': openers,
+      'lanNames': lanNames.toJson(),
       'cloudShare': {'on': share.on, 'seen': shareSeen},
       'connections': [
         for (final c in connections) {...c.toJson(), 'secret': _secrets[c.id]?.$1 ?? '', 'proxySecret': _secrets[c.id]?.$2 ?? ''}
@@ -473,6 +478,7 @@ class AppState extends ChangeNotifier {
       markForeign = j['markForeign'] as bool? ?? true;
       sharePort = sh['port'] as int;
       openers.addAll((j['openWith'] as Map<String, dynamic>? ?? const {}).cast<String, String>());
+      lanNames.read(j['lanNames']);
       final near = j['cloudShare'] as Map<String, dynamic>? ?? const {};
       share.on = near['on'] == true;
       shareSeen = near['seen'] == true;
@@ -918,9 +924,10 @@ class AppState extends ChangeNotifier {
   }
 
   /// Local items go to the bin; [forever] and servers delete for good, which
-  /// the UI confirms first.
-  Future<void> delete(Pane at, List<Entry> items, {bool forever = false}) async {
+  /// the UI confirms first. Returns what went wrong, after telling the person.
+  Future<String?> delete(Pane at, List<Entry> items, {bool forever = false}) async {
     final conn = at.conn;
+    String? error;
     try {
       if (conn == null && !forever) {
         final paths = [for (final e in items) e.path];
@@ -940,10 +947,12 @@ class AppState extends ChangeNotifier {
         }
       }
     } catch (e) {
-      say(describeError(e));
+      error = describeError(e);
+      say(error);
     }
     at.selected.clear();
     await at.refresh(quiet: true);
+    return error;
   }
 
   void setClip(Pane from, bool cut) {

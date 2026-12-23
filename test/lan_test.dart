@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ingun_explorer/core/lan_names.dart';
 import 'package:ingun_explorer/core/lan_scan.dart';
 import 'package:ingun_explorer/core/lan_system.dart';
 import 'package:ingun_explorer/i18n.dart';
@@ -105,6 +106,32 @@ void main() {
     expect(by(LanSort.ip, false), ['10.0.0.2', '10.0.0.9', '10.0.0.10']);
     expect(by(LanSort.name, false), ['10.0.0.2', '10.0.0.10', '10.0.0.9']);
     expect(by(LanSort.name, true), ['10.0.0.10', '10.0.0.2', '10.0.0.9']);
+  });
+
+  test('names of the person\'s own follow the machine', () {
+    LanDevice d(String ip, {String mac = '', String name = ''}) => LanDevice(ip)
+      ..mac = mac
+      ..name = name;
+    const a = 'A4:BB:6D:00:00:20', b = 'A4:BB:6D:00:00:21';
+    var n = LanNames()..set(d('10.0.0.5', mac: a, name: 'DESKTOP-1'), '  Somchai\n');
+    // As after a restart.
+    n = LanNames()..read(jsonDecode(jsonEncode(n.toJson())));
+    expect(n.of(d('10.0.0.99', mac: a)), 'Somchai');
+    expect(n.of(d('10.0.0.5', mac: b)), '');
+    // Without a hardware address the IP has to do, unless someone else is there.
+    n.set(d('10.0.0.7', name: 'PHONE'), 'Malee');
+    expect(n.of(d('10.0.0.7')), 'Malee');
+    expect(n.of(d('10.0.0.7', name: 'PHONE')), 'Malee');
+    expect(n.of(d('10.0.0.7', name: 'PRINTER')), '');
+    // Learning the hardware address later moves the name there.
+    n.set(d('10.0.0.7', mac: b, name: 'PHONE'), 'Malee P.');
+    expect(n.of(d('10.0.0.8', mac: b)), 'Malee P.');
+    expect(n.of(d('10.0.0.7')), '');
+    n
+      ..set(d('10.0.0.8', mac: b), ' ')
+      ..set(d('10.0.0.5', mac: a), '');
+    expect(n.isEmpty, true);
+    LanNames().read(['broken']);
   });
 
   test('a scan, with devices that hide', () async {

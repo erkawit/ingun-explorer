@@ -54,6 +54,17 @@ tap 'ใช้กับ .png ทุกครั้ง'; shot 13-opened 5
 ! adb shell dumpsys activity activities | grep -m1 topResumedActivity | grep $P
 adb shell am start -n $P/.MainActivity --activity-reorder-to-front; sleep 2
 tap --end cover.png; tap --see 'เปิดด้วย '; shot 13-open-again; adb shell input keyevent BACK; sleep 1; tap ยกเลิก
+# To the trash and back, then for good.
+tap --hold 'Report 3.pdf'; tap ลบ; shot 14-delete-menu; tap ย้ายไปถังขยะ; shot 14-delete-trash; tap ย้ายไปถังขยะ; sleep 2
+! has 'Report 3.pdf'
+tap เพิ่มเติม; tap เลิกทำ; sleep 3
+has 'Report 3.pdf'
+tap --hold 'Report 3.pdf'; tap ลบ; tap ลบถาวร; shot 14-delete-forever 6
+has 'Report 3.pdf'
+tap ตรวจสอบแล้ว; shot 14-delete-ready
+# The tick's own text says the same words as the button below it.
+tap --last ลบถาวร; sleep 2
+! has 'Report 3.pdf'
 tap สองแผง; shot 6-two-panes
 adb shell cmd uimode night yes; shot 7-dark 3
 adb shell cmd uimode night no; sleep 2
