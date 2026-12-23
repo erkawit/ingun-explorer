@@ -59,6 +59,19 @@ tap 'ใช้กับ .png ทุกครั้ง'; shot 13-opened 5
 ! adb shell dumpsys activity activities | grep -m1 topResumedActivity | grep $P
 adb shell am start -n $P/.MainActivity --activity-reorder-to-front; sleep 2
 tap --end cover.png; tap --see 'เปิดด้วย '; shot 13-open-again; adb shell input keyevent BACK; sleep 1; tap ยกเลิก
+# An APK goes to Android's installer: first it asks for leave, then it installs.
+bash tool/ci/sample_apk.sh sample.apk
+adb push sample.apk $D/sample.apk; sleep 3
+tap sample.apk; shot 13-apk-ask 5
+adb shell dumpsys activity activities | grep -m1 topResumedActivity | grep -i packageinstaller
+adb shell input keyevent BACK; sleep 2
+adb shell appops set $P REQUEST_INSTALL_PACKAGES allow
+adb shell am start -W -n $P/.MainActivity; sleep 4
+tap sample.apk; shot 13-apk-install 5
+tap Install; sleep 10; shot 13-apk-done
+adb shell pm path com.ingun.sample
+adb shell input keyevent BACK; sleep 2
+adb shell "rm $D/sample.apk"; adb shell am start -W -n $P/.MainActivity; sleep 4
 # To the trash and back, then for good.
 tap --hold 'Report 3.pdf'; tap ลบ; shot 14-delete-menu; tap ย้ายไปถังขยะ; shot 14-delete-trash; tap ย้ายไปถังขยะ; sleep 2
 ! has 'Report 3.pdf'

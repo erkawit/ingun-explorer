@@ -30,11 +30,11 @@ const JOBS = {
   search: `<circle cx="590" cy="570" r="120"/><path d="M680 660 780 760"/>`,
   rename: `<path d="M430 500H620M430 610H560M430 720H520M610 740 640 640 780 500 830 550 690 690Z"/>`,
   server: `<rect x="420" y="450" width="412" height="130" rx="26"/><rect x="420" y="630" width="412" height="130" rx="26"/><path d="M500 515H502M500 695H502M620 515H750M620 695H750"/>`,
-  ip: `<path d="M420 560H820M720 460 820 560 720 660M832 730H432"/>`
+  nearby: `<circle cx="626" cy="600" r="20"/><path d="M535 690A128 128 0 0 1 535 510M717 510A128 128 0 0 1 717 690M464 760A228 228 0 0 1 464 440M788 440A228 228 0 0 1 788 760"/>`
 };
 const badge = id => { const s = cat().replace(/<path fill="#fff" d="M383[^>]*>.*<\/svg>/, ""); return `${s}<g fill="none" stroke="#fff" stroke-width="42" stroke-linecap="round" stroke-linejoin="round">${JOBS[id]}</g></svg>` };
 
-const keyText = s => device !== "mac" ? s : ({ "Ctrl+Tab": "⌃Tab", "Del": "⌘⌫", "Ctrl+H": "⌘⇧.", "Alt+↑": "⌘↑" }[s] || s.replace("Ctrl+", "⌘").replace("Shift+", "⇧").replace("Alt+", "⌥"));
+const keyText = s => device !== "mac" ? s : ({ "Ctrl+Tab": "⌃Tab", "Del": "⌘⌫", "Shift+Del": "⌥⌘⌫", "Ctrl+H": "⌘⇧.", "Alt+↑": "⌘↑" }[s] || s.replace("Ctrl+", "⌘").replace("Shift+", "⇧").replace("Alt+", "⌥"));
 /* [[Ctrl+F]] is a key, {{Copy}} a button in the app. */
 const inline = s => s.replace(/\[\[(.+?)\]\]/g, (_, k) => `<kbd>${keyText(k)}</kbd>`).replace(/\{\{(.+?)\}\}/g, `<b class="ui">$1</b>`);
 const plain = s => { const d = new DOMParser().parseFromString(inline(s), "text/html"); d.querySelectorAll("[data-p]").forEach(e => { if (!e.dataset.p.includes(device)) e.remove() }); return d.body };

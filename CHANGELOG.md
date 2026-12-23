@@ -3,6 +3,10 @@
 - **Burn CDs and DVDs (Windows and Mac):** right-click files and folders, or an image (.iso, .img), and burn them. Rewritable discs can be erased first, and the result is checked. Android cannot write discs.
 - **Write an image to a USB drive or memory card (Windows, Mac and Android):** the image replaces the whole drive, for example to install Linux. Only external drives are offered, none is chosen beforehand, and the app lists what would be lost, waits five seconds and needs a tick. Windows and Mac then ask for an administrator, Android for permission. Every byte is read back and compared. Windows installation images are made for discs and usually do not start a computer this way; the app says so.
 
+# IngUn Explorer 1.3.1
+
+- **Install apps from their APK files on Android:** opening an APK did nothing. Now Android's installer appears. The first time, Android asks you to allow installs from IngUn Explorer.
+
 # IngUn Explorer 1.3.0
 
 - **CloudShare:** send files straight to devices around you. Drag them onto a device in the sidebar, or choose "Send with CloudShare", and the other side accepts. No pairing, no address, no shared network needed.
