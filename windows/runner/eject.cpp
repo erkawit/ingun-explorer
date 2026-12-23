@@ -1,9 +1,9 @@
 #include "eject.h"
 
-// First, so that this file holds the GUIDs of the headers below.
-#include <initguid.h>
-
 #include <windows.h>
+// After windows.h, which has seen winioctl.h: this second time it puts the
+// values of its GUIDs into this file.
+#include <initguid.h>
 #include <winioctl.h>
 #include <cfgmgr32.h>
 #include <devpkey.h>
