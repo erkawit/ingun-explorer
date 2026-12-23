@@ -31,6 +31,7 @@ import 'package:smb_connect/src/connect/smb_file_stream.dart';
 import 'package:smb_connect/src/connect/smb_random_access_file.dart';
 import 'package:smb_connect/src/connect/smb_tree.dart';
 import 'package:smb_connect/src/dcerpc/msrpc/msrpc_share_enum.dart';
+import 'package:smb_connect/src/dcerpc/msrpc/msrpc_share_info1.dart';
 import 'package:smb_connect/src/exceptions.dart';
 import 'package:smb_connect/src/smb/request_param.dart';
 import 'package:smb_connect/src/smb_constants.dart';
@@ -191,7 +192,7 @@ class Smb1Connect extends SmbConnect {
   }
 
   @override
-  Future<List<SmbFile>> listShares() async {
+  Future<List<MsrpcShareInfo1>> shares() async {
     String share = SmbConnect.IPC_SHARE;
     String path = SmbConnect.IPC_PATH;
     var tree = await shareTree(share);
@@ -213,9 +214,7 @@ class Smb1Connect extends SmbConnect {
     }
     await _closeFile(share, path, shareFile.$1);
 
-    SmbFile folder = SmbFile("/", uncPath, share, 0, 0, 0, 0, 0, true);
-
-    return mapFileEntries(folder, msrpc.getEntries());
+    return msrpc.getEntries().cast<MsrpcShareInfo1>();
   }
 
   @override

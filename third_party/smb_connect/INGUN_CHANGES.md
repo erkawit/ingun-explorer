@@ -8,3 +8,5 @@ Changed for IngUn Explorer:
 - SMB 2.x signatures use `package:crypto`, which is several times faster.
 - Signatures of answers are really verified (upstream forgot the key before
   each one), and a bad one ends the connection instead of timing out.
+- `SmbConnect.shares` replaces `listShares` and keeps the kind and the remark of
+  each share.
