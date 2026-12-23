@@ -44,6 +44,7 @@ class Pane extends ChangeNotifier {
   final _back = <(ConnSpec?, String)>[], _fwd = <(ConnSpec?, String)>[];
   int _load = 0;
   StreamSubscription<FileSystemEvent>? _watch;
+  String? _watched;
   Timer? _soon;
 
   bool get isHome => conn == null && path.isEmpty;
@@ -108,8 +109,10 @@ class Pane extends ChangeNotifier {
 
   Future<void> refresh({String? select, bool quiet = false}) async {
     final id = ++_load;
-    unawaited(_watch?.cancel());
-    _watch = null;
+    // Looking before reading: what changes meanwhile leads to another refresh.
+    _soon?.cancel();
+    _soon = null;
+    _startWatch();
     if (isHome) {
       loading = false;
       error = null;
@@ -131,7 +134,6 @@ class Pane extends ChangeNotifier {
       _apply();
       selected.removeWhere((s) => !entries.any((e) => e.path == s));
       if (select != null) selectPath(select);
-      _startWatch();
     } catch (e) {
       if (id != _load) return;
       _all = entries = [];
@@ -141,19 +143,32 @@ class Pane extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Watches the folder shown now; one that is watched already stays so.
   void _startWatch() {
-    if (conn != null) return;
+    if (_watch != null && conn == null && _watched == path) return;
+    unawaited(_watch?.cancel());
+    _watch = null;
+    if (conn != null || isHome) return;
+    final at = _watched = path;
+    final since = Stopwatch()..start();
     try {
-      _watch = Directory(path).watch().listen((e) {
-        if (e.path.endsWith('.ingunpart')) return;
-        // Bursts (an unpacking archive) become one refresh.
-        _soon ??= Timer(const Duration(milliseconds: 400), () {
-          _soon = null;
-          if (!isHome && conn == null) refresh(quiet: true);
-        });
-      }, onError: (Object _) {});
+      _watch = Directory(at).watch().listen((e) {
+        if (!e.path.endsWith('.ingunpart')) _refreshSoon();
+      }, onError: (Object _) {}, onDone: () {
+        // The system gave up, for example after too many changes at once. Where
+        // it does so at once, asking again would never end.
+        if (_watched != at) return;
+        _watch = null;
+        if (since.elapsedMilliseconds > 2000) _refreshSoon();
+      });
     } catch (_) {}
   }
+
+  /// Bursts (an unpacking archive) become one refresh.
+  void _refreshSoon() => _soon ??= Timer(const Duration(milliseconds: 400), () {
+        _soon = null;
+        if (!isHome && conn == null) refresh(quiet: true);
+      });
 
   void _apply() {
     final f = filter.toLowerCase();
