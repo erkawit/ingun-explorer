@@ -35,12 +35,13 @@ IconData lanIcon(LanDevice d) => switch (d.kind) {
 enum LanSort { name, ip, mac, maker, ping }
 
 /// Empty texts go last, whichever way the table is sorted.
-List<LanDevice> sortLan(List<LanDevice> l, LanSort by, bool desc) {
+List<LanDevice> sortLan(List<LanDevice> l, LanSort by, bool desc, [String Function(LanDevice)? shown]) {
+  shown ??= (d) => d.name;
   int text(String a, String b) => a.isEmpty == b.isEmpty ? (desc ? naturalCompare(b, a) : naturalCompare(a, b)) : (a.isEmpty ? 1 : -1);
   return l
     ..sort((a, b) {
       final c = switch (by) {
-        LanSort.name => text(a.name, b.name),
+        LanSort.name => text(shown!(a), shown(b)),
         LanSort.mac => text(a.mac, b.mac),
         LanSort.maker => text(a.maker, b.maker),
         LanSort.ping => (a.ms ?? 1e9).compareTo(b.ms ?? 1e9) * (desc ? -1 : 1),
@@ -48,6 +49,67 @@ List<LanDevice> sortLan(List<LanDevice> l, LanSort by, bool desc) {
       };
       return c != 0 ? c : ipNumber(a.ip).compareTo(ipNumber(b.ip));
     });
+}
+
+/// The person's own name for the device, or else the one it gives itself.
+String lanName(LanDevice d) {
+  final n = app.lanNames.of(d);
+  return n.isEmpty ? d.name : n;
+}
+
+/// Asks for a name that only this device shows.
+Future<void> nameLanDevice(BuildContext context, LanDevice d) async {
+  final before = app.lanNames.of(d);
+  final n = await showDialog<String>(context: context, builder: (_) => _NameDialog(device: d, before: before));
+  if (n != null) app.change(() => app.lanNames.set(d, n));
+}
+
+class _NameDialog extends StatefulWidget {
+  const _NameDialog({required this.device, required this.before});
+  final LanDevice device;
+  final String before;
+  @override
+  State<_NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<_NameDialog> {
+  late final _text = TextEditingController(text: widget.before)..selection = TextSelection(baseOffset: 0, extentOffset: widget.before.length);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.device;
+    void save() => Navigator.pop(context, _text.text);
+    return AlertDialog(
+      title: Text(tl('nameIt')),
+      content: SizedBox(
+        width: 400,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text([if (d.name.isNotEmpty) d.name, d.ip].join('  ·  '), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _text,
+            autofocus: true,
+            maxLength: 60,
+            decoration: InputDecoration(labelText: tr('name'), hintText: tl('nameHint'), counterText: ''),
+            onSubmitted: (_) => save(),
+          ),
+          const SizedBox(height: 12),
+          Text(tl(d.mac.isEmpty ? 'nameByIp' : 'nameHelp'), style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        ]),
+      ),
+      actions: [
+        if (widget.before.isNotEmpty) TextButton(onPressed: () => Navigator.pop(context, ''), child: Text(tr('remove'))),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('cancel'))),
+        FilledButton(onPressed: save, child: Text(tr('save'))),
+      ],
+    );
+  }
 }
 
 class LanScanDialog extends StatefulWidget {
@@ -120,7 +182,7 @@ class _LanScanDialogState extends State<LanScanDialog> {
     } else {
       showDialog<void>(
         context: context,
-        builder: (_) => ConnectionDialog(host: d.ip, kind: kind, name: d.name, port: kind == ConnKind.peer ? d.peerPort : (kind == ConnKind.smb && !d.ports.contains(445) ? 139 : null)),
+        builder: (_) => ConnectionDialog(host: d.ip, kind: kind, name: lanName(d), port: kind == ConnKind.peer ? d.peerPort : (kind == ConnKind.smb && !d.ports.contains(445) ? 139 : null)),
       );
     }
   }
@@ -158,7 +220,7 @@ class _LanScanDialogState extends State<LanScanDialog> {
 
   void _copyAll(List<LanDevice> l) => _copy([
         [tr('name'), 'IP', 'MAC', tl('maker'), 'Ping', tl('services')].join('\t'),
-        for (final d in l) [d.name, d.ip, d.mac, d.maker, d.ms == null ? '' : formatMs(d.ms!), {for (final p in d.ports) lanPorts[p]!}.join(' ')].join('\t')
+        for (final d in l) [lanName(d), d.ip, d.mac, d.maker, d.ms == null ? '' : formatMs(d.ms!), {for (final p in d.ports) lanPorts[p]!}.join(' ')].join('\t')
       ].join('\n'));
 
   // ---- pictures
@@ -202,10 +264,12 @@ class _LanScanDialogState extends State<LanScanDialog> {
   void _details(LanDevice d) => showDialog<void>(
         context: context,
         builder: (c) => ListenableBuilder(
-          listenable: lan,
+          listenable: Listenable.merge([lan, app]),
           builder: (c, _) {
             final cs = Theme.of(c).colorScheme;
+            final given = app.lanNames.of(d).isNotEmpty;
             final rows = [
+              if (given) (tl('ownName'), d.name),
               ('IP', d.ip),
               ('MAC', d.mac),
               (tl('maker'), _makerText(d)),
@@ -215,7 +279,9 @@ class _LanScanDialogState extends State<LanScanDialog> {
               (tl('services'), [for (final p in d.ports) '${lanPorts[p]} ($p)'].join(', ')),
             ].where((r) => r.$2.isNotEmpty);
             return AlertDialog(
-              title: Row(children: [Icon(lanIcon(d), color: cs.primary), const SizedBox(width: 10), Expanded(child: Text(d.name.isEmpty ? d.ip : d.name))]),
+              title: Row(children: [Icon(lanIcon(d), color: cs.primary), const SizedBox(width: 10), Expanded(child: Text(lanName(d).isEmpty ? d.ip : lanName(d))),
+                if (!d.self) IconButton(tooltip: tl('nameIt'), onPressed: () => nameLanDevice(c, d), icon: const Icon(Icons.edit_outlined, size: 20)),
+              ]),
               content: SizedBox(
                 width: 420,
                 child: SingleChildScrollView(
@@ -279,6 +345,15 @@ class _LanScanDialogState extends State<LanScanDialog> {
     );
   }
 
+  Widget _pencil(LanDevice d) => IconButton(
+        tooltip: tl('nameIt'),
+        visualDensity: VisualDensity.compact,
+        iconSize: 15,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        onPressed: () => nameLanDevice(context, d),
+        icon: const Icon(Icons.edit_outlined),
+      );
+
   Widget _row(LanDevice d) {
     final cs = Theme.of(context).colorScheme;
     final soft = TextStyle(fontSize: 13, color: cs.onSurfaceVariant);
@@ -296,7 +371,20 @@ class _LanScanDialogState extends State<LanScanDialog> {
           const SizedBox(width: 11),
           Icon(lanIcon(d), size: 18, color: cs.onSurfaceVariant),
           const SizedBox(width: 10),
-          cell(26, d.self ? '${d.name} (${tr('thisDevice')})' : (d.name.isEmpty ? '–' : d.name), const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+          Expanded(
+            flex: 26,
+            child: Row(children: [
+              Flexible(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(d.self ? '${lanName(d)} (${tr('thisDevice')})' : (lanName(d).isEmpty ? '–' : lanName(d)),
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  if (app.lanNames.of(d).isNotEmpty && d.name.isNotEmpty) Text(d.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: soft.copyWith(fontSize: 12)),
+                ]),
+              ),
+              if (!d.self) _pencil(d),
+              const SizedBox(width: 6),
+            ]),
+          ),
           cell(14, d.ip),
           cell(17, d.mac.isEmpty ? '–' : d.mac, soft),
           cell(18, _makerText(d).isEmpty ? '–' : _makerText(d), soft),
@@ -316,7 +404,7 @@ class _LanScanDialogState extends State<LanScanDialog> {
   Widget _card(LanDevice d) {
     final cs = Theme.of(context).colorScheme;
     final acts = _actions(d), rest = _rest(d);
-    final about = [if (d.name.isNotEmpty) d.ip, if (_makerText(d).isNotEmpty) _makerText(d), if (d.ms != null) formatMs(d.ms!), if (d.self) tr('thisDevice')].join('  ·  ');
+    final about = [if (lanName(d) != d.name && d.name.isNotEmpty) d.name, if (lanName(d).isNotEmpty) d.ip, if (_makerText(d).isNotEmpty) _makerText(d), if (d.ms != null) formatMs(d.ms!), if (d.self) tr('thisDevice')].join('  ·  ');
     return InkWell(
       onTap: () => _details(d),
       child: Container(
@@ -327,7 +415,7 @@ class _LanScanDialogState extends State<LanScanDialog> {
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(d.name.isEmpty ? d.ip : d.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              Text(lanName(d).isEmpty ? d.ip : lanName(d), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
               if (about.isNotEmpty) Text(about, style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
               if (d.mac.isNotEmpty) Text(d.mac, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
               if (!d.answered) Text(tl('quiet'), style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
@@ -341,6 +429,7 @@ class _LanScanDialogState extends State<LanScanDialog> {
                 ),
             ]),
           ),
+          if (!d.self) IconButton(tooltip: tl('nameIt'), iconSize: 19, color: cs.onSurfaceVariant, onPressed: () => nameLanDevice(context, d), icon: const Icon(Icons.edit_outlined)),
         ]),
       ),
     );
@@ -366,9 +455,9 @@ class _LanScanDialogState extends State<LanScanDialog> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1120, maxHeight: 760),
         child: ListenableBuilder(
-          listenable: Listenable.merge([lan, app.share]),
+          listenable: Listenable.merge([lan, app, app.share]),
           builder: (context, _) {
-            final l = sortLan(lan.devices, _by, _desc);
+            final l = sortLan(lan.devices, _by, _desc, lanName);
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 10, 8, 0),
