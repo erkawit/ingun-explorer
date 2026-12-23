@@ -23,10 +23,10 @@ import 'share.dart';
 import 'share_text.dart';
 import 'theme.dart';
 
-const appVersion = '1.3.0';
+const appVersion = '1.3.1';
 
 /// Counts the builds given out for trying; a released one does not show it.
-const testBuild = 6;
+const testBuild = 1;
 const appLabel = bool.fromEnvironment('RELEASE') ? appVersion : '$appVersion · Test $testBuild';
 
 Future<void> _panel(BuildContext context, String title, Widget child, {double width = 480, List<Widget> actions = const []}) => showDialog<void>(

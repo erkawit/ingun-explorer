@@ -1,3 +1,7 @@
+# IngUn Explorer 1.3.1
+
+- **Install apps from their APK files on Android:** opening an APK did nothing. Now Android's installer appears. The first time, Android asks you to allow installs from IngUn Explorer.
+
 # IngUn Explorer 1.3.0
 
 - **CloudShare:** send files straight to devices around you. Drag them onto a device in the sidebar, or choose "Send with CloudShare", and the other side accepts. No pairing, no address, no shared network needed.
