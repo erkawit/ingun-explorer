@@ -72,7 +72,7 @@ Future<void> _looks() async {
   await _hold(find.text('Report 1.pdf'));
   await _shot('3-selected');
   await _tap(find.byTooltip(tr('copy')));
-  await _tap(find.textContaining(tr('paste')));
+  await _tap(find.text('${tr('paste')} (1)'));
   await _wait(1500);
   _check('copy and paste', has('Report 1 (2).pdf'));
   await app.undo();
@@ -196,7 +196,8 @@ Future<void> main() async {
     errors.add('${d.exception}\n${d.stack}');
     before?.call(d);
   };
-  final step = Platform.environment['STEP'] ?? 'looks';
+  // Dart shows no environment variables on iOS, so the step is in a file.
+  final step = File('$_tmp/step').readAsStringSync().trim();
   await _wait(3000);
   Object? wrong;
   try {
