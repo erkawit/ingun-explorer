@@ -1,0 +1,10 @@
+--------- beginning of main
+12-23 05:57:49.809  2993  3139 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(105)] Using the Impeller rendering backend (OpenGLES).
+12-23 05:58:04.405  3873  3959 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(105)] Using the Impeller rendering backend (OpenGLES).
+12-23 05:58:18.849  3873  3873 I flutter : native thumb: file not in PDF format or corrupted
+12-23 05:58:18.915  3873  3873 I flutter : native thumb: file not in PDF format or corrupted
+12-23 05:58:18.928  3873  3873 I flutter : native thumb: file not in PDF format or corrupted
+12-23 05:58:38.407  3873  3873 I flutter : native thumb: file not in PDF format or corrupted
+12-23 06:00:11.340  3873  3873 I flutter : native thumb: file not in PDF format or corrupted
+12-23 06:05:02.059  3873  8661 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(105)] Using the Impeller rendering backend (OpenGLES).
+12-23 06:05:02.703  3873  3873 I flutter : native thumb: file not in PDF format or corrupted
