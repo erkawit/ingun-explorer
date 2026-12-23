@@ -43,12 +43,14 @@ if ([Ui]::Front() -notmatch 'cover') { throw 'The first line of the menu did not
 [Ui]::CloseFront(); Start-Sleep 2
 (New-Object -ComObject WScript.Shell).AppActivate($p.Id) | Out-Null
 # To the Recycle Bin and back, then for good: tick with the keyboard once the wait is over.
-Set-Content C:\Demo\zz-old.txt 'old'; Start-Sleep 3
-Keys 'zz-old' 1; Keys '{DEL}'; Shot '7-delete-trash'; Keys '{ENTER}' 4
+# Two letters choose it: the app forgets typed ones after a moment, and a slow machine takes longer over a whole name.
+Set-Content C:\Demo\zz-old.txt 'old'; Start-Sleep 5
+"Before deleting, in front: $([Ui]::Front())"
+Keys 'zz' 2; Shot '7-delete-selected'; Keys '{DEL}'; Shot '7-delete-trash'; Keys '{ENTER}' 4
 if (Test-Path C:\Demo\zz-old.txt) { Shot 'error'; throw 'Delete left the file' }
 Keys '^z' 4
 if (-not (Test-Path C:\Demo\zz-old.txt)) { Shot 'error'; throw 'Undo did not bring the file back from the Recycle Bin' }
-Keys 'zz-old' 1; Keys '+{DEL}' 1; Shot '7-delete-forever'
+Keys 'zz' 2; Keys '+{DEL}' 1; Shot '7-delete-forever'
 Keys '{ENTER}' 2
 if (-not (Test-Path C:\Demo\zz-old.txt)) { throw 'Enter alone deleted the file for good' }
 Keys '+{DEL}' 7; Keys '+{TAB}' 1; Keys ' ' 1; Shot '7-delete-ready'; Keys '{TAB}' 1; Keys '{TAB}' 1; Keys '{ENTER}' 4
