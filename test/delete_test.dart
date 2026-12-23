@@ -90,7 +90,8 @@ void main() {
     await t.tap(find.byType(FilledButton));
     await settle(t);
     expect(file.existsSync(), isFalse);
-    expect(await t.runAsync(Trash.list), isEmpty);
+    // The bin is the machine's own and may hold other things.
+    expect((await t.runAsync(Trash.list))!.where((x) => x.original == file.path), isEmpty);
     final r = (await t.runAsync(DeleteLog(tmp.path).read))!.single;
     expect((r.paths.single, r.count, r.bytes, r.finished, r.error), (file.path, 1, 5, true, null));
   });

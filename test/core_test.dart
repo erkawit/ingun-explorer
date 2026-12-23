@@ -349,4 +349,9 @@ void main() {
     final all = dir.listSync(recursive: true).whereType<File>().map((f) => p.relative(f.path, from: dir.path)).toSet();
     expect(all, {'victim.txt', p.join('a', 'into', 'top', 'good.txt')});
   });
+
+  test('a Windows drive without a bin is known as one', () {
+    expect(Trash.has(Directory.systemTemp.path), isTrue);
+    expect(Trash.has(r'\\localhost\C$\Users'), isFalse);
+  }, skip: !Platform.isWindows);
 }

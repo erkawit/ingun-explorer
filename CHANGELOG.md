@@ -9,7 +9,6 @@
 - **Network scan:** a table of the devices on your network with name, IP, MAC address, maker, ping and services. Open their shared files from there, or send them files with CloudShare, which appears only on devices that can take them. Android does not let apps read MAC addresses.
 - **Open folders with IngUn Explorer:** a switch in the settings makes it the app that opens folders. It is off at first, and switching it off or uninstalling brings back what was there before. On Windows it needs the installed version. On a Mac it takes over "Show in Finder"; macOS keeps double-clicked folders for Finder.
 - **Delete, or delete permanently:** both are in the menu, and both ask first. A permanent delete lists what will go, waits five seconds and needs a tick; Enter does not confirm it. Each one is recorded on this device only, under "Permanent deletion history" in the settings.
-- **Drives without a Recycle Bin:** Windows destroys files deleted from network drives and memory sticks. IngUn Explorer now says so before it deletes there.
 - **Lighter:** the list of file names for the search is brought up to date slowly in the background, and programs that write many files no longer keep the app busy.
 
 # IngUn Explorer 1.2.0
@@ -20,6 +19,7 @@
 - **IP Transfer shares for download only** unless you switch that off.
 - **NAS and Windows shares:** connections with a name and password are signed, so nobody on the network can change files on the way. SMB 1 servers need "Allow old, less safe servers" in the connection's settings.
 - **Files from other devices** are marked, so Windows and macOS check them before they open. The settings can switch this off.
+- **Drives without a Recycle Bin:** Windows destroys files deleted from network drives and memory sticks. IngUn Explorer now asks before it deletes there.
 - **Android:** the app no longer closes when a transfer ends just as its notification appears.
 
 # IngUn Explorer 1.1.0
