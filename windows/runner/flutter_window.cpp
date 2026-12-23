@@ -1,5 +1,7 @@
 #include "flutter_window.h"
 
+#include <dbt.h>
+
 #include <optional>
 
 #include "default.h"
@@ -82,6 +84,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       if (::IsIconic(hwnd)) ::ShowWindow(hwnd, SW_RESTORE);
       ::SetForegroundWindow(hwnd);
       return TRUE;
+    }
+    case WM_DEVICECHANGE: {
+      const auto* what = reinterpret_cast<const DEV_BROADCAST_HDR*>(lparam);
+      if ((wparam == DBT_DEVICEARRIVAL || wparam == DBT_DEVICEREMOVECOMPLETE) && what && what->dbch_devicetype == DBT_DEVTYP_VOLUME) {
+        VolumesChanged();
+      }
+      break;
     }
     case WM_SETFOCUS:
       // Other programs (window switchers, automation) may focus the frame,

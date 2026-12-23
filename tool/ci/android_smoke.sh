@@ -73,6 +73,16 @@ tap เพิ่มเติม; tap ตั้งค่า; adb shell input swip
 tap 'ใช้ IngUn Explorer เปิด'; shot 12-default
 adb shell input keyevent BACK; sleep 1; adb shell input keyevent HOME; sleep 1
 adb shell "$FOLDER"; sleep 4; shot 12-default-folder; tap --see 'Report 2.pdf'
+# A pretend memory card: the button beside it leads to the system's own page.
+adb shell sm set-virtual-disk true; sleep 5
+adb shell sm partition "$(adb shell sm list-disks | tr -d '\r' | head -1)" public; sleep 8
+adb shell sm list-volumes
+adb shell am start -W -n $P/.MainActivity; sleep 2
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; shot 14-drives 8
+tap 'นำไดรฟ์ออก (Eject)'; shot 14-eject-ask
+tap เปิดการตั้งค่า; shot 14-eject-settings 5
+adb shell dumpsys activity activities | grep -m1 topResumedActivity | grep -i settings
+adb shell sm set-virtual-disk false; sleep 3
 adb shell input keyevent HOME; sleep 2; adb shell input swipe 540 1900 540 500 300; shot 10-launcher 3
 alive
 # Everything the app logged, to catch errors the pictures do not show.

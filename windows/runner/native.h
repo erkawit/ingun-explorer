@@ -15,6 +15,9 @@ void UnregisterNative(HWND view);
 // Asks the app for a new tab with this folder; empty for the start page.
 void OpenPath(const std::string& path);
 
+// A drive came or went.
+void VolumesChanged();
+
 // True once the window has become the installer's, which has no frame.
 bool FramelessWindow();
 

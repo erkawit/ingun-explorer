@@ -29,6 +29,11 @@ final class Native: NSObject, NSDraggingSource {
     target.send = { [weak c] name, args in c?.invokeMethod(name, arguments: args) }
     target.registerForDraggedTypes([.fileURL])
     controller.view.addSubview(target)
+    for n in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
+      NSWorkspace.shared.notificationCenter.addObserver(forName: n, object: nil, queue: .main) { [weak c] _ in
+        c?.invokeMethod("volumesChanged", arguments: nil)
+      }
+    }
   }
 
   func open(_ path: String) {
@@ -41,6 +46,7 @@ final class Native: NSObject, NSDraggingSource {
     let paths = a["paths"] as? [String] ?? []
     switch call.method {
     case "volumes": result(volumes())
+    case "eject": eject(path, result)
     case "open": result(NSWorkspace.shared.open(URL(fileURLWithPath: path)))
     case "appFor": result(Apps.appFor(path, a["app"] as? String ?? ""))
     case "appsFor": background(result) { Apps.appsFor(path) }
@@ -105,6 +111,7 @@ final class Native: NSObject, NSDraggingSource {
     let keys: Set<URLResourceKey> = [
       .volumeLocalizedNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey,
       .volumeAvailableCapacityForImportantUsageKey, .volumeIsInternalKey, .volumeIsBrowsableKey,
+      .volumeIsLocalKey, .volumeIsEjectableKey, .volumeURLForRemountingKey,
     ]
     let all = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: Array(keys), options: [.skipHiddenVolumes]) ?? []
     return all.compactMap { url in
@@ -117,8 +124,34 @@ final class Native: NSObject, NSDraggingSource {
         "label": v.volumeLocalizedName ?? url.lastPathComponent,
         "free": important > 0 ? important : v.volumeAvailableCapacity ?? 0,
         "total": v.volumeTotalCapacity ?? 0,
-        "removable": url.path != "/" && v.volumeIsInternal != true,
+        "removable": url.path != "/" && v.volumeIsLocal != false && (v.volumeIsInternal != true || v.volumeIsEjectable == true),
+        "network": v.volumeIsLocal == false,
+        "disk": disk(url.path),
+        "remote": v.volumeURLForRemounting.map { "\($0.host ?? "")\($0.path)" } ?? "",
       ]
+    }
+  }
+
+  /// "disk4" for every volume on /dev/disk4s1, /dev/disk4s2 and so on.
+  private func disk(_ path: String) -> String {
+    var s = statfs()
+    guard statfs(path, &s) == 0 else { return "" }
+    let from = withUnsafeBytes(of: &s.f_mntfromname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    guard let r = from.range(of: "^/dev/disk[0-9]+", options: .regularExpression) else { return "" }
+    return String(from[r].dropFirst(5))
+  }
+
+  /// Unmounts a disk with all of its volumes and ejects it, or disconnects a
+  /// server's folder.
+  private func eject(_ path: String, _ result: @escaping FlutterResult) {
+    FileManager.default.unmountVolume(at: URL(fileURLWithPath: path), options: [.allPartitionsAndEjectDisk, .withoutUI]) { error in
+      DispatchQueue.main.async {
+        guard let e = error as NSError? else { return result(["state": "ok"]) }
+        let pid = e.userInfo[NSFileManagerUnmountDissentingProcessIdentifierErrorKey] as? Int
+        let by = pid.flatMap { NSRunningApplication(processIdentifier: pid_t($0))?.localizedName }
+        let busy = pid != nil || (e.domain == NSCocoaErrorDomain && e.code == NSFileManagerUnmountBusyError)
+        result(["state": busy ? "busy" : "failed", "by": by ?? "", "why": e.localizedDescription])
+      }
     }
   }
 

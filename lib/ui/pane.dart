@@ -17,6 +17,7 @@ import 'dialogs.dart';
 import 'nearby.dart';
 import 'open_with.dart';
 import 'drag.dart';
+import 'eject.dart';
 import 'preview.dart';
 import 'share.dart';
 import 'theme.dart';
@@ -640,7 +641,7 @@ class HomeView extends StatelessWidget {
     Widget head(String t) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
         child: Text(t, style: TextStyle(fontWeight: FontWeight.w600, color: cs.onSurfaceVariant, fontSize: 13)));
-    Widget card(IconData i, String title, String? sub, VoidCallback f, {double? fill, (ConnSpec?, String)? drop}) => DropZone(
+    Widget card(IconData i, String title, String? sub, VoidCallback f, {double? fill, (ConnSpec?, String)? drop, Widget? trailing}) => DropZone(
           radius: 10,
           target: () => drop,
           child: Material(
@@ -665,6 +666,7 @@ class HomeView extends StatelessWidget {
                       if (sub != null) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
                     ]),
                   ),
+                  ?trailing,
                 ]),
               ),
             ),
@@ -679,9 +681,9 @@ class HomeView extends StatelessWidget {
         head(tr('thisDevice')),
         wrap([
           for (final v in app.volumes)
-            card(v.removable ? Icons.usb : (Platform.isAndroid ? Icons.smartphone : Icons.storage), v.label,
+            card(volumeIcon(v), v.label,
                 v.total == 0 ? null : tr('freeOf', [formatSize(v.free), formatSize(v.total)]), () => pane.go(null, v.path),
-                fill: v.total == 0 ? null : 1 - v.free / v.total, drop: (null, v.path)),
+                fill: v.total == 0 ? null : 1 - v.free / v.total, drop: (null, v.path), trailing: canEject(v) ? EjectButton(v) : null),
         ]),
       ],
       if (app.places.isNotEmpty) ...[
@@ -690,7 +692,7 @@ class HomeView extends StatelessWidget {
       ],
       head(tr('connections')),
       wrap([
-        for (final c in app.connections) card(connIcon(c), c.label, '${c.kind == ConnKind.peer ? 'IP' : c.kind.name.toUpperCase()}  ${c.host}:${c.port}', () => pane.go(c, c.startPath)),
+        for (final c in app.connections) card(connIcon(c), c.label, '${c.kind == ConnKind.peer ? 'IP' : c.kind.name.toUpperCase()}  ${c.host}:${c.port}', () => pane.go(c, c.startPath), trailing: app.connected(c) ? DisconnectButton(c) : null),
         card(Icons.add, tr('addConnection'), null, () => showDialog<void>(context: context, builder: (_) => const ConnectionDialog())),
       ]),
     ]);

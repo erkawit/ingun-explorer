@@ -9,6 +9,7 @@ import '../i18n.dart';
 import '../state.dart';
 import 'dialogs.dart';
 import 'drag.dart';
+import 'eject.dart';
 import 'lan_scan.dart';
 import 'lan_text.dart';
 import 'nearby.dart';
@@ -81,7 +82,7 @@ class Sidebar extends StatelessWidget {
           _Row(icon: Icons.computer, label: tr('thisDevice'), onTap: () => _go(null, '')),
           for (final e in app.places.entries) _Row(icon: placeIcon(e.key), label: tr(e.key), onTap: () => _go(null, e.value), drop: () => (null, e.value)),
           for (final v in app.volumes)
-            _Row(icon: v.removable ? Icons.usb : (Platform.isAndroid ? Icons.smartphone : Icons.storage), label: v.label, onTap: () => _go(null, v.path), drop: () => (null, v.path)),
+            _Row(icon: volumeIcon(v), label: v.label, onTap: () => _go(null, v.path), drop: () => (null, v.path), trailing: canEject(v) ? EjectButton(v) : null),
           _Row(
               icon: Icons.delete_outline,
               label: tr(Platform.isWindows ? 'recycleBin' : 'trash'),
@@ -97,7 +98,9 @@ class Sidebar extends StatelessWidget {
               label: c.label,
               onTap: () => _go(c, c.startPath),
               drop: () => (c, c.startPath),
-              trailing: PopupMenuButton<int>(
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (app.connected(c)) DisconnectButton(c),
+                PopupMenuButton<int>(
                 tooltip: tr('more'),
                 iconSize: 16,
                 padding: EdgeInsets.zero,
@@ -105,7 +108,8 @@ class Sidebar extends StatelessWidget {
                 itemBuilder: (_) => [PopupMenuItem(value: 0, child: Text(tr('edit'))), PopupMenuItem(value: 1, child: Text(tr('remove')))],
                 onSelected: (v) => v == 0 ? showDialog<void>(context: context, builder: (_) => ConnectionDialog(edit: c)) : app.removeConnection(c),
                 child: Icon(Icons.more_horiz, size: 16, color: cs.onSurfaceVariant),
-              ),
+                ),
+              ]),
             ),
           _title(context, 'CloudShare'),
           ListenableBuilder(
