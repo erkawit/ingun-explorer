@@ -92,6 +92,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       }
       break;
     }
+    case WM_ENDSESSION:
+      // An installer asks open copies to close, so that it can replace them.
+      if (wparam && (lparam & ENDSESSION_CLOSEAPP)) {
+        ::PostMessage(hwnd, WM_CLOSE, 0, 0);
+        return 0;
+      }
+      break;
     case WM_SETFOCUS:
       // Other programs (window switchers, automation) may focus the frame,
       // where key presses would go nowhere.

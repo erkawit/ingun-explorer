@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/native.dart';
 import '../i18n.dart';
 import '../state.dart';
-import '../ui/sheets.dart' show appVersion;
+import '../ui/sheets.dart' show appLabel;
 import '../ui/theme.dart';
 import 'install.dart';
 import 'scenes.dart';
@@ -195,7 +195,7 @@ class _SetupPageState extends State<SetupPage> with SingleTickerProviderStateMix
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('IngUn Explorer', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, height: 1.2)),
-              Text(appVersion, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+              Text(appLabel, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
             ]),
           ),
         ]),

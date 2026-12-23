@@ -25,6 +25,10 @@ import 'theme.dart';
 
 const appVersion = '1.3.0';
 
+/// Counts the builds given out for trying; a released one does not show it.
+const testBuild = 6;
+const appLabel = bool.fromEnvironment('RELEASE') ? appVersion : '$appVersion · Test $testBuild';
+
 Future<void> _panel(BuildContext context, String title, Widget child, {double width = 480, List<Widget> actions = const []}) => showDialog<void>(
       context: context,
       builder: (c) => Dialog(
@@ -101,8 +105,8 @@ Future<void> showSettings(BuildContext context) => _panel(
             const Divider(),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('IngUn Explorer $appVersion'),
-              trailing: TextButton(onPressed: () => showLicensePage(context: context, applicationName: 'IngUn Explorer', applicationVersion: appVersion), child: const Text('Licenses')),
+              title: const Text('IngUn Explorer $appLabel'),
+              trailing: TextButton(onPressed: () => showLicensePage(context: context, applicationName: 'IngUn Explorer', applicationVersion: appLabel), child: const Text('Licenses')),
             ),
           ]);
         },
