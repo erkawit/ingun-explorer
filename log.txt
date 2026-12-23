@@ -1,0 +1,2 @@
+[IMPORTANT:flutter/shell/platform/embedder/embedder_surface_metal_impeller.mm(53)] Using the Impeller rendering backend (MetalSDF).
+2026-12-23 08:33:45.073 IngUn Explorer[16000:50248] Drawing a PDFPage when its PDFDocument is nil is unsupported.
