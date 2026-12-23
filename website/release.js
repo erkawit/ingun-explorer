@@ -4,11 +4,11 @@
 window.RELEASE = {
   published: true,
   repo: "https://github.com/erkawit/ingun-explorer",
-  version: "1.1.0",
-  sums: "https://github.com/erkawit/ingun-explorer/releases/download/v1.1.0/SHA256SUMS.txt",
-  windows: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.1.0/IngUn-Explorer-Setup.exe", portable: "https://github.com/erkawit/ingun-explorer/releases/download/v1.1.0/IngUn-Explorer-Portable.zip", size: "12.7 MB", requires: "Windows 10 (1809)+ 64-bit" },
-  mac: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.1.0/IngUn-Explorer.dmg", pkg: "https://github.com/erkawit/ingun-explorer/releases/download/v1.1.0/IngUn-Explorer.pkg", size: "22.5 MB", requires: "macOS 12+, Apple silicon / Intel" },
-  android: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.1.0/IngUn-Explorer.apk", size: "63.9 MB", requires: "Android 7+" },
+  version: "1.2.0",
+  sums: "https://github.com/erkawit/ingun-explorer/releases/download/v1.2.0/SHA256SUMS.txt",
+  windows: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.2.0/IngUn-Explorer-Setup.exe", portable: "https://github.com/erkawit/ingun-explorer/releases/download/v1.2.0/IngUn-Explorer-Portable.zip", size: "13.1 MB", requires: "Windows 10 (1809)+ 64-bit" },
+  mac: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.2.0/IngUn-Explorer.dmg", pkg: "https://github.com/erkawit/ingun-explorer/releases/download/v1.2.0/IngUn-Explorer.pkg", size: "23.4 MB", requires: "macOS 12+, Apple silicon / Intel" },
+  android: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.2.0/IngUn-Explorer.apk", size: "66.3 MB", requires: "Android 7+" },
   // [Thai, English, Windows, Mac, Android]: true, false or "untested" (built, not tried on a real device).
   features: [
     ["เปิดสองแผงในหน้าต่างเดียว", "Two panes in one window", true, true, true],
@@ -18,6 +18,7 @@ window.RELEASE = {
     ["เปลี่ยนชื่อทีละหลายไฟล์", "Batch rename", true, true, true],
     ["เชื่อมต่อ SMB, FTP และ FTPS", "SMB, FTP and FTPS connections", true, true, true],
     ["ส่งไฟล์ตรงระหว่างเครื่องด้วย IP Transfer", "Direct device-to-device IP Transfer", true, true, true],
+    ["แชร์ไป Line, Telegram, อีเมล และแอพอื่น", "Share to Line, Telegram, email and other apps", "untested", "untested", "untested"],
     ["กำหนดพอร์ต และใช้พร็อกซี SOCKS5 หรือ HTTP", "Custom ports, SOCKS5 or HTTP proxy", true, true, true],
     ["ลากไฟล์ข้ามไปแอพอื่นหรือหน้าจอแยก", "Drag files to other apps or split screen", "untested", "untested", "untested"]
   ]
