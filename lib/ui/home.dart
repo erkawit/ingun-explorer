@@ -10,6 +10,7 @@ import '../core/natural.dart';
 import '../core/transfer.dart';
 import '../i18n.dart';
 import '../state.dart';
+import 'delete.dart';
 import 'dialogs.dart';
 import 'lan_scan.dart';
 import 'lan_text.dart';
@@ -268,6 +269,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         icon: Icon(i),
       );
 
+  /// Two ways to delete, or straight to the only one where there is no bin.
+  Widget _deleteTool(Pane x) => !canTrash(x)
+      ? _tool(Icons.delete_forever_outlined, tr('deleteForever'), () => confirmDelete(context, x, forever: true), tight: true)
+      : MenuAnchor(
+          menuChildren: [
+            MenuItemButton(
+                leadingIcon: const Icon(Icons.delete_outline), onPressed: () => confirmDelete(context, x), child: Text(toTrashLabel)),
+            MenuItemButton(
+                leadingIcon: Icon(Icons.delete_forever_outlined, color: Theme.of(context).colorScheme.error),
+                onPressed: () => confirmDelete(context, x, forever: true),
+                child: Text('${tr('deleteForever')}…')),
+          ],
+          builder: (_, menu, _) => _tool(Icons.delete_outline, tr('delete'), () => menu.isOpen ? menu.close() : menu.open(), tight: true),
+        );
+
   Widget _panes(bool sideBySide) {
     final t = app.tab;
     if (!t.dual) return PaneView(key: ObjectKey(t.left), pane: t.left, side: 0);
@@ -412,7 +428,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 _tool(Icons.drive_file_rename_outline, tr('rename'), () => renameSelection(context, x), tight: true),
                 _tool(Icons.visibility_outlined, tr('quickLook'), () => quickLook(context, x), tight: true),
                 _tool(Icons.select_all, tr('selectAll'), x.selectAll, tight: true),
-                _tool(Icons.delete_outline, tr('delete'), () => confirmDelete(context, x), tight: true),
+                _deleteTool(x),
               ],
             ]),
           );

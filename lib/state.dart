@@ -823,9 +823,10 @@ class AppState extends ChangeNotifier {
   }
 
   /// Local items go to the bin; [forever] and servers delete for good, which
-  /// the UI confirms first.
-  Future<void> delete(Pane at, List<Entry> items, {bool forever = false}) async {
+  /// the UI confirms first. Returns what went wrong, after telling the person.
+  Future<String?> delete(Pane at, List<Entry> items, {bool forever = false}) async {
     final conn = at.conn;
+    String? error;
     try {
       if (conn == null && !forever) {
         final paths = [for (final e in items) e.path];
@@ -845,10 +846,12 @@ class AppState extends ChangeNotifier {
         }
       }
     } catch (e) {
-      say(describeError(e));
+      error = describeError(e);
+      say(error);
     }
     at.selected.clear();
     await at.refresh(quiet: true);
+    return error;
   }
 
   void setClip(Pane from, bool cut) {

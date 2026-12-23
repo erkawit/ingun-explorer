@@ -31,7 +31,8 @@ The approach was inspired by [Arke](https://github.com/Koimsurai/Arke). No Arke 
 ## Good to know
 
 - SMB works up to version 2.1. Servers that demand SMB 3 encryption are not reachable through a connection; on Windows, type `\\server\share` in the path bar instead, which uses Windows' own SMB.
-- Deleting on a server is permanent. Local files go to the Recycle Bin (Windows), the Trash (Mac) or the app's own trash (Android).
+- Local files go to the Recycle Bin (Windows), the Trash (Mac) or the app's own trash (Android), after a question. Deleting permanently is a separate command. Servers, and on Windows network drives and memory sticks, have no bin, so deleting there is always permanent.
+- A permanent delete warns in detail, waits five seconds, needs a tick, and is recorded on the device only (Settings > Permanent deletion history).
 - On a Mac, macOS asks before the app may read Documents, Desktop, Downloads or other drives. Seeing every folder, and putting some files back from the Trash, needs Full Disk Access in System Settings > Privacy & Security.
 - IP transfer checks a pairing code but does not encrypt file contents. Use a network you trust, or a VPN.
 - "VPN" means sending through a VPN that is already connected; the app does not contain a VPN service.
@@ -45,6 +46,7 @@ The approach was inspired by [Arke](https://github.com/Koimsurai/Arke). No Arke 
 | Space | Quick look |
 | Ctrl+D | Two panes |
 | Tab, F5, F6 | Switch pane, copy, move to the other pane |
+| Delete, Shift+Delete | Move to the trash, delete permanently (Mac: ⌘⌫, ⌥⌘⌫) |
 | F2 | Rename, or batch rename |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
 | Ctrl+T, Ctrl+W, Ctrl+Tab | New, close, next tab |

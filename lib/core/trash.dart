@@ -35,6 +35,20 @@ class Trash {
     return best.isEmpty || best == '/' ? p.dirname(path) : best;
   }
 
+  /// Whether [path] is somewhere with a bin. Windows keeps none on network
+  /// drives and memory sticks: "recycling" there destroys the file.
+  static bool has(String path) {
+    if (!Platform.isWindows) return true;
+    final type = DynamicLibrary.open('kernel32.dll').lookupFunction<Uint32 Function(Pointer<Utf16>), int Function(Pointer<Utf16>)>('GetDriveTypeW');
+    final root = p.rootPrefix(path);
+    final r = (root.endsWith(r'\') ? root : '$root\\').toNativeUtf16();
+    try {
+      return type(r) == 3; // DRIVE_FIXED
+    } finally {
+      malloc.free(r);
+    }
+  }
+
   static Future<List<Trashed>> put(List<String> paths) async {
     if (Platform.isMacOS) {
       final now = DateTime.now().millisecondsSinceEpoch;
@@ -186,7 +200,7 @@ class Trash {
       op.ref
         ..func = 3 // FO_DELETE
         ..from = from
-        ..flags = 0x40 | 0x10 | 0x4 | 0x400; // undo, no confirm, silent, no error box
+        ..flags = 0x40 | 0x10 | 0x4 | 0x400 | 0x4000; // undo, no confirm, silent, no error box, but warn when the bin cannot take it
       final r = fn(op);
       return r != 0 ? r : (op.ref.aborted != 0 ? 1223 : 0);
     } finally {
