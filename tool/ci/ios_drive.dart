@@ -182,6 +182,7 @@ Future<void> _step(String step) async {
       await _wait(3000);
       await _shot('21-share');
     case 'folder':
+      await _tap(find.byIcon(Icons.menu)); // it opens where it was left, not at home
       await _tap(find.text(tf('add')));
       await _wait(3000);
       await _shot('22-add-folder');
