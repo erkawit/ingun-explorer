@@ -83,12 +83,13 @@ jobs:
         if: always()
         with: { name: windows-pictures, path: shots/ }
       - name: Keep the latest pictures, away from the branches that Vercel builds
-        if: always() && github.event_name != 'pull_request'
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        env: { BRANCH: '${{ github.head_ref || github.ref_name }}' }
         shell: bash
         run: |
           mkdir -p shots && cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/${{ github.ref_name }}/windows" || echo "::warning::Another build was saving its pictures."
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/$BRANCH/windows" || echo "::warning::Another build was saving its pictures."
 
   android:
     runs-on: ubuntu-latest
@@ -126,12 +127,13 @@ jobs:
         if: always()
         with: { name: android-pictures, path: shots/ }
       - name: Keep the latest pictures, away from the branches that Vercel builds
-        if: always() && github.event_name != 'pull_request'
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        env: { BRANCH: '${{ github.head_ref || github.ref_name }}' }
         shell: bash
         run: |
           mkdir -p shots && cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/${{ github.ref_name }}/android" || echo "::warning::Another build was saving its pictures."
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/$BRANCH/android" || echo "::warning::Another build was saving its pictures."
 
   # On its own, so that nobody else's code runs where the key is.
   sign:
@@ -182,11 +184,12 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: macos, path: dist/ }
       - name: Keep the latest pictures, away from the branches that Vercel builds
-        if: always() && github.event_name != 'pull_request'
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        env: { BRANCH: '${{ github.head_ref || github.ref_name }}' }
         run: |
           mkdir -p shots && cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/${{ github.ref_name }}/macos" || echo "::warning::Another build was saving its pictures."
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/$BRANCH/macos" || echo "::warning::Another build was saving its pictures."
 
   # Publishing a release on GitHub builds it and attaches the files. Windows
   # and Android don't wait for a Mac, which can take GitHub long to find.
