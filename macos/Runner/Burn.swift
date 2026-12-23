@@ -93,15 +93,19 @@ enum Burn {
     guard from >= 0 else { return failure() }
     defer { close(from) }
     guard report("prepare", 0) else { return "cancelled" }
-    let to = open("/dev/r\(device)")
-    guard to >= 0 else { return "cancelled" }
-    defer { close(to) }
-    // The password can take a while, and sticks can be swapped meanwhile.
-    guard same() != nil else { return gone }
     // The image itself must not be on it.
     let image = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
     guard !(t["paths"] as? [String] ?? []).contains(where: { image.hasPrefix($0 + "/") }) else { return gone }
+    // macOS opens a drive for writing only while none of its volumes is in use.
     guard diskutil(["unmountDisk", device]).ok else { return "busy" }
+    let to = open("/dev/r\(device)")
+    guard to >= 0 else {
+      _ = diskutil(["mountDisk", device])
+      return "macOS did not open the drive for writing. That needs the password of an administrator."
+    }
+    defer { close(to) }
+    // The password can take a while, and sticks can be swapped meanwhile.
+    guard same() != nil else { return gone }
     let r = copy(from, to, size, check: check, report: report)
     // Otherwise macOS offers to erase a drive that it cannot read, such as one
     // for Linux.

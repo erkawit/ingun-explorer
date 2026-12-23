@@ -30,7 +30,10 @@ enum Check {
       return (r, phases)
     }
     expect(write("another").0 != "ok", "another drive with the same number is refused")
-    expect(write(id, true).0 == "cancelled", "it stops")
+    expect(Burn.writeImage(image, disk, id, check: true, images: true, open: { _ in -1 }) { _, _ in true }.contains("password"), "a refused password says so")
+    expect(FileManager.default.fileExists(atPath: "/Volumes/STICK"), "the volume is back after that")
+    let stopped = write(id, true)
+    expect(stopped == ("cancelled", "pw"), "it stops while writing: \(stopped)")
     let r = write(id)
     print(r)
     expect(r == ("ok", "pwc"), "it is written and checked")

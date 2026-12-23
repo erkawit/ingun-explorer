@@ -110,7 +110,7 @@ jobs:
       - run: flutter pub get
       - run: flutter build apk --release
       - name: Images on a pretended USB stick
-        run: cd android && ./gradlew -q :app:testReleaseUnitTest
+        run: cd android && ./gradlew -q :app:testDebugUnitTest
       - name: Sign a throwaway copy for the emulator
         run: |
           keytool -genkeypair -keystore t.jks -storepass android -alias t -keyalg RSA -validity 10 -dname CN=t
