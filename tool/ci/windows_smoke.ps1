@@ -42,16 +42,6 @@ foreach ($e in 'pdf', 'docx', 'xlsx', 'pptx') { Keys $e 1; Keys ' ' 4; Shot "5-$
 if ([Ui]::Front() -notmatch 'cover') { throw 'The first line of the menu did not open the picture' }
 [Ui]::CloseFront(); Start-Sleep 2
 (New-Object -ComObject WScript.Shell).AppActivate($p.Id) | Out-Null
-# The buttons under the preview: "Compress", then "Other apps".
-# The share window says "Try that again" on this server for every program but File
-# Explorer, a bare test window included, so its list of apps has to be seen on a PC.
-[Ui]::Click(320, 272); [Ui]::Click(953, 655); Start-Sleep 3
-if (-not (Test-Path 'C:\Demo\cover.zip')) { Shot 'error'; throw 'Compress made no archive' }
-Expand-Archive C:\Demo\cover.zip C:\Unpacked
-if ((Get-FileHash C:\Unpacked\cover.jpg).Hash -ne (Get-FileHash C:\Demo\cover.jpg).Hash) { throw 'The archive holds something else' }
-[Ui]::Click(805, 655); Start-Sleep 5; Shot '3-share-window'
-"After Other apps, in front: $([Ui]::Front())"
-Keys '{ESC}'; Remove-Item C:\Demo\cover.zip
 # To the Recycle Bin and back, then for good: tick with the keyboard once the wait is over.
 Set-Content C:\Demo\zz-old.txt 'old'; Start-Sleep 3
 Keys 'zz-old' 1; Keys '{DEL}'; Shot '7-delete-trash'; Keys '{ENTER}' 4
@@ -65,6 +55,16 @@ Keys '+{DEL}' 7; Keys '+{TAB}' 1; Keys ' ' 1; Shot '7-delete-ready'; Keys '{TAB}
 if (Test-Path C:\Demo\zz-old.txt) { Shot 'error'; throw 'The permanent delete left the file' }
 $log = Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Filter deletions.jsonl -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $log -or (Get-Content $log.FullName -Raw) -notmatch 'zz-old') { throw 'The permanent delete is not on record' }
+# The buttons under the preview: "Compress", then "Other apps".
+# The share window says "Try that again" on this server for every program but File
+# Explorer, a bare test window included, so its list of apps has to be seen on a PC.
+[Ui]::Click(320, 272); [Ui]::Click(953, 655); Start-Sleep 3
+if (-not (Test-Path 'C:\Demo\cover.zip')) { Shot 'error'; throw 'Compress made no archive' }
+Expand-Archive C:\Demo\cover.zip C:\Unpacked
+if ((Get-FileHash C:\Unpacked\cover.jpg).Hash -ne (Get-FileHash C:\Demo\cover.jpg).Hash) { throw 'The archive holds something else' }
+[Ui]::Click(805, 655); Start-Sleep 5; Shot '3-share-window'
+"After Other apps, in front: $([Ui]::Front())"
+Keys '{ESC}'; Remove-Item C:\Demo\cover.zip
 $m = Get-Process -Id $p.Id
 "Memory: {0:N0} MB" -f ($m.WorkingSet64 / 1MB)
 Stop-Process $p
