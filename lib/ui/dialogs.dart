@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/native.dart';
 import '../core/rename.dart';
 import '../core/transfer.dart';
+import '../core/trash.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
@@ -66,7 +67,8 @@ bool _same(List<String> a, List<String> b) => a.length == b.length && a.toSet().
 Future<void> confirmDelete(BuildContext context, Pane pane, {bool forever = false}) async {
   final items = pane.selection;
   if (items.isEmpty) return;
-  final final_ = forever || pane.conn != null;
+  // Some places have no bin, so what is deleted there is gone.
+  final final_ = forever || pane.conn != null || !items.every((e) => Trash.has(e.path));
   if (final_) {
     final ok = await showDialog<bool>(
       context: context,
