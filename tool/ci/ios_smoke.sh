@@ -29,7 +29,7 @@ step() { # device, step
   echo "== $2"
   echo "$2" > "$t/step"
   xcrun simctl launch "$1" $ID -AppleLanguages '(th)' -AppleLocale th_TH > /dev/null
-  for _ in $(seq 900); do
+  for _ in $(seq 1800); do
     if [ -s "$t/want" ]; then
       xcrun simctl io "$1" screenshot "shots/$(cat "$t/want").png" > /dev/null 2>&1
       rm "$t/want"

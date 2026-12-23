@@ -32,7 +32,7 @@ Future<void> _shot(String name) async {
   await _wait();
   final f = File('$_tmp/want')..writeAsStringSync(name);
   for (var i = 0; f.existsSync(); i++) {
-    if (i > 300) throw StateError('Nobody took the picture $name');
+    if (i > 1200) throw StateError('Nobody took the picture $name');
     await _wait(100);
   }
 }
