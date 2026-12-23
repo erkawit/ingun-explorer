@@ -29,7 +29,7 @@ if (Test-Path HKCU:\Network\Z) { throw 'Windows would connect the drive again' }
 if ((Check eject C) -eq 'ok') { throw 'Ejected the system disk' }
 # The same with the buttons in the sidebar, while the app itself shows the disc
 # and was started inside it. Without settings there are two tabs, so the disc is
-# the third drive and the network drive comes after it.
+# the third drive and the network drive comes after it. The empty list of pins is above.
 Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Filter ingun.json -ErrorAction SilentlyContinue | Remove-Item
 $x = Insert; MapZ
 $start = New-Object Diagnostics.ProcessStartInfo "$PWD\build\windows\x64\runner\Release\IngUnExplorer.exe", "${x}:\"
@@ -40,9 +40,9 @@ Start-Sleep 12
 (New-Object -ComObject WScript.Shell).AppActivate($p.Id) | Out-Null
 Shot '8-drives'
 function Gone($path) { -not [IO.Directory]::Exists($path) }
-[Ui]::Click(222, 535); Start-Sleep 5; Shot '8-ejected'
+[Ui]::Click(222, 595); Start-Sleep 5; Shot '8-ejected'
 if (-not (Gone "${x}:\")) { throw 'The button did not eject the disc' }
-[Ui]::Click(222, 535); Start-Sleep 2; Shot '8-disconnect-ask'
+[Ui]::Click(222, 595); Start-Sleep 2; Shot '8-disconnect-ask'
 if (Gone 'Z:\') { throw 'The network drive went without a question' }
 Keys '{ENTER}' 4; Shot '8-disconnected'
 if (-not (Gone 'Z:\')) { throw 'The button did not disconnect the network drive' }
