@@ -2,6 +2,7 @@
 
 tap.py TEXT, tap.py --hold TEXT, or tap.py --drag TEXT ONTO_TEXT
 tap.py --end TEXT taps near the right end of it, where a file has its menu.
+tap.py --last TEXT taps the last place that has it.
 tap.py --see TEXT only checks that it is there.
 """
 import re
@@ -14,14 +15,15 @@ def adb(*a):
     return subprocess.run(["adb", *a], capture_output=True, text=True).stdout
 
 
-def find(want):
+def find(want, last=False):
     """The middle of the first thing whose text contains `want`, and a spot near its right end."""
     seen = said = ""
     # The first reading only wakes the app's accessibility tree.
     for _ in range(8):
         said = adb("shell", "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml 2>&1")
         seen = adb("exec-out", "cat", "/sdcard/ui.xml") or seen
-        for node in re.findall(r"<node[^>]*>", seen):
+        nodes = re.findall(r"<node[^>]*>", seen)
+        for node in reversed(nodes) if last else nodes:
             text = " ".join(re.findall(r'(?:text|content-desc)="([^"]*)"', node))
             box = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
             if want in text and box:
@@ -33,7 +35,7 @@ def find(want):
 
 
 how, *names = sys.argv[1:] if sys.argv[1].startswith("--") else ["", *sys.argv[1:]]
-at = [find(n) for n in names]
+at = [find(n, how == "--last") for n in names]
 if how == "--see":
     sys.exit()
 if how == "--end":

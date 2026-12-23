@@ -13,6 +13,7 @@ import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
 import 'band.dart';
+import 'delete.dart';
 import 'dialogs.dart';
 import 'nearby.dart';
 import 'open_with.dart';
@@ -43,6 +44,7 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
   final s = pane.selection;
   final tab = app.tab;
   final one = s.length == 1 ? s.first : null;
+  final bin = s.isNotEmpty && canTrash(pane);
   final canPaste = !pane.isHome && (app.clip != null || Platform.isWindows || Platform.isMacOS);
   final faint = Theme.of(context).colorScheme.onSurfaceVariant;
   Widget row(String label, Widget icon, String? keys) => Row(children: [
@@ -98,7 +100,9 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
         const PopupMenuDivider(),
         item(tr(s.length > 1 ? 'batchRename' : 'rename'), Icons.drive_file_rename_outline, () => renameSelection(context, pane), keys: 'F2'),
         item(tr('csSend'), Icons.wifi_tethering, () => showNearby(context, files: s, from: pane.conn)),
-        item(tr('delete'), Icons.delete_outline, () => confirmDelete(context, pane), keys: 'Del'),
+        if (bin) item(toTrashLabel, Icons.delete_outline, () => confirmDelete(context, pane), keys: 'Del'),
+        item('${tr('deleteForever')}…', Icons.delete_forever_outlined, () => confirmDelete(context, pane, forever: true),
+            keys: bin ? 'Shift+Del' : 'Del', color: Theme.of(context).colorScheme.error),
       ] else if (!pane.isHome) ...[
         item(tr('newFolder'), Icons.create_new_folder_outlined, () => newFolderIn(context, pane), keys: 'Ctrl+Shift+N'),
         item(tr('selectAll'), Icons.select_all, pane.selectAll, keys: 'Ctrl+A'),

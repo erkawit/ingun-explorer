@@ -63,31 +63,6 @@ Future<void> pasteInto(BuildContext context, Pane pane) async {
 
 bool _same(List<String> a, List<String> b) => a.length == b.length && a.toSet().containsAll(b);
 
-Future<void> confirmDelete(BuildContext context, Pane pane, {bool forever = false}) async {
-  final items = pane.selection;
-  if (items.isEmpty) return;
-  final final_ = forever || pane.conn != null;
-  if (final_) {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(tr('confirmDelete', ['${items.length}'])),
-        content: Text(tr('cannotUndo')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('cancel'))),
-          FilledButton(
-              autofocus: true,
-              style: FilledButton.styleFrom(backgroundColor: Theme.of(c).colorScheme.error, foregroundColor: Theme.of(c).colorScheme.onError),
-              onPressed: () => Navigator.pop(c, true),
-              child: Text(tr('deleteForever'))),
-        ],
-      ),
-    );
-    if (ok != true) return;
-  }
-  await app.delete(pane, items, forever: final_);
-}
-
 Future<String?> askName(BuildContext context, String title, String initial, {bool file = false}) {
   final c = TextEditingController(text: initial);
   // Leave the extension out of the selection: it rarely changes.
