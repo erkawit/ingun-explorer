@@ -135,9 +135,9 @@ const render = () => {
   if (R.windows.url || R.mac.url || R.android.url) {
     if (R.windows.url) button("herodl", "windows", L("ดาวน์โหลดสำหรับ Windows", "Download for Windows"));
     if (R.mac.url) button("herodl", "mac", L("ดาวน์โหลดสำหรับ Mac", "Download for Mac"));
-    if (R.android.url) button("herodl", "android", L("ดาวน์โหลด APK", "Download APK"));
+    if (R.android.url) button("herodl", "android", L("ดาวน์โหลดสำหรับ Android", "Download for Android"));
   } else button("herodl", "windows");
-  button("dw", "windows", L("ดาวน์โหลดสำหรับ Windows", "Download for Windows")); button("dm", "mac", L("ดาวน์โหลดสำหรับ Mac", "Download for Mac")); button("da", "android", L("ดาวน์โหลด APK", "Download APK"));
+  button("dw", "windows", L("ดาวน์โหลดสำหรับ Windows", "Download for Windows")); button("dm", "mac", L("ดาวน์โหลดสำหรับ Mac", "Download for Mac")); button("da", "android", L("ดาวน์โหลดสำหรับ Android", "Download for Android"));
   const meta = p => [R.published && L("รุ่น ", "Version ") + R.version, p.size, p.requires].filter(Boolean).join(", ");
   $("mw").textContent = meta(R.windows); $("mm").textContent = meta(R.mac); $("ma").textContent = meta(R.android);
   $("zip").hidden = !R.windows.portable; if (R.windows.portable) $("zip").firstElementChild.href = R.windows.portable;
