@@ -136,6 +136,31 @@ class MainActivity : FlutterActivity() {
                 "appFor" -> background(result) { OpenWith.appFor(this, call.argument<String>("path")!!, call.argument<String>("app")!!) }
                 "appsFor" -> background(result) { OpenWith.appsFor(this, call.argument<String>("path")!!, call.argument<Boolean>("all")!!) }
                 "openIn" -> result.success(OpenWith.open(this, call.argument<String>("path")!!, call.argument<String>("app")!!))
+                "burnTargets" -> background(result) { Burn.targets(this) }
+                "burnAllow" -> Burn.allow(applicationContext, call.argument<String>("device")!!) { ok -> main.post { result.success(ok) } }
+                "writeImage" -> {
+                    Burn.stopped = false
+                    // On a thread of its own, because it takes minutes and the
+                    // others are for quick work.
+                    Thread {
+                        val r = try {
+                            mapOf("state" to Burn.write(
+                                applicationContext, call.argument<String>("path")!!, call.argument<String>("device")!!,
+                                call.argument<String>("id")!!, call.argument<Boolean>("check")!!,
+                            ) { phase, part ->
+                                main.post { channel.invokeMethod("burnProgress", mapOf("phase" to phase, "part" to part)) }
+                                !Burn.stopped
+                            })
+                        } catch (e: Exception) {
+                            mapOf("state" to "failed", "why" to (e.message ?: e.javaClass.simpleName))
+                        }
+                        main.post { result.success(r) }
+                    }.start()
+                }
+                "burnCancel" -> {
+                    Burn.stopped = true
+                    result.success(null)
+                }
                 "secondWindow" -> {
                     startActivity(
                         Intent(this, MainActivity::class.java).addFlags(

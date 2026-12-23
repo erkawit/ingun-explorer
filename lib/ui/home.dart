@@ -10,6 +10,7 @@ import '../core/natural.dart';
 import '../core/transfer.dart';
 import '../i18n.dart';
 import '../state.dart';
+import 'burn.dart';
 import 'delete.dart';
 import 'dialogs.dart';
 import 'lan_scan.dart';
@@ -380,6 +381,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ]),
             ),
             if (touchUi) _selectionBar(),
+            // ignore: prefer_const_constructors
+            BurnBar(),
             _progress(),
           ]),
         ),
@@ -405,6 +408,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
         Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(6, 0, 6, 6), child: _drawerEdge(_panes(false)))),
         _selectionBar(),
+        // ignore: prefer_const_constructors
+        BurnBar(),
         _progress(),
       ]);
 

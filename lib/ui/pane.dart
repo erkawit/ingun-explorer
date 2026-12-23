@@ -13,6 +13,7 @@ import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
 import 'band.dart';
+import 'burn.dart';
 import 'delete.dart';
 import 'dialogs.dart';
 import 'nearby.dart';
@@ -105,6 +106,7 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
         for (final (label, icon, color, run) in shareActions)
           if (icon != Icons.copy)
             item(run == compressSelection ? label : '${tr('share')}: $label', icon, () => run(context, pane), color: color),
+        for (final (label, icon, run) in burnActions(pane)) item(label, icon, () => run(context, pane)),
         const PopupMenuDivider(),
         item(tr(s.length > 1 ? 'batchRename' : 'rename'), Icons.drive_file_rename_outline, () => renameSelection(context, pane), keys: 'F2'),
         item(tr('csSend'), Icons.wifi_tethering, () => showNearby(context, files: s, from: pane.conn)),

@@ -25,7 +25,7 @@ jobs:
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
       - run: flutter analyze lib test
-      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/pin_test.dart test/drives_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/pin_test.dart test/drives_test.dart
       - name: Transfers against real FTP, FTPS and SMB servers
         run: |
           sudo apt-get update -q
@@ -45,7 +45,7 @@ jobs:
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/pin_test.dart test/drives_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/pin_test.dart test/drives_test.dart
       - run: flutter build windows --release
       - name: Add the Visual C++ runtime
         shell: pwsh
@@ -59,6 +59,9 @@ jobs:
       - name: Eject and disconnect drives
         shell: pwsh
         run: tool\ci\windows_eject.ps1
+      - name: Disc contents, and an image over a whole disk
+        shell: pwsh
+        run: tool\ci\windows_burn.ps1
       - name: Package
         shell: pwsh
         run: |
@@ -106,6 +109,8 @@ jobs:
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
       - run: flutter build apk --release
+      - name: Images on a pretended USB stick
+        run: cd android && ./gradlew -q :app:testReleaseUnitTest
       - name: Sign a throwaway copy for the emulator
         run: |
           keytool -genkeypair -keystore t.jks -storepass android -alias t -keyalg RSA -validity 10 -dname CN=t
@@ -169,8 +174,10 @@ jobs:
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/pin_test.dart test/drives_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/pin_test.dart test/drives_test.dart
       - run: flutter build macos --release
+      - name: Disc contents, and an image over a whole disk
+        run: bash tool/ci/mac_burn.sh
       - name: Package
         run: |
           python3 -m venv "$RUNNER_TEMP/v" && . "$RUNNER_TEMP/v/bin/activate" && pip install -q dmgbuild

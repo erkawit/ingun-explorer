@@ -81,6 +81,10 @@ class Native {
   static final _volumesChanged = StreamController<void>.broadcast();
   static Stream<void> get volumesChanged => _volumesChanged.stream;
 
+  /// How far a disc or image is, see burn.dart.
+  static final _burnProgress = StreamController<Map<dynamic, dynamic>>.broadcast();
+  static Stream<Map<dynamic, dynamic>> get burnProgress => _burnProgress.stream;
+
   /// Whether this system has such a half. Tests that stand in for it say yes.
   static bool supported = Platform.isWindows || Platform.isAndroid || Platform.isMacOS;
 
@@ -90,6 +94,10 @@ class Native {
       final a = (c.arguments as Map?) ?? {};
       if (c.method == 'openPath') {
         openRequests.add(a['path'] as String);
+        return;
+      }
+      if (c.method == 'burnProgress') {
+        _burnProgress.add(a);
         return;
       }
       if (c.method == 'volumesChanged') {
@@ -156,6 +164,10 @@ class Native {
     if (m == null) return const EjectResult(EjectState.failed);
     return EjectResult(EjectState.values.byName(m['state'] as String), by: m['by'] as String? ?? '', why: m['why'] as String? ?? '');
   }
+
+  static Future<List<Map<dynamic, dynamic>>> list(String method) async => (await _call<List<dynamic>>(method) ?? []).cast<Map<dynamic, dynamic>>();
+  static Future<Map<dynamic, dynamic>?> burn(String method, Map<String, Object?> args) => _call<Map<dynamic, dynamic>>(method, args);
+  static Future<bool> burnAllow(String device) async => await _call<bool>('burnAllow', {'device': device}) ?? false;
 
   static Future<bool> openFile(String path) async {
     if (Platform.isWindows) return _shellOpen(path);

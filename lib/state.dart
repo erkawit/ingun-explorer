@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'core/burn.dart';
 import 'core/local_fs.dart';
 import 'core/native.dart';
 import 'core/natural.dart';
@@ -752,29 +753,22 @@ class AppState extends ChangeNotifier {
   /// Paths of drives that are being ejected.
   final ejecting = <String>{};
 
-  /// Ejects a drive or disconnects a network drive. Everything on the same
-  /// disk leaves with it, and this app lets go of all of it first.
-  Future<EjectResult> eject(Volume v, {bool force = false}) async {
-    final leaving = [for (final x in volumes) if (x.path == v.path || (v.disk.isNotEmpty && x.disk == v.disk)) x.path];
+  /// Runs [work] while this app keeps its hands off [leaving], the drives of
+  /// one disk. Null = files are being copied there, or it is leaving already.
+  Future<T?> _lettingGo<T>(List<String> leaving, Future<T> Function() work, {required bool Function(T) gone, bool Function(T)? later}) async {
     bool on(String path) => leaving.any((r) => p.equals(r, path) || p.isWithin(r, path));
     if (jobs.any((j) => j.active && ((j.spec.from == null && j.spec.sources.any((e) => on(e.path))) || (j.spec.to == null && on(j.spec.destDir))))) {
-      return const EjectResult(EjectState.copying);
+      return null;
     }
-    if (ejecting.contains(v.path)) return const EjectResult(EjectState.busy);
     ejecting.addAll(leaving);
     notifyListeners();
     final panes = [for (final x in _panes) if (x.conn == null && !x.isHome && on(x.path)) x];
-    var r = const EjectResult(EjectState.failed);
-    try {
-      await Future.wait([for (final x in panes) x.release(), search.release(leaving)]);
-      // Windows starts programs inside the folder they were opened from.
-      if (on(Directory.current.path)) Directory.current = dataDir;
-      r = await Native.eject(v, force: force);
-    } catch (e) {
-      r = EjectResult(EjectState.failed, why: describeError(e));
-    }
+    await Future.wait([for (final x in panes) x.release(), search.release(leaving)]);
+    // Windows starts programs inside the folder they were opened from.
+    if (on(Directory.current.path)) Directory.current = dataDir;
+    final r = await work();
     ejecting.removeAll(leaving);
-    if (r.state == EjectState.ok) {
+    if (gone(r)) {
       for (final x in panes) {
         if (on(x.path)) unawaited(x.go(null, ''));
       }
@@ -783,11 +777,55 @@ class AppState extends ChangeNotifier {
       search.resume(leaving);
     }
     for (final x in panes) {
-      // On Android the drive is still to be ejected by hand; see [volumesChanged].
-      if (r.state != EjectState.system) x.resume();
+      if (!(later?.call(r) ?? false)) x.resume();
     }
     notifyListeners();
     return r;
+  }
+
+  /// Ejects a drive or disconnects a network drive. Everything on the same
+  /// disk leaves with it, and this app lets go of all of it first.
+  Future<EjectResult> eject(Volume v, {bool force = false}) async {
+    if (ejecting.contains(v.path)) return const EjectResult(EjectState.busy);
+    final leaving = [for (final x in volumes) if (x.path == v.path || (v.disk.isNotEmpty && x.disk == v.disk)) x.path];
+    return await _lettingGo(leaving, () async {
+          try {
+            return await Native.eject(v, force: force);
+          } catch (e) {
+            return EjectResult(EjectState.failed, why: describeError(e));
+          }
+        },
+            gone: (r) => r.state == EjectState.ok,
+            // On Android the drive is still to be ejected by hand; see [volumesChanged].
+            later: (r) => r.state == EjectState.system) ??
+        const EjectResult(EjectState.copying);
+  }
+
+  /// The disc or drive that is being written.
+  BurnJob? burning;
+
+  /// Writes something, one at a time. [over]: drives that it replaces. Null =
+  /// files are still being copied there.
+  Future<(BurnState, String)?> burn(BurnJob job, Future<(BurnState, String)> Function() work, {List<String> over = const []}) async {
+    burning = job;
+    var shown = -1;
+    void tell() {
+      final percent = (job.part * 100).round();
+      if (percent == shown) return;
+      shown = percent;
+      unawaited(Native.transferNotice(job.title, percent));
+    }
+
+    job.addListener(tell);
+    tell();
+    try {
+      return await _lettingGo(over, work, gone: (_) => job.touched);
+    } finally {
+      job.removeListener(tell);
+      burning = null;
+      notice();
+      notifyListeners();
+    }
   }
 
   /// Drives came or went. Tabs that showed one that is gone return to the start page.
