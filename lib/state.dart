@@ -151,6 +151,7 @@ class Pane extends ChangeNotifier {
       _apply();
       selected.removeWhere((s) => !entries.any((e) => e.path == s));
       if (select != null) selectPath(select);
+      if (conn != null) app.visited(conn!);
     } catch (e) {
       if (id != _load) return;
       _all = entries = [];
@@ -472,20 +473,52 @@ class AppState extends ChangeNotifier {
       }
     }
     Trash.volumes = [for (final v in volumes) v.path];
+    if (_searching) {
+      final (roots, slow) = _searchDrives();
+      search.drives(roots, slow: slow);
+    }
     notifyListeners();
   }
 
   void startServices() {
     if (share.on && volumes.isNotEmpty) unawaited(share.start());
-    if (search.building || search.ready || volumes.isEmpty) return;
-    search.onChange = notifyListeners;
+    if (_searching || volumes.isEmpty) return;
+    _searching = true;
+    final (roots, slow) = _searchDrives();
+    unawaited(search.start(roots, p.join(dataDir, 'names'), slow: slow));
+    if (searchServers) connections.forEach(search.server);
+    // The list of versions before 1.5.
+    unawaited(File(p.join(dataDir, 'names.idx')).delete().then((_) {}, onError: (Object _) {}));
+  }
+
+  bool _searching = false;
+
+  /// Whether the search also finds what is on saved connections. Their folders
+  /// are read once they are opened.
+  bool searchServers = true;
+
+  void setSearchServers(bool on) {
+    change(() => searchServers = on);
+    for (final c in connections) {
+      on ? search.server(c, visit: connected(c)) : search.leave(c.id, forget: true);
+    }
+  }
+
+  /// A folder on a server was opened.
+  void visited(ConnSpec c) {
+    if (searchServers && connections.any((x) => x.id == c.id)) search.server(c, visit: true);
+  }
+
+  /// The drives to search, and those among them that may be slow to answer.
+  (List<String>, Set<String>) _searchDrives() {
+    final here = [for (final v in volumes) if (!ejecting.contains(v.path)) v];
     final roots = Platform.isLinux
         ? [places['home'] ?? '/']
         : Platform.isMacOS
         // The system disk itself holds little a person looks for by name.
-        ? [?places['home'], ?places['applications'], for (final v in volumes) if (v.path != '/') v.path]
-        : [for (final v in volumes) if (v.total > 0 || Platform.isAndroid) v.path];
-    unawaited(search.start(roots, p.join(dataDir, 'names.idx')));
+        ? [?places['home'], ?places['applications'], for (final v in here) if (v.path != '/') v.path]
+        : [for (final v in here) if (v.total > 0 || v.network || Platform.isAndroid) v.path];
+    return (roots, {for (final v in here) if (v.network) v.path});
   }
 
   /// What a folder is called where only its name is shown.
@@ -576,7 +609,7 @@ class AppState extends ChangeNotifier {
     final j = {
       'theme': theme.name, 'textScale': textScale, 'bold': bold, 'language': language, 'hidden': showHidden,
       'grid': grid, 'preview': preview, 'previewPart': previewPart, 'sidebar': sidebar, 'sort': sort.name, 'desc': sortDesc,
-      'share': {'folder': shareFolder, 'downloadOnly': shareReadOnly, 'port': sharePort}, 'markForeign': markForeign, 'openWith': openers,
+      'share': {'folder': shareFolder, 'downloadOnly': shareReadOnly, 'port': sharePort}, 'markForeign': markForeign, 'searchServers': searchServers, 'openWith': openers,
       'lanNames': lanNames.toJson(),
       'cloudShare': {'on': share.on, 'seen': shareSeen},
       'connections': [
@@ -625,6 +658,7 @@ class AppState extends ChangeNotifier {
       // Up to 1.1 this was saved as "readOnly" and off unless chosen.
       shareReadOnly = sh['downloadOnly'] as bool? ?? true;
       markForeign = j['markForeign'] as bool? ?? true;
+      searchServers = j['searchServers'] as bool? ?? true;
       sharePort = sh['port'] as int;
       openers.addAll((j['openWith'] as Map<String, dynamic>? ?? const {}).cast<String, String>());
       lanNames.read(j['lanNames']);
@@ -786,6 +820,7 @@ class AppState extends ChangeNotifier {
     i < 0 ? connections.add(c) : connections[i] = c;
     _secrets[c.id] = (await Native.protect(c.password), await Native.protect(c.proxyPassword));
     unawaited(_vfs.remove(c.id)?.close());
+    if (searchServers) search.server(c);
     saveSoon();
     notifyListeners();
   }
@@ -800,6 +835,7 @@ class AppState extends ChangeNotifier {
   Future<bool> disconnect(ConnSpec c) async {
     if (jobs.any((j) => j.active && (j.spec.from?.id == c.id || j.spec.to?.id == c.id))) return false;
     final v = _vfs.remove(c.id);
+    search.leave(c.id);
     for (final x in _panes) {
       if (x.conn?.id == c.id) unawaited(x.go(null, ''));
     }
@@ -893,7 +929,6 @@ class AppState extends ChangeNotifier {
     final before = {for (final v in volumes) v.path};
     await loadPlaces();
     final now = {for (final v in volumes) v.path};
-    search.resume([...now.difference(before)]);
     for (final x in _panes) {
       if (x.conn != null || x.isHome) continue;
       if (before.difference(now).any((r) => p.equals(r, x.path) || p.isWithin(r, x.path))) {
@@ -909,6 +944,7 @@ class AppState extends ChangeNotifier {
   void removeConnection(ConnSpec c) {
     connections.removeWhere((x) => x.id == c.id);
     pins.removeWhere((x) => x.conn?.id == c.id);
+    search.leave(c.id, forget: true);
     _secrets.remove(c.id);
     unawaited(_vfs.remove(c.id)?.close());
     for (final w in workspaces) {
@@ -967,10 +1003,15 @@ class AppState extends ChangeNotifier {
     final r = await job.done.future;
     _pump();
     for (final (_, b) in r.pairs) {
-      if (to == null) search.added(b, FileSystemEntity.isDirectorySync(b));
+      search.touched(b, to?.id ?? '');
     }
     refreshWhere(to, {dest});
-    if (move) _repin(r.pairs, from, to);
+    if (move) {
+      for (final e in src) {
+        search.touched(e.path, from?.id ?? '');
+      }
+      _repin(r.pairs, from, to);
+    }
     if (move) refreshWhere(from, {for (final e in src) vfs(from).parent(e.path)});
     if (r.errors.isNotEmpty) say(r.errors.first);
     if (record && r.clean && r.pairs.isNotEmpty) _recordTransfer(r.pairs, from, to, move);
@@ -993,7 +1034,7 @@ class AppState extends ChangeNotifier {
     final r = await job.done.future;
     _pump();
     for (final (_, b) in r.pairs) {
-      search.added(b, FileSystemEntity.isDirectorySync(b));
+      search.touched(b);
     }
     refreshWhere(null, {into});
     if (r.pairs.isNotEmpty) _recordNew(job.title, r.pairs);
@@ -1109,6 +1150,9 @@ class AppState extends ChangeNotifier {
     final conn = at.conn;
     Future<void> run(List<(String, String)> x) async {
       await renameAll(vfs(conn), x);
+      for (final (_, b) in x) {
+        search.touched(b, conn?.id ?? '');
+      }
       _repin(x, conn, conn);
     }
 
@@ -1117,11 +1161,6 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       say(describeError(e));
       return false;
-    }
-    if (conn == null) {
-      for (final (_, b) in pairs) {
-        search.added(b, FileSystemEntity.isDirectorySync(b));
-      }
     }
     _record(Undoable('${tr('rename')} (${pairs.length})', () => run([for (final (a, b) in pairs) (b, a)]), () => run(pairs)));
     await at.refresh(quiet: true, select: pairs.first.$2);
@@ -1134,7 +1173,7 @@ class AppState extends ChangeNotifier {
     try {
       if (await at.vfs.stat(path) != null) throw VfsException('Already exists: $name');
       await at.vfs.mkdir(path);
-      if (conn == null) search.added(path, true);
+      search.touched(path, conn?.id ?? '');
       _record(Undoable('${tr('newFolder')} $name', () async {
         final v = vfs(conn);
         if ((await v.list(path)).isNotEmpty) throw VfsException('Folder is no longer empty');
@@ -1172,6 +1211,9 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       error = describeError(e);
       say(error);
+    }
+    for (final e in items) {
+      search.touched(e.path, conn?.id ?? '');
     }
     at.selected.clear();
     await at.refresh(quiet: true);

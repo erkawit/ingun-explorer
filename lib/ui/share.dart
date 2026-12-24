@@ -206,7 +206,7 @@ Future<void> compressSelection(BuildContext context, Pane pane) async {
     final r = await app.transfer([e!], null, conn, dir, move: false, record: false);
     if (!r.clean) return;
   } else {
-    app.search.added(target, false);
+    app.search.touched(target);
     if (pane.path == p.dirname(target) && pane.conn == null) await pane.refresh(quiet: true, select: target);
   }
   app.say(ts('zipped', [p.basename(target)]));

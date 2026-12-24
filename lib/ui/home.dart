@@ -20,6 +20,7 @@ import 'drag.dart';
 import 'pane.dart';
 import 'preview.dart';
 import 'share.dart';
+import 'search.dart';
 import 'sheets.dart';
 import 'sidebar.dart';
 import 'keys.dart';
