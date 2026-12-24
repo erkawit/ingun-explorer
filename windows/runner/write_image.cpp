@@ -97,7 +97,7 @@ bool Fill(const Handle& h, BYTE* to, DWORD want, DWORD* got) {
 
 // What goes on the drive, from its first byte to its last: the image as it is,
 // or pieces of it and of a list; see lib/core/usb_layout.dart.
-class Source {
+class DriveSource {
  public:
   // An error of Windows, or 0.
   DWORD Open(const std::wstring& image, const std::wstring& layout) {
@@ -220,7 +220,7 @@ std::vector<DiskTarget> WriteTargets() {
 }
 
 std::string WriteDisk(const std::wstring& image, const std::wstring& layout, int disk, int64_t size, bool check, Report report) {
-  Source from;
+  DriveSource from;
   if (const DWORD e = from.Open(image, layout)) return Message(e);
   const int64_t length = from.size();
   Handle to(CreateFileW(Physical(disk).c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
