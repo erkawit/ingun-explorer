@@ -170,7 +170,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
           final problem = _problem ?? (_u.failed ? tn(_u.damaged ? 'damaged' : 'failed') : null);
           return AlertDialog(
             icon: Icon(ready ? Icons.task_alt : Icons.system_update_alt, size: 34, color: cs.primary),
-            title: Text(tn(busy ? 'downloading' : ready ? 'ready' : 'found', ['${n.version}']), textAlign: TextAlign.center),
+            title: Text(tn(busy ? 'downloading' : ready ? 'ready' : 'found', ['${n.version}']), textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
             contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
             content: SizedBox(
               width: 460,
