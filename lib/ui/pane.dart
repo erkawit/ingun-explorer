@@ -13,6 +13,7 @@ import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
 import 'band.dart';
+import 'burn.dart';
 import 'delete.dart';
 import 'dialogs.dart';
 import 'nearby.dart';
@@ -22,7 +23,9 @@ import 'drag.dart';
 import 'eject.dart';
 import 'preview.dart';
 import 'share.dart';
+import 'unpack.dart';
 import 'theme.dart';
+import 'type_filter.dart';
 import 'keys.dart';
 
 final bool touchUi = Platform.isAndroid;
@@ -30,6 +33,7 @@ final bool touchUi = Platform.isAndroid;
 /// Opens a folder, or a file in its usual program or the one called [using].
 Future<void> openEntry(BuildContext context, Pane pane, Entry e, {String? using}) async {
   if (e.isDir) return pane.go(pane.conn, e.path);
+  if (using == null && unpacksHere(e)) return unpackSelection(context, pane, only: e);
   if (pane.conn != null) {
     // Remote files open from a temporary copy; big ones are better copied
     // on purpose.
@@ -68,8 +72,12 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
     position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
     constraints: const BoxConstraints(minWidth: 260, maxWidth: 340),
     items: [
+      if (canUnpack(s)) item(tu('unpack'), Icons.unarchive_outlined, () => unpackSelection(context, pane)),
       if (one != null) ...[
-        if (Native.supported && opensInApp(one)) ...[
+        // An archive opens by unpacking it, which is above.
+        if (unpacksHere(one))
+          item(to('openOther'), Icons.apps, () => chooseApp(context, pane, one))
+        else if (Native.supported && opensInApp(one)) ...[
           entry(
               UsualApp(
                   entry: one,
@@ -105,6 +113,7 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
         for (final (label, icon, color, run) in shareActions)
           if (icon != Icons.copy)
             item(run == compressSelection ? label : '${tr('share')}: $label', icon, () => run(context, pane), color: color),
+        for (final (label, icon, run) in burnActions(pane)) item(label, icon, () => run(context, pane)),
         const PopupMenuDivider(),
         item(tr(s.length > 1 ? 'batchRename' : 'rename'), Icons.drive_file_rename_outline, () => renameSelection(context, pane), keys: 'F2'),
         item(tr('csSend'), Icons.wifi_tethering, () => showNearby(context, files: s, from: pane.conn)),
@@ -588,7 +597,7 @@ class PathBarState extends State<PathBar> {
     final parts = _parts();
     return SizedBox(
       height: touchUi ? 48 : 38,
-      child: Row(children: [
+      child: LayoutBuilder(builder: (context, box) => Row(children: [
         if (!touchUi) ...[
           const SizedBox(width: 4),
           nav(Icons.arrow_back, tr('back'), pane.canBack ? pane.back : null),
@@ -628,9 +637,10 @@ class PathBarState extends State<PathBar> {
                 ),
         ),
         if (pane.loading) const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2))),
+        if (!pane.isHome && pane.types.isNotEmpty) TypeFilter(pane: pane, room: box.maxWidth),
         nav(Icons.refresh, tr('refresh'), pane.refresh),
         const SizedBox(width: 2),
-      ]),
+      ])),
     );
   }
 

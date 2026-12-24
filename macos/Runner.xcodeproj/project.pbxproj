@@ -30,6 +30,8 @@
 		71C0DE012F00000000000003 /* Radio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71C0DE012F00000000000004 /* Radio.swift */; };
 		71C0DE012F00000000000021 /* Share.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71C0DE012F00000000000022 /* Share.swift */; };
 		71C0DE012F00000000000031 /* Apps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71C0DE012F00000000000032 /* Apps.swift */; };
+		71C0DE012F00000000000101 /* Burn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71C0DE012F00000000000102 /* Burn.swift */; };
+		71C0DE012F00000000000111 /* Disc.m in Sources */ = {isa = PBXBuildFile; fileRef = 71C0DE012F00000000000112 /* Disc.m */; };
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 /* End PBXBuildFile section */
@@ -78,6 +80,10 @@
 		71C0DE012F00000000000004 /* Radio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Radio.swift; sourceTree = "<group>"; };
 		71C0DE012F00000000000022 /* Share.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Share.swift; sourceTree = "<group>"; };
 		71C0DE012F00000000000032 /* Apps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Apps.swift; sourceTree = "<group>"; };
+		71C0DE012F00000000000102 /* Burn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Burn.swift; sourceTree = "<group>"; };
+		71C0DE012F00000000000112 /* Disc.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Disc.m; sourceTree = "<group>"; };
+		71C0DE012F00000000000122 /* Disc.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Disc.h; sourceTree = "<group>"; };
+		71C0DE012F00000000000132 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		33CC11122044BFA00003C045 /* MainFlutterWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainFlutterWindow.swift; sourceTree = "<group>"; };
 		33CEB47222A05771004F2AC0 /* Flutter-Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Debug.xcconfig"; sourceTree = "<group>"; };
 		33CEB47422A05771004F2AC0 /* Flutter-Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Release.xcconfig"; sourceTree = "<group>"; };
@@ -180,6 +186,10 @@
 				71C0DE012F00000000000004 /* Radio.swift */,
 				71C0DE012F00000000000022 /* Share.swift */,
 				71C0DE012F00000000000032 /* Apps.swift */,
+				71C0DE012F00000000000102 /* Burn.swift */,
+				71C0DE012F00000000000112 /* Disc.m */,
+				71C0DE012F00000000000122 /* Disc.h */,
+				71C0DE012F00000000000132 /* Runner-Bridging-Header.h */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -371,6 +381,8 @@
 				71C0DE012F00000000000003 /* Radio.swift in Sources */,
 				71C0DE012F00000000000021 /* Share.swift in Sources */,
 				71C0DE012F00000000000031 /* Apps.swift in Sources */,
+				71C0DE012F00000000000101 /* Burn.swift in Sources */,
+				71C0DE012F00000000000111 /* Disc.m in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);
@@ -505,6 +517,12 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = Runner/Info.plist;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					DiscRecording,
+				);
+				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -637,6 +655,12 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = Runner/Info.plist;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					DiscRecording,
+				);
+				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -657,6 +681,12 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				INFOPLIST_FILE = Runner/Info.plist;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					DiscRecording,
+				);
+				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

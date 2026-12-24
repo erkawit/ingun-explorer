@@ -11,7 +11,7 @@ tap() { python3 tool/ci/tap.py "$@" || { shot error; adb logcat -d > shots/full-
 has() { adb shell ls "$D" | grep -qxF "$1"; }
 # The runner is slow, and "Launcher isn't responding" would cover the app.
 adb shell settings put global hide_error_dialogs 1
-adb install test.apk
+adb install test.apk; cp test.apk IngUn-Explorer.apk
 # Shared storage appears a while after the system says it has started.
 for i in $(seq 30); do adb shell "mkdir -p $D && touch $D/.ready && rm $D/.ready" && break; sleep 2; done
 for i in 1 2 3; do head -c $((i * 200000)) /dev/urandom > "Report $i.pdf"; adb push "Report $i.pdf" $D/; done
@@ -24,8 +24,20 @@ adb shell am start -W -n $P/.MainActivity; shot 1-permission 6
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
 adb shell am force-stop $P
+# Where the app asks for new versions; "off" keeps questions out of the way.
+updates() {
+  adb root; sleep 3; adb wait-for-device
+  adb shell am force-stop $P
+  adb shell "D=/data/data/$P/files; mkdir -p \$D/updates; echo '$1' > \$D/updates/state.json; chown -R \$(stat -c %u:%g \$D) \$D/updates; restorecon -R \$D"
+  adb unroot; sleep 3; adb wait-for-device
+}
+updates '{"auto":false,"source":"off"}'
 adb shell am start -W -n $P/.MainActivity; shot 2-home 8
 tap ดาวน์โหลด; shot 3-files
+# One type of file only, and back to all.
+tap ทั้งหมด; shot 3-type-menu; tap PDF; shot 3-type-pdf
+tap --see 'Report 1.pdf'; ! python3 tool/ci/tap.py --see cover.png 2> /dev/null
+tap PDF; tap ทั้งหมด; tap --see cover.png
 tap --hold 'Report 1.pdf'; shot 4-selected
 tap คัดลอก; tap วาง; sleep 3
 has 'Report 1 (2).pdf'
@@ -40,7 +52,26 @@ has 'Report 1.zip'
 tap แชร์; tap แอพอื่น; shot 5-share-apps 4
 adb shell dumpsys activity activities | grep -m1 -iE 'topResumedActivity.*(chooser|resolver)'
 adb shell input keyevent BACK; sleep 1
-adb shell rm "'$D/Report 1.zip'"; sleep 3
+# Unpacking it again, without another app: a tap shows what is inside.
+# It is still selected from before, and a tap would only change that.
+tap ยกเลิก; tap 'Report 1.zip'; tap --see 'แตกไฟล์ Report 1.zip'; shot 15-unpack
+tap --last แตกไฟล์; sleep 3
+has 'Report 1 (2).pdf'
+adb shell rm "'$D/Report 1.zip'" "'$D/Report 1 (2).pdf'"; sleep 3
+# Names in the old Thai code page, and a RAR with a password.
+python3 tool/ci/old_zip.py old.zip
+adb push old.zip $D/old.zip; adb push test/data/archives/rar5-psw.rar $D/secret.rar; sleep 3
+tap old.zip; tap --see 'รายงาน/รายงาน1.txt'; shot 15-unpack-thai; tap --last แตกไฟล์; sleep 3
+adb shell ls $D/รายงาน | grep -qxF 'รายงาน1.txt'
+tap secret.rar; adb shell input text wrong; adb shell input keyevent ENTER; sleep 4
+tap --see 'รหัสผ่านไม่ถูกต้อง'; shot 15-unpack-password
+for i in 1 2 3 4 5; do adb shell input keyevent DEL; done
+adb shell input text password; adb shell input keyevent ENTER; sleep 4
+adb shell ls $D/secret | grep -qxF stest1.txt
+shot 15-unpacked
+tap --end old.zip; tap --see 'แตกไฟล์'; shot 15-unpack-menu; adb shell input keyevent BACK; sleep 1; tap ยกเลิก
+! adb shell "ls -a $D" | grep ingunpart
+adb shell rm -r $D/old.zip $D/secret.rar $D/secret $D/รายงาน; sleep 3
 # An unselected file dragged onto a folder.
 tap --drag 'Report 2.pdf' Box; tap ย้ายมาที่นี่; sleep 2
 adb shell ls $D/Box | grep -qxF 'Report 2.pdf'
@@ -116,6 +147,24 @@ adb shell input keyevent BACK; sleep 3
 tap --see 'นำไดรฟ์ออก (Eject)'
 adb shell sm set-virtual-disk false; sleep 6; shot 14-drive-gone
 ! python3 tool/ci/tap.py --see 'นำไดรฟ์ออก (Eject)'
+# The app updates itself: "Later" at first, then "Install now" when it opens again.
+python3 tool/ci/releases.py 8123 IngUn-Explorer.apk & SERVER=$!
+installed() { adb shell dumpsys package $P | grep -m1 lastUpdateTime; }
+updates '{"source":"http://10.0.2.2:8123"}'; OLD=$(installed)
+adb shell am start -W -n $P/.MainActivity; sleep 8
+tap --see 'มีเวอร์ชันใหม่ 9.9.9'; tap --see 'อีกบรรทัดหนึ่ง'; shot 15-update-found
+tap 'อัปเดตเลย'; shot 15-update-downloading 1
+sleep 15; tap --see 'พร้อมติดตั้งแล้ว'; shot 15-update-ready
+tap --last ภายหลัง
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 8
+tap --see 'พร้อมติดตั้งแล้ว'; shot 15-update-asks-again
+tap --last ติดตั้งทันที; shot 15-update-android 5
+tap Update; sleep 15; shot 15-update-done
+[ "$(installed)" != "$OLD" ]
+tap Open; sleep 6; tap --see 9.9.9; shot 15-update-opened
+kill $SERVER
+updates '{"auto":false,"source":"off"}'
+adb shell am start -W -n $P/.MainActivity; sleep 8
 adb shell input keyevent HOME; sleep 2; adb shell input swipe 540 1900 540 500 300; shot 10-launcher 3
 alive
 # Everything the app logged, to catch errors the pictures do not show.
