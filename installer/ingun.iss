@@ -67,7 +67,7 @@ var
 
 function InitializeSetup: Boolean;
 var
-  Ui, Dir, Old, All: String;
+  Ui, Dir, Old, All, Auto: String;
   Code: Integer;
 begin
   Result := True;
@@ -84,11 +84,15 @@ begin
     Old := '1';
     All := '1';
   end;
+  { The app's own update: no press needed. }
+  Auto := '';
+  if ExpandConstant('{param:auto|0}') = '1' then
+    Auto := ' --auto';
   Dir := RemoveBackslashUnlessRoot(Dir);
   try
     ExtractTemporaryFiles('{app}\*');
     Ui := ExpandConstant('{tmp}') + '\{app}';
-    if Exec(Ui + '\IngUnExplorer.exe', '--setup "--exe=' + ExpandConstant('{srcexe}') + '" "--dir=' + Dir + '" --old=' + Old + ' --all=' + All,
+    if Exec(Ui + '\IngUnExplorer.exe', '--setup "--exe=' + ExpandConstant('{srcexe}') + '" "--dir=' + Dir + '" --old=' + Old + ' --all=' + All + Auto,
         ExpandConstant('{src}'), SW_SHOW, ewWaitUntilTerminated, Code) and (Code = 0) then
       Result := False;
   except

@@ -81,6 +81,10 @@ class Native {
   static final _volumesChanged = StreamController<void>.broadcast();
   static Stream<void> get volumesChanged => _volumesChanged.stream;
 
+  /// How far a disc or image is, see burn.dart.
+  static final _burnProgress = StreamController<Map<dynamic, dynamic>>.broadcast();
+  static Stream<Map<dynamic, dynamic>> get burnProgress => _burnProgress.stream;
+
   /// Whether this system has such a half. Tests that stand in for it say yes.
   static bool supported = Platform.isWindows || Platform.isAndroid || Platform.isMacOS;
 
@@ -90,6 +94,10 @@ class Native {
       final a = (c.arguments as Map?) ?? {};
       if (c.method == 'openPath') {
         openRequests.add(a['path'] as String);
+        return;
+      }
+      if (c.method == 'burnProgress') {
+        _burnProgress.add(a);
         return;
       }
       if (c.method == 'volumesChanged') {
@@ -157,6 +165,11 @@ class Native {
     return EjectResult(EjectState.values.byName(m['state'] as String), by: m['by'] as String? ?? '', why: m['why'] as String? ?? '');
   }
 
+  static Future<List<Map<dynamic, dynamic>>> list(String method) async => (await _call<List<dynamic>>(method) ?? []).cast<Map<dynamic, dynamic>>();
+  static Future<Map<dynamic, dynamic>?> burn(String method, Map<String, Object?> args) => _call<Map<dynamic, dynamic>>(method, args);
+  static Future<int?> burnSize(String device, String id) => _call<int>('burnSize', {'device': device, 'id': id});
+  static Future<bool> burnAllow(String device) async => await _call<bool>('burnAllow', {'device': device}) ?? false;
+
   static Future<bool> openFile(String path) async {
     if (Platform.isWindows) return _shellOpen(path);
     if (Platform.isAndroid || Platform.isMacOS) return await _call<bool>('open', {'path': path}) ?? false;
@@ -176,6 +189,13 @@ class Native {
   static Future<List<AppInfo>> appsFor(String path, {bool all = false}) async => [
         for (final m in await _call<List<dynamic>>('appsFor', {'path': path, 'all': all}) ?? const []) AppInfo.of(m as Map<dynamic, dynamic>)
       ];
+
+  /// Where Android put the 7-Zip that came with the app.
+  static Future<String?> sevenZip() async => Platform.isAndroid ? await _call<String>('sevenZip') : null;
+
+  /// Names from an old archive as text, read in the code page usual for [language].
+  static Future<List<String>?> decodeNames(List<List<int>> names, String language) async =>
+      (await _call<List<dynamic>>('decodeNames', {'names': [for (final n in names) Uint8List.fromList(n)], 'language': language}))?.cast<String>();
 
   static Future<bool> openIn(String path, String id) async => await _call<bool>('openIn', {'path': path, 'app': id}) ?? false;
 

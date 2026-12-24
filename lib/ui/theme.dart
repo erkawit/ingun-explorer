@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/unpack.dart';
 import '../core/vfs.dart';
 import '../state.dart';
 
@@ -68,7 +69,7 @@ const textExt = {
   if (imageExt.contains(x) || x == 'svg') return (Icons.image_outlined, const Color(0xFF3B9E6E));
   if (videoExt.contains(x) && x != 'ts') return (Icons.movie_outlined, const Color(0xFFB45BC4));
   if (audioExt.contains(x)) return (Icons.music_note_outlined, const Color(0xFFD9577E));
-  if (archiveExt.contains(x)) return (Icons.folder_zip_outlined, const Color(0xFFB07A3A));
+  if (archiveExt.contains(x) || isArchive(e.name)) return (Icons.folder_zip_outlined, const Color(0xFFB07A3A));
   if (x == 'pdf') return (Icons.picture_as_pdf_outlined, const Color(0xFFD64545));
   if (docExt.contains(x)) return (Icons.article_outlined, const Color(0xFF3F7FD1));
   if (x == 'apk') return (Icons.android_outlined, const Color(0xFF4C9F50));
