@@ -1,0 +1,19 @@
+--------- beginning of main
+12-24 07:54:21.410  3253  3315 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(105)] Using the Impeller rendering backend (OpenGLES).
+12-24 07:54:40.412  4833  4878 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(105)] Using the Impeller rendering backend (OpenGLES).
+12-24 07:54:53.147  4833  4833 I flutter : native thumb: file not in PDF format or corrupted
+12-24 07:54:53.167  4833  4833 I flutter : native thumb: file not in PDF format or corrupted
+12-24 07:54:53.168  4833  4833 I flutter : native thumb: file not in PDF format or corrupted
+12-24 07:55:59.640  4833  4833 I flutter : native thumb: file not in PDF format or corrupted
+12-24 07:57:07.533  4833  4833 I flutter : native thumb: file not in PDF format or corrupted
+12-24 07:58:37.948  4833  4833 I flutter : native thumb: file not in PDF format or corrupted
+12-24 08:04:08.985  4833  9573 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(105)] Using the Impeller rendering backend (OpenGLES).
+12-24 08:04:10.176  4833  4833 I flutter : native thumb: file not in PDF format or corrupted
+12-24 08:05:25.621 10033 10054 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(105)] Using the Impeller rendering backend (OpenGLES).
+12-24 08:05:25.857 10033 10033 I flutter : native thumb: file not in PDF format or corrupted
+12-24 08:06:10.268 10236 10260 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(105)] Using the Impeller rendering backend (OpenGLES).
+12-24 08:06:11.175 10236 10236 I flutter : native thumb: file not in PDF format or corrupted
+12-24 08:06:56.242 10510 10532 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(105)] Using the Impeller rendering backend (OpenGLES).
+12-24 08:06:56.457 10510 10510 I flutter : native thumb: file not in PDF format or corrupted
+12-24 08:07:16.554 10628 10649 I flutter : [IMPORTANT:flutter/shell/platform/android/android_context_gl_impeller.cc(105)] Using the Impeller rendering backend (OpenGLES).
+12-24 08:07:16.741 10628 10628 I flutter : native thumb: file not in PDF format or corrupted
