@@ -41,7 +41,8 @@ tap แชร์; tap แอพอื่น; shot 5-share-apps 4
 adb shell dumpsys activity activities | grep -m1 -iE 'topResumedActivity.*(chooser|resolver)'
 adb shell input keyevent BACK; sleep 1
 # Unpacking it again, without another app: a tap shows what is inside.
-tap 'Report 1.zip'; tap --see 'Report 1.pdf'; shot 15-unpack
+# It is still selected from before, and a tap would only change that.
+tap ยกเลิก; tap 'Report 1.zip'; tap --see 'แตกไฟล์ Report 1.zip'; shot 15-unpack
 tap --last แตกไฟล์; sleep 3
 has 'Report 1 (2).pdf'
 adb shell rm "'$D/Report 1.zip'" "'$D/Report 1 (2).pdf'"; sleep 3
