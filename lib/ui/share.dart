@@ -243,25 +243,27 @@ Future<bool> _handTo(BuildContext context, ShareApp to, List<String> files) asyn
       app.say(ts('onePacked', [name]));
       return await Handoff.to(to, [z]) == Handed.chooser;
     case Handed.missing:
-      if (!context.mounted) return false;
-      await showDialog<void>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: Text(ts('appMissing', [name])),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('close'))),
-            FilledButton(
-                onPressed: () {
-                  Navigator.pop(c);
-                  Handoff.openUrl(_download(to));
-                },
-                child: Text(ts('getApp'))),
-          ],
-        ),
-      );
+      if (context.mounted) await showMissingApp(context, name, _download(to));
       return false;
   }
 }
+
+/// Says that an app is not installed and offers the page it comes from.
+Future<void> showMissingApp(BuildContext context, String name, String url) => showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(ts('appMissing', [name])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('close'))),
+          FilledButton(
+              onPressed: () {
+                Navigator.pop(c);
+                Handoff.openUrl(url);
+              },
+              child: Text(ts('getApp'))),
+        ],
+      ),
+    );
 
 String _download(ShareApp a) => Platform.isAndroid
     ? 'https://play.google.com/store/apps/details?id=${a == ShareApp.line ? 'jp.naver.line.android' : 'org.telegram.messenger'}'

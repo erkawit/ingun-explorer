@@ -5,12 +5,19 @@ enum Share {
   private static let apps = [
     "line": ["jp.naver.line.mac"],
     "telegram": ["ru.keepcoder.Telegram", "com.tdesktop.Telegram", "org.telegram.desktop"],
+    "compress": ["com.ingun.compress"],
   ]
 
-  static func open(_ app: String) -> Bool {
+  /// Opens the app, with files if there are any.
+  static func open(_ app: String, _ paths: [String] = []) -> Bool {
     for id in apps[app] ?? [] {
       if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
-        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        let how = NSWorkspace.OpenConfiguration()
+        if paths.isEmpty {
+          NSWorkspace.shared.openApplication(at: url, configuration: how)
+        } else {
+          NSWorkspace.shared.open(paths.map { URL(fileURLWithPath: $0) }, withApplicationAt: url, configuration: how)
+        }
         return true
       }
     }
