@@ -16,6 +16,11 @@ for t in [CGEventType.mouseMoved, .rightMouseDown, .rightMouseUp] {
 }
 S
 swiftc mouse.swift -o mouse
+# A Mac finds the app wherever it is, so the one just built has to go for now.
+BUILT=other/build/macos/Build/Products/Release
+REG=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+$REG -u "$PWD/$BUILT/IngUn Compress.app" || true
+tar cf other.tar -C $BUILT "IngUn Compress.app"; rm -r "$BUILT/IngUn Compress.app"
 "build/macos/Build/Products/Release/IngUn Explorer.app/Contents/MacOS/IngUn Explorer" "$D" > shots/log.txt 2>&1 &
 P=$!
 sleep 12; shot 1-folder
@@ -30,8 +35,8 @@ send() {
 send 218 missing
 ! pgrep -f "IngUn Compress.app" || fail "Something started without IngUn Compress"
 key 53
-ditto "other/build/macos/Build/Products/Release/IngUn Compress.app" "/Applications/IngUn Compress.app"
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/IngUn Compress.app"
+tar xf other.tar -C /Applications
+$REG -f "/Applications/IngUn Compress.app"
 send 218 compress
 pgrep -f "/Applications/IngUn Compress.app" || fail "IngUn Compress did not open for a file"
 pkill -f "/Applications/IngUn Compress.app"; sleep 2
