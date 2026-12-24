@@ -1,3 +1,7 @@
+# IngUn Explorer 1.5.0
+
+- **Compress and extract with IngUn Compress:** the right-click menu of files and folders has a new line, "IngUn Compress". From there, compress them as ZIP, 7Z, TAR or a locked .ingun file, extract an archive, or open them in that app. IngUn Compress has to be installed; if it is not, the app shows where to get it. Several files go over at once. On Android it takes files, not folders. "Compress" still makes a ZIP right away, without another app.
+
 # IngUn Explorer 1.4.0
 
 - **Update inside the app:** when there is a new version, the app shows its number and what changed, downloads it with the progress in percent, and asks whether to install it now or later. After "Later" it asks each time you open it. The settings can switch the automatic check off. Until now each version had to be downloaded by hand, and this one still does.

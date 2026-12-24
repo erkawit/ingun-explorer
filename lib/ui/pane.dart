@@ -9,11 +9,13 @@ import 'package:path/path.dart' as p;
 import '../core/apps.dart';
 import '../core/native.dart';
 import '../core/natural.dart';
+import '../core/share/handoff.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
 import 'band.dart';
 import 'burn.dart';
+import 'compress.dart';
 import 'delete.dart';
 import 'dialogs.dart';
 import 'nearby.dart';
@@ -113,6 +115,13 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
         for (final (label, icon, color, run) in shareActions)
           if (icon != Icons.copy)
             item(run == compressSelection ? label : '${tr('share')}: $label', icon, () => run(context, pane), color: color),
+        if (pane.conn == null && compressTasks(s).isNotEmpty)
+          entry(
+              Row(children: [
+                Expanded(child: row('IngUn Compress', Icon(Icons.inventory_2_outlined, size: 18, color: faint), null)),
+                Icon(Icons.chevron_right, size: 18, color: faint),
+              ]),
+              () => showCompressMenu(context, s, at)),
         for (final (label, icon, run) in burnActions(pane)) item(label, icon, () => run(context, pane)),
         const PopupMenuDivider(),
         item(tr(s.length > 1 ? 'batchRename' : 'rename'), Icons.drive_file_rename_outline, () => renameSelection(context, pane), keys: 'F2'),
