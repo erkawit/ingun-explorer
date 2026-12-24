@@ -6,23 +6,31 @@ New-Item -ItemType Directory -Force shots, C:\Demo | Out-Null
 Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Directory -Filter names -ErrorAction SilentlyContinue | Where-Object { Get-ChildItem $_.FullName -Filter *.idx } | ForEach-Object { Remove-Item $_.FullName -Recurse }
 $t = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process build\windows\x64\runner\Release\IngUnExplorer.exe 'C:\Demo' -PassThru
-$drives = @(Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -gt 0 })
+$drives = @(Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Name.Length -eq 1 -and $_.Used -gt 0 })
 "Drives: $drives, processors: $env:NUMBER_OF_PROCESSORS"
 $home2 = $null
+# The numbers at the start of a saved list: mark, names, bytes, gone, names in order.
+function Head($f) {
+  $s = [IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite,Delete')
+  try { $b = New-Object byte[] 24; $s.Read($b, 0, 24) | Out-Null; 0..5 | ForEach-Object { [BitConverter]::ToUInt32($b, $_ * 4) } } finally { $s.Close() }
+}
 while ($true) {
   Start-Sleep -Milliseconds 500
   if ($p.HasExited) { throw 'The app closed' }
-  if ($t.Elapsed.TotalMinutes -gt 6) { Shot 'error'; throw 'The first scan does not end' }
+  if ($t.Elapsed.TotalMinutes -gt 6) {
+    Shot 'error'
+    if ($home2) { Get-ChildItem $home2 | ForEach-Object { "$($_.Name), $($_.LastWriteTime): $(Head $_)" } }
+    throw 'The first scan does not end'
+  }
   if (-not $home2) { $home2 = Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Directory -Filter names -ErrorAction SilentlyContinue | Where-Object { $_.Parent.Name -match 'ingun' } | Select-Object -First 1 -ExpandProperty FullName; continue }
   # A list is in order only once its scan is complete; before that it is saved now and then.
   $files = @(Get-ChildItem $home2 -Filter *.idx | Where-Object {
-      try { $s = [IO.File]::Open($_.FullName, 'Open', 'Read', 'ReadWrite,Delete'); $b = New-Object byte[] 24; $s.Read($b, 0, 24) | Out-Null; $s.Close(); [BitConverter]::ToUInt32($b, 16) -gt 0 } catch { $false } })
+      try { (Head $_)[4] -gt 0 } catch { $false } })
   if ($files.Count -ge $drives.Count) { break }
 }
 $took = $t.Elapsed.TotalSeconds; $sum = 0
 foreach ($f in $files) {
-  $s = [IO.File]::OpenRead($f.FullName); $b = New-Object byte[] 24; $s.Read($b, 0, 24) | Out-Null; $s.Close()
-  $n = [BitConverter]::ToUInt32($b, 4); $sum += $n
+  $n = (Head $f)[1]; $sum += $n
   "{0:N0} names, {1:N0} MB, after {2:N0} s" -f $n, ($f.Length / 1MB), ($f.LastWriteTime - $p.StartTime).TotalSeconds
 }
 "FIRST SCAN: {0:N0} names in {1:N0} s" -f $sum, $took
