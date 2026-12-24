@@ -44,10 +44,11 @@ void main() {
     addTearDown(t.view.reset);
     final tmp = Directory.systemTemp.createTempSync('ingun');
     addTearDown(() => tmp.deleteSync(recursive: true));
+    final asked = <Object?>[];
     // Stands in for the system, which has no such app.
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('ingun/native'), (c) async {
       if (c.method == 'openApp') {
-        expect(c.arguments, {'app': 'compress', 'paths': ['/d/a.zip']});
+        asked.add(c.arguments);
         return false;
       }
       return null;
@@ -80,5 +81,7 @@ void main() {
       await t.tap(find.text(tr('close')));
       await t.pumpAndSettle();
     }
+    if (Platform.isMacOS) expect(asked, everyElement({'app': 'compress', 'paths': ['/d/a.zip']}));
+    if (Platform.isMacOS) expect(asked, hasLength(languageNames.length));
   });
 }
