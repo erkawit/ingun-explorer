@@ -32,11 +32,16 @@ Get-Process IngUnExplorer | Stop-Process; Start-Sleep 1
 if ((Running) -ne 1) { Fail 'Win+E did not open the app' }
 Get-Process IngUnExplorer | Stop-Process
 
+# The uninstaller also has to give the file dialogs back.
+$dialog = 'HKCU:\Software\Classes\CLSID\{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}'
+"start `"`" `"$exe`" --dialog-on" | Set-Content "$env:PUBLIC\on.cmd"; runas /trustlevel:0x20000 "cmd /c $env:PUBLIC\on.cmd" | Out-Null; Start-Sleep 6
+if (-not (Test-Path $dialog)) { Fail 'The file dialog was not switched on' }
 Start-Process "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
 for ($i = 0; (Test-Path $exe) -and $i -lt 30; $i++) { Start-Sleep 1 }
 if (Test-Path $exe) { Fail 'Not uninstalled' }
 if (Shells) { Fail "Left behind: $(Shells)" }
 if (Test-Path 'HKCU:\Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}') { Fail 'Win+E was left behind' }
+if (Test-Path $dialog) { Fail 'The file dialog was left behind' }
 Start-Process 'C:\Demo'; Start-Sleep 6; Shot '8-default-uninstalled'
 "After uninstalling, in front: $([Ui]::Front())"
 if ([Ui]::Front() -notlike '*Demo*') { Fail 'The folder did not open in File Explorer' }

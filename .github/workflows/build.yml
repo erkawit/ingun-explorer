@@ -25,7 +25,7 @@ jobs:
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
       - run: flutter analyze lib test
-      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart test/pick_test.dart
       - name: A drive that starts, made from an installation image
         run: bash tool/ci/usb_layout.sh
       - name: Unpack archives with the 7-Zip of the Android app
@@ -52,7 +52,7 @@ jobs:
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart test/pick_test.dart
       - run: flutter build windows --release --dart-define=RELEASE=${{ github.event_name == 'release' && !github.event.release.prerelease }}
       - name: Add the Visual C++ runtime
         shell: pwsh
@@ -90,6 +90,9 @@ jobs:
       - name: Let the installed app update itself
         shell: pwsh
         run: tool\ci\windows_update.ps1
+      - name: Choose files with it in other programs
+        shell: pwsh
+        run: tool\ci\windows_dialog.ps1
       - name: Open folders with it, then uninstall it
         shell: pwsh
         run: tool\ci\windows_default.ps1
@@ -185,7 +188,7 @@ jobs:
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart test/pick_test.dart
       - run: flutter build macos --release --dart-define=RELEASE=${{ github.event_name == 'release' && !github.event.release.prerelease }}
       - name: Disc contents, and an image over a whole disk
         run: bash tool/ci/mac_burn.sh

@@ -26,10 +26,10 @@ import 'share_text.dart';
 import 'theme.dart';
 import 'update.dart';
 
-const appVersion = '1.4.0';
+const appVersion = '1.5.0';
 
 /// Counts the builds given out for trying; a released one does not show it.
-const testBuild = 8;
+const testBuild = 1;
 const appLabel = bool.fromEnvironment('RELEASE') ? appVersion : '$appVersion · Test $testBuild';
 
 /// The same for comparing with the versions on GitHub.

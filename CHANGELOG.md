@@ -1,3 +1,7 @@
+# IngUn Explorer 1.5.0
+
+- **Choose and save files with IngUn Explorer in other programs (Windows):** a switch in the settings brings up IngUn's own window when a program opens, attaches or saves a file or asks for a folder, with your pinned folders, a name filter, preview and file types. It is off at first and needs the installed version. "Use the Windows dialog" in the window goes back to Windows' own at any time, and so does the app where a program adds its own buttons to the dialog. Older programs and ones run as administrator keep the Windows dialog.
+
 # IngUn Explorer 1.4.0
 
 - **Update inside the app:** when there is a new version, the app shows its number and what changed, downloads it with the progress in percent, and asks whether to install it now or later. After "Later" it asks each time you open it. The settings can switch the automatic check off. Until now each version had to be downloaded by hand, and this one still does.
