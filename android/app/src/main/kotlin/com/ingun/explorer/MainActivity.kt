@@ -138,6 +138,7 @@ class MainActivity : FlutterActivity() {
                 "openIn" -> result.success(OpenWith.open(this, call.argument<String>("path")!!, call.argument<String>("app")!!))
                 "burnTargets" -> background(result) { Burn.targets(this) }
                 "burnAllow" -> Burn.allow(applicationContext, call.argument<String>("device")!!) { ok -> main.post { result.success(ok) } }
+                "burnSize" -> background(result) { Burn.size(this, call.argument<String>("device")!!, call.argument<String>("id")!!) }
                 "writeImage" -> {
                     Burn.stopped = false
                     // On a thread of its own, because it takes minutes and the
@@ -145,7 +146,7 @@ class MainActivity : FlutterActivity() {
                     Thread {
                         val r = try {
                             mapOf("state" to Burn.write(
-                                applicationContext, call.argument<String>("path")!!, call.argument<String>("device")!!,
+                                applicationContext, call.argument<String>("path")!!, call.argument<String>("layout"), call.argument<String>("device")!!,
                                 call.argument<String>("id")!!, call.argument<Boolean>("check")!!,
                             ) { phase, part ->
                                 main.post { channel.invokeMethod("burnProgress", mapOf("phase" to phase, "part" to part)) }

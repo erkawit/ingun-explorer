@@ -61,7 +61,8 @@ object Burn {
         usb.requestPermission(d, PendingIntent.getBroadcast(c, 0, Intent(ALLOWED).setPackage(c.packageName), flags))
     }
 
-    fun write(c: Context, path: String, device: String, id: String, check: Boolean, report: (String, Double) -> Boolean): String {
+    /** Opens the drive, which takes it away from Android, and asks it for its size. */
+    private fun <T> use(c: Context, device: String, id: String, work: (UsbStick) -> T): T {
         val usb = c.getSystemService(UsbManager::class.java)
         val d = usb.deviceList[device]?.takeIf { id(it) == id } ?: throw IOException("The drive is not there any more")
         val part = drive(d)!!
@@ -70,19 +71,24 @@ object Burn {
         val into = ends.first { it.direction == UsbConstants.USB_DIR_IN }
         val link = usb.openDevice(d) ?: throw IOException("Android did not open the drive")
         try {
-            // Takes the drive away from Android, which lets go of its files.
+            // Has Android let go of its files.
             if (!link.claimInterface(part, true)) throw IOException("The drive is in use")
             if (part.alternateSetting != 0) link.setInterface(part)
-            return RandomAccessFile(path, "r").use { from ->
-                val stick = UsbStick(Line(link, part, out, into))
-                stick.start()
-                writeImage(from, stick, check, report)
-            }
+            return work(UsbStick(Line(link, part, out, into)).apply { start() })
         } finally {
             link.releaseInterface(part)
             link.close()
         }
     }
+
+    fun size(c: Context, device: String, id: String): Long = use(c, device, id) { it.size }
+
+    /** [layout]: the list of pieces, for an image whose files go on the drive. */
+    fun write(c: Context, path: String, layout: String?, device: String, id: String, check: Boolean, report: (String, Double) -> Boolean): String =
+        RandomAccessFile(path, "r").use { image ->
+            val own = layout?.let { RandomAccessFile(it, "r") }
+            own.use { use(c, device, id) { stick -> writeImage(ImageSource(image, own), stick, check, report) } }
+        }
 
     private class Line(val link: UsbDeviceConnection, val part: UsbInterface, val out: UsbEndpoint, val into: UsbEndpoint) : UsbLine {
         // Slow sticks pause for many seconds while they make room.

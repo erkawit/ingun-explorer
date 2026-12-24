@@ -167,6 +167,7 @@ class Native {
 
   static Future<List<Map<dynamic, dynamic>>> list(String method) async => (await _call<List<dynamic>>(method) ?? []).cast<Map<dynamic, dynamic>>();
   static Future<Map<dynamic, dynamic>?> burn(String method, Map<String, Object?> args) => _call<Map<dynamic, dynamic>>(method, args);
+  static Future<int?> burnSize(String device, String id) => _call<int>('burnSize', {'device': device, 'id': id});
   static Future<bool> burnAllow(String device) async => await _call<bool>('burnAllow', {'device': device}) ?? false;
 
   static Future<bool> openFile(String path) async {

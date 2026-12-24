@@ -74,6 +74,7 @@ final class Native: NSObject, NSDraggingSource {
     case "burnFiles", "burnImage", "writeImage":
       let id = a["id"] as? String ?? "", erase = a["erase"] as? Bool == true, check = a["check"] as? Bool == true
       let what = call.method, name = a["name"] as? String ?? "", big = a["big"] as? Bool == true, device = a["device"] as? String ?? ""
+      let layout = a["layout"] as? String ?? ""
       let report: (String, Double) -> Bool = { [weak self] phase, part in
         DispatchQueue.main.async { self?.channel?.invokeMethod("burnProgress", arguments: ["phase": phase, "part": part]) }
         return !Burn.stopped
@@ -83,7 +84,7 @@ final class Native: NSObject, NSDraggingSource {
         switch what {
         case "burnFiles": return Burn.answer(Disc.burnFiles(paths, name: name, big: big, on: id, erase: erase, check: check, report: report))
         case "burnImage": return Burn.answer(Disc.burnImage(path, on: id, erase: erase, check: check, report: report))
-        default: return Burn.answer(Burn.writeImage(path, device, id, check: check, report: report))
+        default: return Burn.answer(Burn.writeImage(path, layout: layout, device, id, check: check, report: report))
         }
       }
     case "burnCancel":

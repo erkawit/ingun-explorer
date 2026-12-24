@@ -77,14 +77,92 @@ enum Burn {
         "device": id,
         // Another drive that gets the same number has another one of these.
         "id": "\(name)|\(size)|\(i["DeviceTreePath"] as? String ?? "")",
-        "name": name, "size": size, "paths": open, "volumes": names[id] ?? [],
+        "name": name, "size": size, "sector": i["DeviceBlockSize"] as? Int ?? 512, "paths": open, "volumes": names[id] ?? [],
       ]
     }
   }
 
   // MARK: writing
 
-  static func writeImage(_ path: String, _ device: String, _ id: String, check: Bool, images: Bool = false,
+  /// What goes on the drive, from its first byte to its last: the image as it
+  /// is, or pieces of it and of a list; see lib/core/usb_layout.dart.
+  private final class Source {
+    private struct Piece {
+      let at: Int, length: Int, from: Int, kind: Int
+    }
+    private let image: Int32
+    private var own: Int32 = -1
+    private var pieces: [Piece] = []
+    private(set) var size = 0
+
+    /// Nil when the list is missing or makes no sense.
+    init?(_ image: Int32, _ layout: String) {
+      self.image = image
+      let end = Int(lseek(image, 0, SEEK_END))
+      if layout.isEmpty {
+        pieces = [Piece(at: 0, length: end, from: 0, kind: 1)]
+        size = end
+        return
+      }
+      own = Darwin.open(layout, O_RDONLY)
+      guard own >= 0 else { return nil }
+      let last = Int(lseek(own, 0, SEEK_END))
+      func numbers(_ n: Int, _ at: Int) -> [Int]? {
+        var list = [Int](repeating: 0, count: n)
+        return list.withUnsafeMutableBytes { Source.fill(own, $0.baseAddress!, n * 8, at) } ? list : nil
+      }
+      // "INGUNMAP"
+      guard let head = numbers(3, 0), head[0] == 0x5041_4D4E_5547_4E49, (1...10_000_000).contains(head[1]),
+        let list = numbers(head[1] * 3, 24)
+      else { return nil }
+      for i in stride(from: 0, to: list.count, by: 3) {
+        let p = Piece(at: size, length: list[i], from: list[i + 1], kind: list[i + 2])
+        let limit = p.kind == 1 ? end : last
+        guard (0...2).contains(p.kind), p.length > 0, p.length <= Int.max - size,
+          p.kind == 0 || (p.from >= 0 && p.from <= limit && p.length <= limit - p.from)
+        else { return nil }
+        pieces.append(p)
+        size += p.length
+      }
+      guard size == head[2] else { return nil }
+    }
+
+    deinit { if own >= 0 { close(own) } }
+
+    static func fill(_ fd: Int32, _ p: UnsafeMutableRawPointer, _ want: Int, _ at: Int) -> Bool {
+      var n = 0
+      while n < want {
+        let r = pread(fd, p + n, want - n, off_t(at + n))
+        if r <= 0 { return false }
+        n += r
+      }
+      return true
+    }
+
+    func read(_ p: UnsafeMutableRawPointer, _ want: Int, _ at: Int) -> Bool {
+      // The last piece that starts at or before `at`.
+      var low = 0, high = pieces.count - 1
+      while low < high {
+        let mid = (low + high + 1) / 2
+        if pieces[mid].at <= at { low = mid } else { high = mid - 1 }
+      }
+      var done = 0
+      while done < want {
+        let x = pieces[low], into = at + done - x.at, n = min(want - done, x.length - into)
+        if x.kind == 0 {
+          memset(p + done, 0, n)
+        } else if !Source.fill(x.kind == 1 ? image : own, p + done, n, x.from + into) {
+          return false
+        }
+        done += n
+        low += 1
+      }
+      return true
+    }
+  }
+
+  /// `layout`: the list of pieces, for an image whose files go on the drive.
+  static func writeImage(_ path: String, layout: String = "", _ device: String, _ id: String, check: Bool, images: Bool = false,
                          open: (String) -> Int32 = { Disc.openDrive($0) }, report: (String, Double) -> Bool) -> String {
     let gone = "The drive is not there any more."
     let same = { targets(images: images).first { $0["device"] as? String == device && $0["id"] as? String == id } }
@@ -92,6 +170,9 @@ enum Burn {
     let from = Darwin.open(path, O_RDONLY)
     guard from >= 0 else { return failure() }
     defer { close(from) }
+    guard let source = Source(from, layout) else { return "The list of files could not be read." }
+    // The list of partitions and the file system count in sectors of 512 bytes.
+    guard layout.isEmpty || t["sector"] as? Int == 512 else { return String(cString: strerror(ENOTSUP)) }
     guard report("prepare", 0) else { return "cancelled" }
     // The image itself must not be on it.
     let image = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
@@ -106,7 +187,7 @@ enum Burn {
     defer { close(to) }
     // The password can take a while, and sticks can be swapped meanwhile.
     guard same() != nil else { return gone }
-    let r = copy(from, to, size, check: check, report: report)
+    let r = copy(source, to, size, check: check, report: report)
     // Otherwise macOS offers to erase a drive that it cannot read, such as one
     // for Linux.
     if r == "ok" { fsync(to); _ = diskutil(["eject", device]) }
@@ -115,8 +196,8 @@ enum Burn {
 
   private static func failure() -> String { String(cString: strerror(errno)) }
 
-  private static func copy(_ from: Int32, _ to: Int32, _ size: Int, check: Bool, report: (String, Double) -> Bool) -> String {
-    let length = Int(lseek(from, 0, SEEK_END))
+  private static func copy(_ from: Source, _ to: Int32, _ size: Int, check: Bool, report: (String, Double) -> Bool) -> String {
+    let length = from.size
     guard length > 0 else { return "The image is empty." }
     guard length <= size else { return String(cString: strerror(ENOSPC)) }
     // Raw drives take whole sectors only.
@@ -124,15 +205,6 @@ enum Burn {
     let a = UnsafeMutableRawPointer.allocate(byteCount: chunk, alignment: 16384)
     let b = UnsafeMutableRawPointer.allocate(byteCount: chunk, alignment: 16384)
     defer { a.deallocate(); b.deallocate() }
-    func fill(_ fd: Int32, _ p: UnsafeMutableRawPointer, _ want: Int, _ at: Int) -> Bool {
-      var n = 0
-      while n < want {
-        let r = pread(fd, p + n, want - n, off_t(at + n))
-        if r <= 0 { return false }
-        n += r
-      }
-      return true
-    }
     func put(_ n: Int, _ at: Int) -> Bool {
       // The end of the drive may come before the end of a 4 KB block.
       let whole = min((n + sector - 1) / sector * sector, size - at)
@@ -154,16 +226,16 @@ enum Burn {
     while at < length {
       guard report("write", Double(at) / Double(length)) else { return "cancelled" }
       let n = min(chunk, length - at)
-      guard fill(from, a, n, at), put(n, at) else { return failure() }
+      guard from.read(a, n, at), put(n, at) else { return failure() }
       at += n
     }
-    guard fill(from, a, head, 0), put(head, 0) else { return failure() }
+    guard from.read(a, head, 0), put(head, 0) else { return failure() }
     if check {
       at = 0
       while at < length {
         guard report("check", Double(at) / Double(length)) else { return "cancelled" }
         let n = min(chunk, length - at)
-        guard fill(from, a, n, at), fill(to, b, min((n + sector - 1) / sector * sector, size - at), at) else { return failure() }
+        guard from.read(a, n, at), Source.fill(to, b, min((n + sector - 1) / sector * sector, size - at), at) else { return failure() }
         guard memcmp(a, b, n) == 0 else { return "different" }
         at += n
       }

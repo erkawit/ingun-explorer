@@ -95,6 +95,80 @@ bool Fill(const Handle& h, BYTE* to, DWORD want, DWORD* got) {
   return true;
 }
 
+// What goes on the drive, from its first byte to its last: the image as it is,
+// or pieces of it and of a list; see lib/core/usb_layout.dart.
+class Source {
+ public:
+  // An error of Windows, or 0.
+  DWORD Open(const std::wstring& image, const std::wstring& layout) {
+    image_ = File(image);
+    LARGE_INTEGER n = {};
+    if (!image_ || !GetFileSizeEx(image_.get(), &n)) return GetLastError();
+    if (n.QuadPart <= 0) return ERROR_BAD_LENGTH;
+    if (layout.empty()) {
+      pieces_ = {{0, n.QuadPart, 0, 1}};
+      size_ = n.QuadPart;
+      return 0;
+    }
+    layout_ = File(layout);
+    LARGE_INTEGER own = {};
+    if (!layout_ || !GetFileSizeEx(layout_.get(), &own)) return GetLastError();
+    char mark[8] = {};
+    uint64_t head[2] = {};
+    if (!Exactly(layout_, mark, 8) || !Exactly(layout_, head, 16)) return ERROR_INVALID_DATA;
+    if (memcmp(mark, "INGUNMAP", 8) != 0 || head[0] == 0 || head[0] > 10000000) return ERROR_INVALID_DATA;
+    std::vector<uint64_t> list(static_cast<size_t>(head[0]) * 3);
+    if (!Exactly(layout_, list.data(), static_cast<DWORD>(list.size() * 8))) return ERROR_INVALID_DATA;
+    for (size_t i = 0; i < list.size(); i += 3) {
+      const Piece p = {size_, static_cast<int64_t>(list[i]), static_cast<int64_t>(list[i + 1]), list[i + 2]};
+      const int64_t end = p.kind == 1 ? n.QuadPart : own.QuadPart;
+      if (p.kind > 2 || p.length <= 0 || p.length > INT64_MAX - size_) return ERROR_INVALID_DATA;
+      if (p.kind != 0 && (p.from < 0 || p.from > end || p.length > end - p.from)) return ERROR_INVALID_DATA;
+      pieces_.push_back(p);
+      size_ += p.length;
+    }
+    return size_ == static_cast<int64_t>(head[1]) ? 0 : ERROR_INVALID_DATA;
+  }
+
+  int64_t size() const { return size_; }
+
+  bool Read(int64_t at, BYTE* to, DWORD want) {
+    auto p = std::upper_bound(pieces_.begin(), pieces_.end(), at, [](int64_t x, const Piece& q) { return x < q.at; }) - 1;
+    for (; want > 0; ++p) {
+      const int64_t in = at - p->at;
+      const DWORD n = static_cast<DWORD>((std::min)(static_cast<int64_t>(want), p->length - in));
+      if (p->kind == 0) {
+        memset(to, 0, n);
+      } else {
+        const Handle& h = p->kind == 1 ? image_ : layout_;
+        if (!Seek(h, p->from + in) || !Exactly(h, to, n)) return false;
+      }
+      at += n;
+      to += n;
+      want -= n;
+    }
+    return true;
+  }
+
+ private:
+  struct Piece {
+    int64_t at, length, from;
+    uint64_t kind;  // 0 = zeros, 1 = the image, 2 = the list itself
+  };
+  static Handle File(const std::wstring& path) {
+    return Handle(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
+  }
+  static bool Exactly(const Handle& h, void* to, DWORD n) {
+    DWORD got = 0;
+    if (!Fill(h, static_cast<BYTE*>(to), n, &got)) return false;
+    if (got < n) SetLastError(ERROR_HANDLE_EOF);
+    return got == n;
+  }
+  Handle image_{INVALID_HANDLE_VALUE}, layout_{INVALID_HANDLE_VALUE};
+  std::vector<Piece> pieces_;
+  int64_t size_ = 0;
+};
+
 }  // namespace
 
 std::vector<DiskTarget> WriteTargets() {
@@ -145,19 +219,19 @@ std::vector<DiskTarget> WriteTargets() {
   return out;
 }
 
-std::string WriteDisk(const std::wstring& image, int disk, int64_t size, bool check, Report report) {
-  Handle from(CreateFileW(image.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr));
-  if (!from) return Message(GetLastError());
-  LARGE_INTEGER length = {};
-  if (!GetFileSizeEx(from.get(), &length)) return Message(GetLastError());
-  if (length.QuadPart <= 0) return Message(ERROR_BAD_LENGTH);
+std::string WriteDisk(const std::wstring& image, const std::wstring& layout, int disk, int64_t size, bool check, Report report) {
+  Source from;
+  if (const DWORD e = from.Open(image, layout)) return Message(e);
+  const int64_t length = from.size();
   Handle to(CreateFileW(Physical(disk).c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
                         FILE_FLAG_NO_BUFFERING | FILE_FLAG_WRITE_THROUGH, nullptr));
   if (!to) return Message(GetLastError());
   int64_t real = 0;
   DWORD sector = 0;
   if (!Geometry(to, &real, &sector) || real != size) return Message(ERROR_DEV_NOT_EXIST);
-  if (length.QuadPart > real) return Message(ERROR_DISK_FULL);
+  if (length > real) return Message(ERROR_DISK_FULL);
+  // The list of partitions and the file system count in sectors of 512 bytes.
+  if (!layout.empty() && sector != 512) return Message(ERROR_NOT_SUPPORTED);
 
   // Windows only lets go of the disk's volumes while they are locked, and
   // takes them back when these handles close.
@@ -187,15 +261,15 @@ std::string WriteDisk(const std::wstring& image, int disk, int64_t size, bool ch
   // The start holds the list of partitions. It is cleared first and written
   // last, so Windows sees no half-written drive, and one that was cut short is
   // plainly empty.
-  DWORD head = 0;
-  if (!Fill(from, first.data, kChunk, &head)) return Message(GetLastError());
+  const auto step = [length](int64_t at) { return static_cast<DWORD>((std::min)(static_cast<int64_t>(kChunk), length - at)); };
+  const DWORD head = step(0);
+  if (!from.Read(0, first.data, head)) return Message(GetLastError());
   if (!write(0, buffer.data, padded(head))) return Message(GetLastError());
   int64_t at = head;
-  while (at < length.QuadPart) {
-    if (!report("write", static_cast<double>(at) / length.QuadPart)) return "cancelled";
-    DWORD n = 0;
-    if (!Fill(from, buffer.data, kChunk, &n)) return Message(GetLastError());
-    if (n == 0) return Message(ERROR_HANDLE_EOF);
+  while (at < length) {
+    if (!report("write", static_cast<double>(at) / length)) return "cancelled";
+    const DWORD n = step(at);
+    if (!from.Read(at, buffer.data, n)) return Message(GetLastError());
     memset(buffer.data + n, 0, kChunk - n);
     if (!write(at, buffer.data, padded(n))) return Message(GetLastError());
     at += n;
@@ -204,12 +278,12 @@ std::string WriteDisk(const std::wstring& image, int disk, int64_t size, bool ch
   FlushFileBuffers(to.get());
 
   if (check) {
-    if (!Seek(from, 0) || !Seek(to, 0)) return Message(GetLastError());
-    for (at = 0; at < length.QuadPart;) {
-      if (!report("check", static_cast<double>(at) / length.QuadPart)) return "cancelled";
-      DWORD n = 0, m = 0;
-      if (!Fill(from, buffer.data, kChunk, &n)) return Message(GetLastError());
-      if (n == 0) return Message(ERROR_HANDLE_EOF);
+    if (!Seek(to, 0)) return Message(GetLastError());
+    for (at = 0; at < length;) {
+      if (!report("check", static_cast<double>(at) / length)) return "cancelled";
+      const DWORD n = step(at);
+      DWORD m = 0;
+      if (!from.Read(at, buffer.data, n)) return Message(GetLastError());
       if (!Fill(to, back.data, padded(n), &m)) return Message(GetLastError());
       if (m < n || memcmp(buffer.data, back.data, n) != 0) return "different";
       at += n;
@@ -221,7 +295,7 @@ std::string WriteDisk(const std::wstring& image, int disk, int64_t size, bool ch
   return "ok";
 }
 
-std::string WriteImage(const std::wstring& image, int disk, const std::string& id, bool check, Report report) {
+std::string WriteImage(const std::wstring& image, const std::wstring& layout, int disk, const std::string& id, bool check, Report report) {
   static std::atomic<int> count{0};
   const std::wstring pipe =
       L"\\\\.\\pipe\\ingun-write-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()) + L"-" + std::to_wstring(count++);
@@ -244,7 +318,7 @@ std::string WriteImage(const std::wstring& image, int disk, const std::string& i
   }
   // File names cannot hold quotes, and a file's path does not end in a backslash.
   const std::wstring args = std::wstring(kWriteImage) + L" \"" + file + L"\" " + std::to_wstring(disk) + L" \"" + Utf16(id) + L"\" " +
-                            (check ? L"1" : L"0") + L" " + pipe;
+                            (check ? L"1" : L"0") + L" " + pipe + (layout.empty() ? L"" : L" \"" + layout + L"\"");
   SHELLEXECUTEINFOW x = {};
   x.cbSize = sizeof(x);
   x.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
@@ -299,8 +373,8 @@ std::string WriteImage(const std::wstring& image, int disk, const std::string& i
 }
 
 int WriteImageMain(int argc, wchar_t** argv) {
-  if (argc != 7) return EXIT_FAILURE;
-  const std::wstring image = argv[2], pipe = argv[6];
+  if (argc != 7 && argc != 8) return EXIT_FAILURE;
+  const std::wstring image = argv[2], pipe = argv[6], layout = argc > 7 ? argv[7] : L"";
   if (pipe.rfind(L"\\\\.\\pipe\\ingun-write-", 0) != 0) return EXIT_FAILURE;
   // The other side may only know who this is, not act as it.
   Handle out(CreateFileW(pipe.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr));
@@ -318,8 +392,9 @@ int WriteImageMain(int argc, wchar_t** argv) {
     if (t.disk != disk || t.id != id) continue;
     // Clearing the drive would take the image with it.
     if (std::count(t.letters.begin(), t.letters.end(), towupper(image[0]))) continue;
+    if (!layout.empty() && std::count(t.letters.begin(), t.letters.end(), towupper(layout[0]))) continue;
     ULONGLONG last = 0;
-    result = WriteDisk(image, disk, t.size, argv[5][0] == L'1', [&](const char* phase, double part) {
+    result = WriteDisk(image, layout, disk, t.size, argv[5][0] == L'1', [&](const char* phase, double part) {
       const ULONGLONG now = GetTickCount64();
       if (part < 1 && now - last < 150) return true;
       last = now;

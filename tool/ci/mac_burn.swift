@@ -1,7 +1,7 @@
 import Foundation
 
 // Runs the app's own code for images on a disk image, which stands in for a
-// USB stick: mac_burn IMAGE DISK
+// USB stick: mac_burn IMAGE DISK FOLDER ISO LIST DISK2
 @main
 enum Check {
   static func expect(_ ok: Bool, _ what: String) {
@@ -37,6 +37,16 @@ enum Check {
     let r = write(id)
     print(r)
     expect(r == ("ok", "pwc"), "it is written and checked")
+    // The files of an installation image. The disk was ejected, so this is
+    // another one of the same size.
+    let iso = CommandLine.arguments[4], list = CommandLine.arguments[5], other = CommandLine.arguments[6]
+    guard let o = Burn.targets(images: true).first(where: { $0["device"] as? String == other }) else { return expect(false, "the second disk is found") }
+    func layout(_ list: String) -> String {
+      Burn.writeImage(iso, layout: list, other, o["id"] as! String, check: true, images: true, open: { Darwin.open($0, O_RDWR) }) { _, _ in true }
+    }
+    expect(layout(image) != "ok", "something else is not taken for a list")
+    let done = layout(list)
+    expect(done == "ok", "its files are written and checked: \(done)")
     let files = [CommandLine.arguments[3]]
     for big in [false, true] {
       let blocks = Disc.blocks(of: Disc.track(withFiles: files, name: "งาน", big: big))

@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import 'native.dart';
+import 'usb_layout.dart';
 
 /// A drive that writes CDs and DVDs, and the disc in it.
 class Burner {
@@ -76,10 +78,17 @@ class BurnJob extends ChangeNotifier {
   }
 }
 
-/// What an image file looks like from its first bytes.
+/// What an image file is good for.
 class DiscImage {
-  const DiscImage(this.size, {required this.disc, required this.drive});
+  const DiscImage(this.size, {required this.disc, required this.drive, this.needs, this.problem});
   final int size;
+
+  /// Set when its files go on a USB drive, instead of the image as it is: how
+  /// large the drive has to be at least. See [UsbLayout].
+  final int? needs;
+
+  /// Why that cannot be done.
+  final LayoutProblem? problem;
 
   /// Has the file system of a CD or DVD.
   final bool disc;
@@ -91,16 +100,31 @@ class DiscImage {
 
   static Future<DiscImage> look(String path) async {
     final f = await File(path).open();
+    final int size;
+    final bool disc, drive;
     try {
-      final size = await f.length();
+      size = await f.length();
       final head = await f.read(512);
       await f.setPosition(16 * 2048 + 1);
       final mark = String.fromCharCodes(await f.read(5));
-      return DiscImage(size,
-          disc: size % 2048 == 0 && (mark == 'CD001' || mark == 'BEA01'), drive: head.length == 512 && head[510] == 0x55 && head[511] == 0xAA);
+      disc = mark == 'CD001' || mark == 'BEA01';
+      drive = head.length == 512 && head[510] == 0x55 && head[511] == 0xAA;
     } finally {
       await f.close();
     }
+    int? needs;
+    LayoutProblem? problem;
+    // One that starts from a USB drive as it is stays as it is.
+    if (disc && !drive) {
+      try {
+        needs = await Isolate.run(() => UsbLayout.of(path)?.size);
+      } on LayoutError catch (e) {
+        problem = e.problem;
+      } on FormatException {
+        // A kind of disc that is not known here.
+      }
+    }
+    return DiscImage(size, disc: size % 2048 == 0 && disc, drive: drive, needs: needs, problem: problem);
   }
 }
 
@@ -133,8 +157,24 @@ class Burn {
   static Future<(BurnState, String)> image(BurnJob job, Burner b, String path, {required bool check}) =>
       _run(job, 'burnImage', {'id': b.id, 'path': path, 'erase': !b.blank, 'check': check});
 
-  static Future<(BurnState, String)> drive(BurnJob job, BurnTarget t, String path, {required bool check}) =>
-      _run(job, 'writeImage', {'id': t.id, 'device': t.device, 'path': path, 'check': check});
+  /// [files]: put the files of the image on the drive, see [DiscImage.needs].
+  static Future<(BurnState, String)> drive(BurnJob job, BurnTarget t, String path, {required bool check, bool files = false}) async {
+    final args = {'id': t.id, 'device': t.device, 'path': path, 'check': check};
+    if (!files) return _run(job, 'writeImage', args);
+    final size = t.size > 0 ? t.size : await Native.burnSize(t.device, t.id) ?? 0;
+    if (size <= 0) return (BurnState.failed, '');
+    final tmp = await Directory.systemTemp.createTemp('ingun');
+    try {
+      final list = await Isolate.run(() => UsbLayout.of(path, drive: size)?.encode());
+      if (list == null) return (BurnState.failed, '');
+      final f = File(p.join(tmp.path, 'files.map'));
+      await f.writeAsBytes(list, flush: true);
+      if (job.stopping) return (BurnState.cancelled, '');
+      return await _run(job, 'writeImage', {...args, 'layout': f.path});
+    } finally {
+      await tmp.delete(recursive: true);
+    }
+  }
 
   static Future<(BurnState, String)> _run(BurnJob job, String method, Map<String, Object?> args) async {
     final sub = Native.burnProgress.listen((a) => job.progress(BurnPhase.values.byName(a['phase'] as String), (a['part'] as num).toDouble()));

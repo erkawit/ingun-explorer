@@ -532,14 +532,14 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr
       return b && *b;
     };
     const std::string id = text("id"), device = text("device");
-    const std::wstring path = Wide(text("path")), label = Wide(text("name"));
+    const std::wstring path = Wide(text("path")), label = Wide(text("name")), layout = Wide(text("layout"));
     const bool erase = flag("erase"), check = flag("check"), big = flag("big");
     const std::vector<std::wstring> paths = Paths(a);
     g_burn_stop = false;
     Background(std::move(result), [=] {
       if (name == "burnFiles") return BurnResult(BurnFiles(id, paths, label, big, erase, check, BurnReport));
       if (name == "burnImage") return BurnResult(BurnImage(id, path, erase, check, BurnReport));
-      return BurnResult(WriteImage(path, atoi(device.c_str()), id, check, BurnReport));
+      return BurnResult(WriteImage(path, layout, atoi(device.c_str()), id, check, BurnReport));
     });
   } else if (name == "burnCancel") {
     g_burn_stop = true;

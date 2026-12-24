@@ -103,7 +103,7 @@ class UsbStickTest {
     }
 
     private fun write(f: File, line: UsbLine, report: (String, Double) -> Boolean = { _, _ -> true }) =
-        RandomAccessFile(f, "r").use { writeImage(it, UsbStick(line).apply { start() }, true, report) }
+        RandomAccessFile(f, "r").use { writeImage(ImageSource(it), UsbStick(line).apply { start() }, true, report) }
 
     @Test
     fun writesAndChecks() {
@@ -162,5 +162,33 @@ class UsbStickTest {
         }
         assertEquals("ok", write(image(5000), s))
         assertEquals("different", write(image(5000), bad))
+    }
+
+    @Test
+    fun putsPiecesTogether() {
+        val image = image(900_000)
+        val own = "own bytes".toByteArray()
+        // Length, start and source of each: zeros, the image, the list itself.
+        val pieces = listOf(Triple(9L, 24L + 5 * 24, 2L), Triple(300_000L, 0L, 0L), Triple(400_003L, 77L, 1L), Triple(1L, 899_999L, 1L), Triple(500L, 0L, 0L))
+        fun list(size: Long, of: List<Triple<Long, Long, Long>> = pieces) = File.createTempFile("ingun", ".map").apply {
+            deleteOnExit()
+            val b = ByteBuffer.allocate(24 + of.size * 24 + own.size).order(ByteOrder.LITTLE_ENDIAN)
+            b.put("INGUNMAP".toByteArray()).putLong(of.size.toLong()).putLong(size)
+            for ((n, from, kind) in of) b.putLong(n).putLong(from).putLong(kind)
+            writeBytes(b.put(own).array())
+        }
+        val whole = own + ByteArray(300_000) + image.readBytes().let { it.copyOfRange(77, 400_080) + it.last() } + ByteArray(500)
+        fun write(list: File, s: FakeStick) = RandomAccessFile(image, "r").use { i ->
+            RandomAccessFile(list, "r").use { o -> writeImage(ImageSource(i, o), UsbStick(s).apply { start() }, true) { _, _ -> true } }
+        }
+        val s = FakeStick(1 shl 20)
+        assertEquals("ok", write(list(whole.size.toLong()), s))
+        assertArrayEquals(whole, s.data.copyOf(whole.size))
+        for (bad in listOf(list(5), list(100, listOf(Triple(100L, 899_950L, 1L))), list(100, listOf(Triple(100L, 0L, 3L))), image)) {
+            val t = FakeStick(1 shl 20)
+            assertThrows(IOException::class.java) { write(bad, t) }
+            assertTrue(t.data.all { it.toInt() == 0x55 })
+        }
+        assertThrows(IOException::class.java) { write(list(whole.size.toLong()), FakeStick(1 shl 20, 4096)) }
     }
 }

@@ -1,7 +1,8 @@
 # IngUn Explorer 1.4.0
 
 - **Burn CDs and DVDs (Windows and Mac):** right-click files and folders, or an image (.iso, .img), and burn them. Rewritable discs can be erased first, and the result is checked. Android cannot write discs.
-- **Write an image to a USB drive or memory card (Windows, Mac and Android):** the image replaces the whole drive, for example to install Linux. Only external drives are offered, none is chosen beforehand, and the app lists what would be lost, waits five seconds and needs a tick. Windows and Mac then ask for an administrator, Android for permission. Every byte is read back and compared. Windows installation images are made for discs and usually do not start a computer this way; the app says so.
+- **Write an image to a USB drive or memory card (Windows, Mac and Android):** the image replaces the whole drive, for example to install Linux. Only external drives are offered, none is chosen beforehand, and the app lists what would be lost, waits five seconds and needs a tick. Windows and Mac then ask for an administrator, Android for permission. Every byte is read back and compared.
+- **Make a USB drive that installs Windows (Windows, Mac and Android):** choose the .iso from Microsoft and the same menu item. The app puts its files on a FAT32 drive and splits an install.wim over 4 GB, as Microsoft describes. The drive starts computers with UEFI, with Secure Boot on; old computers without UEFI are told so on the screen.
 
 # IngUn Explorer 1.3.1
 

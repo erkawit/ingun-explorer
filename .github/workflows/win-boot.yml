@@ -1,0 +1,77 @@
+name: Windows starts from the drive (temporary)
+on:
+  push:
+    branches: [claude/project-thread-vu4gz8]
+    paths: ['.github/workflows/win-boot.yml']
+jobs:
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with: { flutter-version: '3.50.4', cache: true }
+      - run: flutter pub get
+      - name: Room and tools
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo apt-get update -q; sudo apt-get install -yq qemu-system-x86 qemu-utils ovmf wimtools mtools genisoimage netpbm swtpm >/dev/null
+          sudo chmod 666 /dev/kvm; df -h /
+      - name: The image from Microsoft
+        run: |
+          curl -fL --retry 3 -o w.iso 'https://go.microsoft.com/fwlink/?LinkId=2382600&clcid=0x409&culture=en-us&country=us'
+          ls -l w.iso; file w.iso
+      - name: Make the drive
+        run: |
+          time dart run tool/ci/usb_layout.dart w.iso stick.img 16000000000
+          dd if=stick.img of=part.img bs=1M skip=1 conv=sparse status=none
+          fsck.fat -n part.img; mdir -i part.img ::/ ::/sources | grep -iE 'swm|wim|esd|bytes|efi'
+          mkdir p; mcopy -i part.img '::/sources/install*.*' p/; rm part.img w.iso
+          ls -l p; F=$(ls p/install.swm p/install.wim p/install.esd 2>/dev/null | head -1); wiminfo "$F" | grep -E 'Index|^Name|Part'
+          [ -f p/install.swm ] && wimverify p/install.swm --ref='p/install*.swm' | tail -2; rm -rf p; df -h /
+      - name: Start Windows Setup from it, with Secure Boot, and let it install
+        run: |
+          mkdir -p u shots
+          cat > u/autounattend.xml <<'X'
+          <?xml version="1.0" encoding="utf-8"?>
+          <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+          <settings pass="windowsPE">
+          <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS"><SetupUILanguage><UILanguage>en-US</UILanguage></SetupUILanguage><InputLocale>en-US</InputLocale><SystemLocale>en-US</SystemLocale><UILanguage>en-US</UILanguage><UserLocale>en-US</UserLocale></component>
+          <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+          <DiskConfiguration><Disk wcm:action="add"><DiskID>0</DiskID><WillWipeDisk>true</WillWipeDisk><CreatePartitions>
+          <CreatePartition wcm:action="add"><Order>1</Order><Type>EFI</Type><Size>300</Size></CreatePartition>
+          <CreatePartition wcm:action="add"><Order>2</Order><Type>MSR</Type><Size>16</Size></CreatePartition>
+          <CreatePartition wcm:action="add"><Order>3</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition></CreatePartitions>
+          <ModifyPartitions><ModifyPartition wcm:action="add"><Order>1</Order><PartitionID>1</PartitionID><Format>FAT32</Format></ModifyPartition><ModifyPartition wcm:action="add"><Order>2</Order><PartitionID>3</PartitionID><Format>NTFS</Format><Letter>C</Letter></ModifyPartition></ModifyPartitions></Disk></DiskConfiguration>
+          <ImageInstall><OSImage><InstallFrom><MetaData wcm:action="add"><Key>/IMAGE/INDEX</Key><Value>1</Value></MetaData></InstallFrom><InstallTo><DiskID>0</DiskID><PartitionID>3</PartitionID></InstallTo></OSImage></ImageInstall>
+          <UserData><AcceptEula>true</AcceptEula></UserData>
+          </component></settings></unattend>
+          X
+          sed -i 's/^          //' u/autounattend.xml
+          genisoimage -quiet -J -r -o u.iso u
+          qemu-img create -f qcow2 disk.qcow2 70G
+          mkdir tpm; swtpm socket --tpm2 --tpmstate dir=tpm --ctrl type=unixio,path=tpm/s --daemon
+          cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd vars.fd
+          qemu-system-x86_64 -enable-kvm -machine q35,smm=on -cpu host -smp 4 -m 6144 -display none -vga std -net none \
+            -global driver=cfi.pflash01,property=secure,value=on \
+            -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd -drive if=pflash,format=raw,unit=1,file=vars.fd \
+            -chardev socket,id=c,path=tpm/s -tpmdev emulator,id=t,chardev=c -device tpm-crb,tpmdev=t \
+            -device ide-hd,drive=d,bus=ide.0,bootindex=1 -drive if=none,id=d,file=disk.qcow2,format=qcow2 \
+            -device ide-cd,drive=u,bus=ide.1 -drive if=none,id=u,file=u.iso,format=raw,readonly=on \
+            -device qemu-xhci -device usb-storage,drive=s,bootindex=2 -drive if=none,id=s,file=stick.img,format=raw,snapshot=on \
+            -monitor unix:mon,server,nowait > qemu.log 2>&1 &
+          for i in $(seq 1 50); do
+            sleep 30
+            echo "screendump s.ppm" | timeout 5 socat - unix-connect:mon >/dev/null 2>&1 || python3 -c "
+          import socket,time
+          s=socket.socket(socket.AF_UNIX); s.connect('mon'); time.sleep(.5); s.send(b'screendump s.ppm\n'); time.sleep(2)" || true
+            [ -f s.ppm ] && pnmtopng s.ppm > "shots/$(printf %02d $i).png" 2>/dev/null
+            echo "$i $(du -m disk.qcow2 | cut -f1) MB on the disk"
+          done
+          cat qemu.log
+      - name: Keep the pictures
+        if: always()
+        run: |
+          cd shots && git init -q -b pictures && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm Pictures
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/pictures/claude/project-thread-vu4gz8/winboot

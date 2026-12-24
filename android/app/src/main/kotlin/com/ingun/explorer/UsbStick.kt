@@ -1,6 +1,7 @@
 package com.ingun.explorer
 
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -145,21 +146,89 @@ class UsbStick(private val line: UsbLine) {
 }
 
 /**
+ * What goes on the drive, from its first byte to its last: the image as it is,
+ * or pieces of it and of a list; see lib/core/usb_layout.dart.
+ */
+class ImageSource(private val image: RandomAccessFile, private val own: RandomAccessFile? = null) {
+    private class Piece(val at: Long, val length: Long, val from: Long, val kind: Long)
+
+    private val pieces = ArrayList<Piece>()
+    val inPieces get() = own != null
+    var size = 0L
+        private set
+
+    init {
+        if (own == null) {
+            size = image.length()
+            pieces.add(Piece(0, size, 0, 1))
+        } else {
+            val head = numbers(own, 0, 3)
+            // "INGUNMAP"
+            if (head[0] != 0x50414D4E55474E49L || head[1] !in 1..10_000_000L) damaged()
+            val list = numbers(own, 24, head[1].toInt() * 3)
+            for (i in list.indices step 3) {
+                val p = Piece(size, list[i], list[i + 1], list[i + 2])
+                val end = if (p.kind == 1L) image.length() else own.length()
+                if (p.kind !in 0..2L || p.length <= 0 || p.length > Long.MAX_VALUE - size) damaged()
+                if (p.kind != 0L && (p.from !in 0..end || p.length > end - p.from)) damaged()
+                pieces.add(p)
+                size += p.length
+            }
+            if (size != head[2]) damaged()
+        }
+    }
+
+    private fun damaged(): Nothing = throw IOException("The list of files could not be read")
+
+    private fun numbers(f: RandomAccessFile, at: Long, n: Int): LongArray {
+        val b = ByteArray(n * 8)
+        f.seek(at)
+        f.readFully(b)
+        return LongArray(n).also { ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).asLongBuffer().get(it) }
+    }
+
+    fun read(at: Long, to: ByteArray, count: Int) {
+        // The last piece that starts at or before it.
+        var low = 0
+        var high = pieces.size - 1
+        while (low < high) {
+            val mid = (low + high + 1) / 2
+            if (pieces[mid].at <= at) low = mid else high = mid - 1
+        }
+        var done = 0
+        while (done < count) {
+            val p = pieces[low++]
+            val into = at + done - p.at
+            val n = minOf((count - done).toLong(), p.length - into).toInt()
+            if (p.kind == 0L) {
+                to.fill(0, done, done + n)
+            } else {
+                val f = if (p.kind == 1L) image else own!!
+                f.seek(p.from + into)
+                f.readFully(to, done, n)
+            }
+            done += n
+        }
+    }
+}
+
+/**
  * Writes an image over the whole drive and reads it back. Answers "ok",
  * "cancelled" or "different". [report] gets "write" or "check" and 0 to 1;
  * false = stop.
  */
-fun writeImage(from: java.io.RandomAccessFile, to: UsbStick, check: Boolean, report: (String, Double) -> Boolean): String {
-    val length = from.length()
+fun writeImage(from: ImageSource, to: UsbStick, check: Boolean, report: (String, Double) -> Boolean): String {
+    val length = from.size
     if (length <= 0) throw IOException("The image is empty")
     if (length > to.size) throw IOException("The image is larger than the drive")
+    // The list of partitions and the file system count in sectors of 512 bytes.
+    if (from.inPieces && to.blockSize != 512) throw IOException("This drive has blocks of ${to.blockSize} bytes, not 512")
     val chunk = 256 * 1024
     val a = ByteArray(chunk)
     fun whole(n: Int) = (n + to.blockSize - 1) / to.blockSize * to.blockSize
     fun fill(at: Long): Int {
         val n = minOf(chunk.toLong(), length - at).toInt()
-        from.seek(at)
-        from.readFully(a, 0, n)
+        from.read(at, a, n)
         a.fill(0, n, chunk)
         return n
     }

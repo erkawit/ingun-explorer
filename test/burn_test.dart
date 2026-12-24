@@ -162,6 +162,30 @@ void main() {
     expect(button(t).onPressed, isNull);
   });
 
+  testWidgets('the files of a Windows image go on the drive', (t) async {
+    final f = File(p.join(tmp.path, 'windows.iso'))..writeAsBytesSync(gzip.decode(File('test/data/windows.iso.gz').readAsBytesSync()));
+    final e = Entry(f.path, 'windows.iso', false, f.lengthSync(), 0);
+    answers['burnTargets'] = [drive('1', 'Tiny', 2000000), drive('2', 'Stick', 0)];
+    answers['burnSize'] = 8000000000;
+    answers['writeImage'] = {'state': 'ok', 'why': ''};
+    await open(t, (c) => writeDrive(c, e));
+    expect(find.text(tb('asFiles')), findsOneWidget);
+    expect(find.text(tb('notBoot')), findsNothing);
+    await t.tap(find.textContaining('Tiny'), warnIfMissed: false);
+    await t.pump();
+    expect(find.byIcon(Icons.radio_button_checked), findsNothing);
+    await t.tap(find.textContaining('Stick'));
+    await t.pump();
+    await t.tap(find.text(tb('driveSure', ['Stick'])));
+    await wait(t, 6);
+    await t.tap(find.byType(FilledButton));
+    await settle(t);
+    final a = calls.singleWhere((c) => c.method == 'writeImage').arguments as Map;
+    expect([a['path'], p.basename(a['layout'] as String)], [e.path, 'files.map']);
+    expect(File(a['layout'] as String).existsSync(), isFalse, reason: 'it is cleared away');
+    expect(find.text(tb('startHint')), findsOneWidget);
+  });
+
   testWidgets('progress is shown, and stopping says what is left', (t) async {
     final e = image('linux.iso');
     final end = Completer<Map<String, Object?>>();

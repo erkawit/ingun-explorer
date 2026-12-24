@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../core/burn.dart';
 import '../core/delete_log.dart';
 import '../core/natural.dart';
+import '../core/usb_layout.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
@@ -72,9 +73,9 @@ Future<void> writeDrive(BuildContext context, Entry image) async {
     job,
     lost: tb('whole', [driveName(c.target)]),
     over: c.target.paths,
-    run: () => Burn.drive(job, c.target, image.path, check: c.check),
+    run: () => Burn.drive(job, c.target, image.path, check: c.check, files: look.needs != null),
     done: tb('doneDrive', [c.target.name]),
-    hint: tb('formatHint'),
+    hint: tb(look.needs != null ? 'startHint' : 'formatHint'),
     half: tb('emptyDrive'),
     busy: c.target.name,
   );
@@ -454,17 +455,22 @@ class _DriveDialogState extends State<DriveDialog> with _Careful {
           if (v.total > 0 && t.paths.any((x) => p.equals(x, v.path))) '${v.label}: ${tr('freeOf', [formatSize(v.free), formatSize(v.total)])}'
       ];
 
+  int get _need => widget.image.needs ?? widget.image.size;
+
   /// Why the image cannot go there.
   String? _not(BurnTarget t) => t.holds(widget.file.path)
       ? tb('holdsImage')
-      : t.size > 0 && widget.image.size > t.size
-          ? tb('tooBig', [formatSize(widget.image.size), formatSize(t.size)])
+      : t.size > 0 && _need > t.size
+          ? tb('tooBig', [formatSize(_need), formatSize(t.size)])
           : null;
 
   @override
   Widget build(BuildContext context) {
     final t = _target;
-    final whole = widget.image.size > 0 && widget.image.size % 512 == 0;
+    final i = widget.image;
+    final wrong = i.size == 0 || i.size % 512 != 0
+        ? tb('notWhole')
+        : switch (i.problem) { LayoutProblem.cut => tb('cutShort'), LayoutProblem.large => tb('noSplit'), null => null };
     return AlertDialog(
       icon: Icon(Icons.usb, size: 34, color: Theme.of(context).colorScheme.error),
       title: Text(_title('writeImage')),
@@ -473,7 +479,12 @@ class _DriveDialogState extends State<DriveDialog> with _Careful {
         width: 460,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           box([file(widget.file)]),
-          if (!whole) line(Icons.error_outline, tb('notWhole')) else if (!widget.image.drive) line(Icons.info_outline, tb('notBoot')),
+          if (wrong != null)
+            line(Icons.error_outline, wrong)
+          else if (i.needs != null)
+            line(Icons.check_circle_outline, tb('asFiles'))
+          else if (!i.drive)
+            line(Icons.info_outline, tb('notBoot')),
           head(tb('drive'), _all == null, () => unawaited(_load())),
           if (_all?.isEmpty ?? false) Text(tb('noDrive')),
           for (final x in _all ?? const <BurnTarget>[])
@@ -496,7 +507,7 @@ class _DriveDialogState extends State<DriveDialog> with _Careful {
           tick(tb('check'), check, (v) => check = v),
         ]),
       ),
-      actions: buttons(tb('driveStart'), t != null && whole && ready ? () => Navigator.pop(context, DriveChoice(t, check: check)) : null, bad: t != null),
+      actions: buttons(tb('driveStart'), t != null && wrong == null && ready ? () => Navigator.pop(context, DriveChoice(t, check: check)) : null, bad: t != null),
     );
   }
 }

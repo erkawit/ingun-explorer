@@ -1,5 +1,6 @@
 // Runs the app's own code for discs and images, without its window:
 //   burn_check burners | targets | iso OUT LABEL BIG PATH... | write IMAGE DISK CHECK [stop]
+//   | layout IMAGE DISK LIST
 #include "../../windows/runner/burn.cpp"
 #define Utf8 Utf8Of
 #include "../../windows/runner/write_image.cpp"
@@ -24,13 +25,14 @@ int wmain(int argc, wchar_t** argv) {
     if (SUCCEEDED(hr)) hr = in->Stat(&info, STATFLAG_NONAME);
     if (SUCCEEDED(hr)) hr = in->CopyTo(out.Get(), info.cbSize, nullptr, nullptr);
     printf("%s\n", SUCCEEDED(hr) ? "ok" : Why(hr).c_str());
-  } else if (what == L"write" && argc > 4) {
+  } else if ((what == L"write" || what == L"layout") && argc > 4) {
+    const bool list = what == L"layout";
     std::string id;
     for (const auto& t : WriteTargets()) {
       if (t.disk == _wtoi(argv[3])) id = t.id;
     }
     std::string phases;
-    const std::string r = WriteImage(argv[2], _wtoi(argv[3]), id, argv[4][0] == L'1', [&](const char* phase, double part) {
+    const std::string r = WriteImage(argv[2], list ? argv[4] : L"", _wtoi(argv[3]), id, list || argv[4][0] == L'1', [&](const char* phase, double part) {
       if (phases.empty() || phases.back() != phase[0]) phases += phase[0];
       return argc <= 5 || part < 0.3;
     });

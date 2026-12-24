@@ -62,5 +62,40 @@ Expect ([BitConverter]::ToString($sha.ComputeHash($bytes))) ([BitConverter]::ToS
 Set-Content "$d\big.img" ''
 $s = [IO.File]::OpenWrite("$d\big.img"); $s.SetLength(65MB); $s.Close()
 if ("$(Check write "$d\big.img" $n 0)" -match '^ok') { throw 'Wrote more than fits' }
+
+# The files of an installation image, in a disc made by Windows and with an
+# install.wim from Microsoft's own tool. Dism has to accept the parts.
+$w = "$d\win"
+New-Item -ItemType Directory -Force "$w\efi\boot", "$w\sources", "$d\big" | Out-Null
+Copy-Item C:\Windows\Boot\EFI\bootmgfw.efi "$w\efi\boot\bootx64.efi"
+Set-Content "$w\sources\boot.wim" 'boot'
+Set-Content "$w\sources\ภาษาไทย ชื่อยาว.txt" 'long'
+foreach ($i in 1..12) {
+  $b = New-Object byte[] 700000
+  (New-Object Random $i).NextBytes($b)
+  [IO.File]::WriteAllBytes("$d\big\$i.bin", $b)
+}
+dism /Capture-Image /ImageFile:"$w\sources\install.wim" /CaptureDir:"$d\big" /Name:Test /Compress:max | Out-Host
+Expect 'ok' (Check iso "$d\win.iso" 'CCCOMA_X64FRE' 1 "$w\efi" "$w\sources")
+$size = (Get-Disk $n).Size
+dart run tool\ci\usb_layout.dart "$d\win.iso" "$d\win.map" $size 5000000 3000000 | Out-Host
+if ($LASTEXITCODE) { throw 'No list of pieces' }
+if ("$(Check layout "$d\win.iso" $n "$d\image.img")" -match '^ok') { throw 'Took something else for a list' }
+Expect 'ok wc' (Check layout "$d\win.iso" $n "$d\win.map")
+Update-Disk $n
+$v = Get-Partition -DiskNumber $n | Get-Volume
+if (-not $v.DriveLetter) { Get-Partition -DiskNumber $n | Set-Partition -NewDriveLetter S; $v = Get-Volume S }
+$v | Out-Host
+$s = "$($v.DriveLetter):"
+Expect 'FAT32' $v.FileSystem
+chkdsk $s | Out-Host
+if ($LASTEXITCODE) { throw 'Windows finds errors in the file system' }
+Expect 'long' (Get-Content "$s\sources\ภาษาไทย ชื่อยาว.txt")
+Expect (Get-FileHash "$w\efi\boot\bootx64.efi").Hash (Get-FileHash "$s\efi\boot\bootx64.efi").Hash
+Get-ChildItem "$s\sources" | Out-Host
+New-Item -ItemType Directory -Force "$d\back" | Out-Null
+dism /Apply-Image /ImageFile:"$s\sources\install.swm" /SWMFile:"$s\sources\install*.swm" /Index:1 /ApplyDir:"$d\back" | Out-Host
+if ($LASTEXITCODE) { throw 'Dism does not accept the parts' }
+foreach ($i in 1..12) { Expect (Get-FileHash "$d\big\$i.bin").Hash (Get-FileHash "$d\back\$i.bin").Hash }
 Set-Content "$d\drop.txt" "select vdisk file=$vhd`ndetach vdisk"
 diskpart /s "$d\drop.txt" | Out-Null

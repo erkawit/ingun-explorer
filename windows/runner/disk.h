@@ -8,6 +8,7 @@
 
 #include <cwctype>
 #include <string>
+#include <utility>
 
 class Handle {
  public:
@@ -15,6 +16,10 @@ class Handle {
   Handle(Handle&& o) noexcept : h_(o.h_) { o.h_ = INVALID_HANDLE_VALUE; }
   Handle(const Handle&) = delete;
   Handle& operator=(const Handle&) = delete;
+  Handle& operator=(Handle&& o) noexcept {
+    std::swap(h_, o.h_);
+    return *this;
+  }
   ~Handle() {
     if (h_ != INVALID_HANDLE_VALUE) CloseHandle(h_);
   }

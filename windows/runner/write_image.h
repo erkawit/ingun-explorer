@@ -26,11 +26,13 @@ using Report = std::function<bool(const char* phase, double part)>;
 //
 // Asks for an administrator, whom Windows requires for this, and has a second
 // copy of the app do it. Takes minutes.
-std::string WriteImage(const std::wstring& image, int disk, const std::string& id, bool check, Report report);
+// `layout`: the list of pieces from lib/core/usb_layout.dart, for an image whose
+// files go on the drive; empty when the image is copied as it is.
+std::string WriteImage(const std::wstring& image, const std::wstring& layout, int disk, const std::string& id, bool check, Report report);
 // The writing itself, without looking at what kind of disk it is.
-std::string WriteDisk(const std::wstring& image, int disk, int64_t size, bool check, Report report);
+std::string WriteDisk(const std::wstring& image, const std::wstring& layout, int disk, int64_t size, bool check, Report report);
 
-// The second copy: IngUnExplorer.exe --write-image <image> <disk> <id> <check> <pipe>.
+// The second copy: IngUnExplorer.exe --write-image <image> <disk> <id> <check> <pipe> [<layout>].
 constexpr wchar_t kWriteImage[] = L"--write-image";
 int WriteImageMain(int argc, wchar_t** argv);
 
