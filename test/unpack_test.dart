@@ -251,10 +251,17 @@ z.writestr("link/pwned.txt", "x")
     Native.supported = true;
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('ingun/native'), (c) async => null);
     late BuildContext context;
-    await t.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (c) {
-      context = c;
-      return const SizedBox();
-    }))));
+    final row = ValueNotifier(true);
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: ValueListenableBuilder(
+                valueListenable: row,
+                builder: (_, there, _) => there
+                    ? Builder(builder: (c) {
+                        context = c;
+                        return const SizedBox();
+                      })
+                    : const Text('gone')))));
     Future<void> until(bool Function() ok) async {
       for (var i = 0; i < 200 && !ok(); i++) {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
@@ -275,6 +282,10 @@ z.writestr("link/pwned.txt", "x")
     expect(find.text('Put them in a new folder “p”'), findsOneWidget);
     final go = find.widgetWithText(FilledButton, 'Extract');
     expect(t.widget<FilledButton>(go).onPressed, isNull);
+    // The keyboard covers the row that was tapped, and the list drops it.
+    row.value = false;
+    await t.pump();
+    expect(context.mounted, isFalse);
     await t.enterText(find.byType(TextField), 'bad');
     await t.pump();
     await t.tap(go);

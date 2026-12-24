@@ -28,7 +28,10 @@ String unpackProblem(UnpackException e, String archive) => switch (e.problem) {
 
 /// Unpacks the chosen archives beside themselves. One shows what is in it
 /// first; several only ask for what is missing, such as a password.
-Future<void> unpackSelection(BuildContext context, Pane pane, {Entry? only}) async {
+Future<void> unpackSelection(BuildContext at, Pane pane, {Entry? only}) async {
+  // The row that was tapped can be gone by the time a question comes up, for
+  // example when the keyboard covers it.
+  final context = Navigator.of(at, rootNavigator: true).context;
   final all = pane.entries, conn = pane.conn, into = pane.path;
   // Parts of one archive are one archive.
   final sets = <String, List<Entry>>{};
