@@ -7,7 +7,13 @@ $dir = "$env:LOCALAPPDATA\Programs\IngUn Explorer"
 $app = "$dir\IngUnExplorer.exe"
 $so = "$dir\data\app.so"
 $new = (Get-FileHash $so).Hash
-function Fail($why) { Shot 'update-error'; throw $why }
+function Fail($why) {
+  Shot 'update-error'
+  Get-ChildItem $dir | ForEach-Object Name
+  Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Filter state.json -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'updates' } | ForEach-Object { $_.FullName; Get-Content $_.FullName }
+  Get-Content server.txt -ErrorAction SilentlyContinue
+  throw $why
+}
 function Open {
   $p = Start-Process $app -PassThru; Start-Sleep 12
   if ($p.HasExited) { Fail 'The app closed' }
@@ -15,7 +21,14 @@ function Open {
   Start-Sleep 1
   $p
 }
-$server = Start-Process python 'tool\ci\releases.py', '8123', 'dist\IngUn-Explorer-Setup.exe' -PassThru
+$server = Start-Process python 'tool\ci\releases.py', '8123', 'dist\IngUn-Explorer-Setup.exe' -PassThru -RedirectStandardError server.txt
+# Python looks up the machine's name before it listens, which can take a while here.
+$up = $false
+for ($i = 0; $i -lt 60 -and -not $up; $i++) {
+  try { $up = (Invoke-WebRequest http://127.0.0.1:8123/releases/download/v9.9.9/SHA256SUMS.txt -TimeoutSec 5).StatusCode -eq 200 } catch { Start-Sleep 1 }
+}
+if (-not $up) { Fail 'The pretended releases are not there' }
+"Pretended releases ready after $i tries"
 $env:INGUN_UPDATES = 'http://127.0.0.1:8123'
 # So that the new copy can be told from the one it replaces.
 [IO.File]::AppendAllText($so, 'old')
