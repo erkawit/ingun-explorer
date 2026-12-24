@@ -73,4 +73,6 @@ The app is its own installer: `lib/setup` holds the screens. On Windows, Inno Se
 
 The build leaves the APK unsigned; `tool/sign_apk.sh` signs it with the key in `INGUN_SIGNING_KEY`, which CI reads from the Actions secret of that name. Publishing a release on GitHub, tagged like `v1.0.0`, builds, tests and attaches the files to it.
 
+The Android app unpacks archives with [7-Zip](https://github.com/ip7z/7zip) (LGPL, with the unRAR restriction: its code may not be used to make a RAR archiver). `tool/build_7zip.sh` builds it from source, as part of `flutter build apk`.
+
 `third_party/smb_connect` is a lightly changed copy of [smb_connect](https://github.com/vadia/smb_connect) (Apache-2.0).

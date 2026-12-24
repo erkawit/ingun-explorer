@@ -177,6 +177,13 @@ class Native {
         for (final m in await _call<List<dynamic>>('appsFor', {'path': path, 'all': all}) ?? const []) AppInfo.of(m as Map<dynamic, dynamic>)
       ];
 
+  /// Where Android put the 7-Zip that came with the app.
+  static Future<String?> sevenZip() async => Platform.isAndroid ? await _call<String>('sevenZip') : null;
+
+  /// Names from an old archive as text, read in the code page usual for [language].
+  static Future<List<String>?> decodeNames(List<List<int>> names, String language) async =>
+      (await _call<List<dynamic>>('decodeNames', {'names': [for (final n in names) Uint8List.fromList(n)], 'language': language}))?.cast<String>();
+
   static Future<bool> openIn(String path, String id) async => await _call<bool>('openIn', {'path': path, 'app': id}) ?? false;
 
   /// Asks for a program that is not in the list (Windows and Mac).

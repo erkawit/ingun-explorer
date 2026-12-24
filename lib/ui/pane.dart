@@ -22,6 +22,7 @@ import 'drag.dart';
 import 'eject.dart';
 import 'preview.dart';
 import 'share.dart';
+import 'unpack.dart';
 import 'theme.dart';
 import 'keys.dart';
 
@@ -30,6 +31,7 @@ final bool touchUi = Platform.isAndroid;
 /// Opens a folder, or a file in its usual program or the one called [using].
 Future<void> openEntry(BuildContext context, Pane pane, Entry e, {String? using}) async {
   if (e.isDir) return pane.go(pane.conn, e.path);
+  if (using == null && unpacksHere(e)) return unpackSelection(context, pane, only: e);
   if (pane.conn != null) {
     // Remote files open from a temporary copy; big ones are better copied
     // on purpose.
@@ -68,8 +70,12 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
     position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
     constraints: const BoxConstraints(minWidth: 260, maxWidth: 340),
     items: [
+      if (canUnpack(s)) item(tu('unpack'), Icons.unarchive_outlined, () => unpackSelection(context, pane)),
       if (one != null) ...[
-        if (Native.supported && opensInApp(one)) ...[
+        // An archive opens by unpacking it, which is above.
+        if (unpacksHere(one))
+          item(to('openOther'), Icons.apps, () => chooseApp(context, pane, one))
+        else if (Native.supported && opensInApp(one)) ...[
           entry(
               UsualApp(
                   entry: one,

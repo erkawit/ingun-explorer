@@ -26,6 +26,10 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze lib test
       - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/pin_test.dart test/drives_test.dart
+      - name: Unpack archives with the 7-Zip of the Android app
+        run: |
+          bash tool/build_7zip.sh host "$RUNNER_TEMP/7zip"
+          SEVENZIP="$RUNNER_TEMP/7zip/7zz" flutter test test/unpack_test.dart
       - name: Transfers against real FTP, FTPS and SMB servers
         run: |
           sudo apt-get update -q

@@ -1,0 +1,23 @@
+Old ZIP and LZH files hold names in the code page of the computer that made
+them and do not say which. 7-Zip passes such bytes on as they are, but Android
+wants names in UTF-8. Each byte becomes a character from U+F780 instead, and
+lib/core/unpack.dart turns those into the right letters.
+
+--- a/CPP/Common/StringConvert.cpp
++++ b/CPP/Common/StringConvert.cpp
+@@ -268,6 +268,15 @@
+   if (codePage == CP_UTF8 || g_ForceToUTF8)
+   {
+ #if 1
++    if (!CheckUTF8_AString(src))
++    {
++      for (unsigned i = 0; i < src.Len(); i++)
++      {
++        const Byte b = (Byte)src[i];
++        dest += (wchar_t)(b < 0x80 ? b : 0xF700 + b);
++      }
++      return;
++    }
+     ConvertUTF8ToUnicode(src, dest);
+     return;
+ #endif

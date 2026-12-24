@@ -32,6 +32,7 @@ flutter:
     - assets/icon.png
     - assets/makers.gz
     - assets/makers.LICENSE
+    - assets/7zip.LICENSE
     - third_party/smb_connect/LICENSE
     - assets/fonts/OFL.txt
   fonts:

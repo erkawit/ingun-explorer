@@ -40,6 +40,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.nio.charset.Charset
 import java.security.KeyStore
 import java.util.concurrent.Executors
 import javax.crypto.Cipher
@@ -136,6 +137,8 @@ class MainActivity : FlutterActivity() {
                 "appFor" -> background(result) { OpenWith.appFor(this, call.argument<String>("path")!!, call.argument<String>("app")!!) }
                 "appsFor" -> background(result) { OpenWith.appsFor(this, call.argument<String>("path")!!, call.argument<Boolean>("all")!!) }
                 "openIn" -> result.success(OpenWith.open(this, call.argument<String>("path")!!, call.argument<String>("app")!!))
+                "sevenZip" -> result.success(File(applicationInfo.nativeLibraryDir, "lib7zz.so").takeIf { it.canExecute() }?.path)
+                "decodeNames" -> result.success(decodeNames(call.argument<List<ByteArray>>("names")!!, call.argument<String>("language")!!))
                 "secondWindow" -> {
                     startActivity(
                         Intent(this, MainActivity::class.java).addFlags(
@@ -443,6 +446,20 @@ class MainActivity : FlutterActivity() {
                 .build(),
         )
         return g.generateKey()
+    }
+
+    /** Old archives do not say which code page their names are in: the one of the person's language is the best guess. */
+    private fun decodeNames(names: List<ByteArray>, language: String): List<String> {
+        val page = when (language) {
+            "th" -> "x-windows-874"
+            "ja" -> "windows-31j"
+            "zh" -> "GB18030"
+            "ko" -> "x-windows-949"
+            "ru" -> "IBM866"
+            else -> "IBM850"
+        }
+        val charset = listOf(page, "TIS-620").firstOrNull { Charset.isSupported(it) }?.let { Charset.forName(it) } ?: Charsets.ISO_8859_1
+        return names.map { String(it, charset) }
     }
 
     private fun protect(data: ByteArray): ByteArray {

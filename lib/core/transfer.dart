@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show protected;
 import 'package:path/path.dart' as p;
 
 import 'local_fs.dart';
@@ -82,11 +83,32 @@ class TransferJob {
   Duration get age => _began == null ? Duration.zero : DateTime.now().difference(_began!);
   DateTime? _began;
 
-  Future<void> run() async {
+  @protected
+  void begin() {
     state = JobState.running;
     _began = DateTime.now();
     _lastAt = DateTime.now();
     onChange?.call();
+  }
+
+  @protected
+  void report(Progress pr) {
+    final now = DateTime.now();
+    final dt = now.difference(_lastAt).inMilliseconds;
+    if (dt > 200) {
+      final v = (pr.bytes - _lastBytes) * 1000 / dt;
+      // Weighed by time, so one short burst does not count as much as a long wait.
+      final old = speed == 0 ? 0.0 : exp(-dt / 2000);
+      speed = speed * old + v * (1 - old);
+      _lastBytes = pr.bytes;
+      _lastAt = now;
+    }
+    progress = pr;
+    onChange?.call();
+  }
+
+  Future<void> run() async {
+    begin();
     final port = ReceivePort();
     final sub = port.listen((m) {
       switch (m) {
@@ -95,22 +117,11 @@ class TransferJob {
           if (state == JobState.cancelled) s.send('cancel');
           if (state == JobState.paused) s.send('pause');
         case Progress pr:
-          final now = DateTime.now();
-          final dt = now.difference(_lastAt).inMilliseconds;
-          if (dt > 200) {
-            final v = (pr.bytes - _lastBytes) * 1000 / dt;
-            // Weighed by time, so one short burst does not count as much as a long wait.
-            final old = speed == 0 ? 0.0 : exp(-dt / 2000);
-            speed = speed * old + v * (1 - old);
-            _lastBytes = pr.bytes;
-            _lastAt = now;
-          }
-          progress = pr;
-          onChange?.call();
+          report(pr);
         case JobResult r:
-          _finish(r);
+          finish(r);
         case List<dynamic> err:
-          _finish(JobResult([], ['${err.first}'], false, false));
+          finish(JobResult([], ['${err.first}'], false, false));
       }
     });
     _iso = await Isolate.spawn(_worker, (spec, port.sendPort), onError: port.sendPort, debugName: 'transfer');
@@ -120,7 +131,8 @@ class TransferJob {
     port.close();
   }
 
-  void _finish(JobResult r) {
+  @protected
+  void finish(JobResult r) {
     if (done.isCompleted) return;
     result = r;
     state = r.cancelled ? JobState.cancelled : (r.errors.isEmpty ? JobState.done : JobState.failed);
@@ -146,7 +158,7 @@ class TransferJob {
   void cancel() {
     if (!active) return;
     if (state == JobState.queued) {
-      _finish(JobResult([], [], false, true));
+      finish(JobResult([], [], false, true));
       return;
     }
     state = JobState.cancelled;
