@@ -112,7 +112,13 @@ class Updates extends ChangeNotifier {
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _saved = Future.value();
+
+  /// One after another: Windows refuses to replace a file that is just being
+  /// replaced.
+  Future<void> _save() => _saved = _saved.then((_) => _write());
+
+  Future<void> _write() async {
     try {
       await _dir!.create(recursive: true);
       final t = File('${_state.path}.$pid.tmp');

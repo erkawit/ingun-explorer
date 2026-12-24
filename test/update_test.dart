@@ -320,10 +320,11 @@ void main() {
         ..ready = app.updates.found
         ..seen();
       await show(t, quiet: true);
-      expect(find.text('Install now'), findsNothing);
+      final install = find.text(installWay == InstallWay.portable ? 'Show the file' : 'Install now');
+      expect(install, findsNothing);
       await t.pumpWidget(const SizedBox());
       await show(t);
-      expect(find.text('Install now'), findsOneWidget);
+      expect(install, findsOneWidget);
       expect(find.text('Version 1.5.0 is ready to install'), findsWidgets);
       await t.tap(find.text('Later'));
       await t.pumpAndSettle();
