@@ -214,21 +214,21 @@ z.writestr("link/pwned.txt", "x")
     });
 
     test('can be paused and cancelled', () async {
-      final big = File(at('src/huge.bin')).openSync(mode: FileMode.write);
-      final block = List.generate(1 << 20, (i) => i * 7 & 255);
-      for (var i = 0; i < 300; i++) {
-        big.writeFromSync(block);
-      }
-      big.closeSync();
-      pack('h.7z', ['-mx1']);
+      // Packed in a way that takes a second or more to read back.
+      final r = Random(1);
+      File(at('src/slow.txt')).writeAsBytesSync(List.generate(24 << 20, (_) => 97 + r.nextInt(16)));
+      pack('h.7z', ['-m0=ppmd']);
       final c = await Unpack.look(at('h.7z'));
       final all = app.unpack(at('h.7z'), out.path, c);
       final job = app.jobs.last;
-      while (job.progress.bytes == 0 && job.active) {
-        await Future<void>.delayed(const Duration(milliseconds: 5));
-      }
-      expect(job.state, JobState.running);
-      job.pause();
+      final paused = Completer<void>();
+      app.addListener(() {
+        if (paused.isCompleted || job.progress.bytes == 0) return;
+        job.pause();
+        paused.complete();
+      });
+      await Future.any([paused.future, all]);
+      expect(job.state, JobState.paused);
       await Future<void>.delayed(const Duration(milliseconds: 300));
       final held = job.progress.bytes;
       await Future<void>.delayed(const Duration(milliseconds: 700));
