@@ -29,6 +29,16 @@ enum SortKey { name, size, modified, type }
 
 late AppState app;
 
+const folderType = '/';
+
+/// What the list is filtered by: the extension, [folderType], or nothing for a
+/// file without one. The dot in "Minutes 8 Jun. 65" starts no extension.
+String fileType(Entry e) {
+  if (e.isDir) return folderType;
+  final x = e.ext;
+  return x.length > 12 || x.contains(' ') ? '' : x;
+}
+
 /// One side of a tab: a folder being looked at.
 class Pane extends ChangeNotifier {
   Pane(this.conn, this.path);
@@ -41,6 +51,13 @@ class Pane extends ChangeNotifier {
   bool loading = false;
   String? error;
   String filter = '';
+
+  /// The only type of file shown (see [fileType]); null shows all.
+  String? type;
+
+  /// The types in this folder and how many there are of each: folders first,
+  /// then the most common, and files without a type last.
+  List<(String, int)> types = [];
   final selected = <String>{};
   int cursor = -1;
   int _anchor = -1;
@@ -72,6 +89,8 @@ class Pane extends ChangeNotifier {
     path = to;
     if (moved) {
       filter = '';
+      type = null;
+      types = [];
       selected.clear();
       cursor = _anchor = -1;
       _all = entries = [];
@@ -135,6 +154,7 @@ class Pane extends ChangeNotifier {
     } catch (e) {
       if (id != _load) return;
       _all = entries = [];
+      types = [];
       error = describeError(e);
     }
     loading = false;
@@ -174,6 +194,19 @@ class Pane extends ChangeNotifier {
       for (final e in _all)
         if ((app.showHidden || !e.hidden) && !e.name.endsWith('.ingunpart') && (f.isEmpty || e.name.toLowerCase().contains(f))) e
     ];
+    final count = <String, int>{};
+    for (final e in out) {
+      final t = fileType(e);
+      count[t] = (count[t] ?? 0) + 1;
+    }
+    types = [for (final x in count.entries) (x.key, x.value)]..sort((a, b) {
+        if (a.$1 == folderType || b.$1 == folderType) return a.$1 == folderType ? -1 : 1;
+        if (a.$1.isEmpty || b.$1.isEmpty) return a.$1.isEmpty ? 1 : -1;
+        return a.$2 != b.$2 ? b.$2.compareTo(a.$2) : a.$1.compareTo(b.$1);
+      });
+    // The last file of the chosen type is gone: nothing would be left to see.
+    if (!count.containsKey(type)) type = null;
+    if (type != null) out.removeWhere((e) => fileType(e) != type);
     final dir = app.sortDesc ? -1 : 1;
     out.sort((a, b) {
       if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
@@ -213,7 +246,25 @@ class Pane extends ChangeNotifier {
     reapply();
   }
 
+  /// Shows one type of file only, or all with null.
+  void setType(String? t) {
+    if (t == type) return;
+    type = t;
+    _apply();
+    // Nothing out of sight may stay selected.
+    final shown = {for (final e in entries) e.path};
+    selected.removeWhere((s) => !shown.contains(s));
+    cursor = _anchor = -1;
+    if (scroll.hasClients) scroll.jumpTo(0);
+    notifyListeners();
+  }
+
   void selectPath(String path) {
+    // A new folder, for example, has to be seen also while only PDFs are shown.
+    if (type != null && !entries.any((e) => e.path == path) && _all.any((e) => e.path == path)) {
+      type = null;
+      _apply();
+    }
     final i = entries.indexWhere((e) => e.path == path);
     if (i >= 0) click(i);
   }

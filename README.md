@@ -11,6 +11,7 @@ A fast, clean file manager for Windows 10/11, macOS 12+ and Android 7+, built fr
 ## Features
 
 - GPU-drawn interface, light and dark, text size 80–160 % and bold text
+- Show only one type of file, chosen from those in the folder
 - Vertical tabs, workspaces, and two panes side by side (stacked on phones)
 - Instant search by file name while you type (`report 2026`, `*.pdf`)
 - Quick look with Space; resizable preview pane for PDF, Word, Excel, PowerPoint, OpenDocument, images, text, and whatever else the system can draw

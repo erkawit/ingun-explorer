@@ -25,6 +25,7 @@ import 'preview.dart';
 import 'share.dart';
 import 'unpack.dart';
 import 'theme.dart';
+import 'type_filter.dart';
 import 'keys.dart';
 
 final bool touchUi = Platform.isAndroid;
@@ -596,7 +597,7 @@ class PathBarState extends State<PathBar> {
     final parts = _parts();
     return SizedBox(
       height: touchUi ? 48 : 38,
-      child: Row(children: [
+      child: LayoutBuilder(builder: (context, box) => Row(children: [
         if (!touchUi) ...[
           const SizedBox(width: 4),
           nav(Icons.arrow_back, tr('back'), pane.canBack ? pane.back : null),
@@ -636,9 +637,10 @@ class PathBarState extends State<PathBar> {
                 ),
         ),
         if (pane.loading) const Padding(padding: EdgeInsets.symmetric(horizontal: 6), child: SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2))),
+        if (!pane.isHome && pane.types.isNotEmpty) TypeFilter(pane: pane, room: box.maxWidth),
         nav(Icons.refresh, tr('refresh'), pane.refresh),
         const SizedBox(width: 2),
-      ]),
+      ])),
     );
   }
 
