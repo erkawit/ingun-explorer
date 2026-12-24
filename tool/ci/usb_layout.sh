@@ -22,7 +22,7 @@ halt
 G
 grub-mkstandalone -O x86_64-efi -o iso/efi/boot/bootx64.efi boot/grub/grub.cfg=grub.cfg
 for i in $(seq 40); do head -c $((RANDOM * 24 + 1)) /dev/urandom > "src/a/file $i"; done
-cp -r /usr/share/doc/bash src/b
+cp "$R"/lib/core/*.dart src/b
 wimcapture src iso/sources/install.wim One --compress=LZX > /dev/null
 wimappend src/b iso/sources/install.wim Two > /dev/null
 echo STARTED-FROM-USB > iso/hello.txt; echo boot > iso/sources/boot.wim; : > iso/boot/empty.dat; echo x > "iso/sources/A long folder name/ไฟล์ ทดสอบ.txt"
