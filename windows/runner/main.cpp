@@ -30,9 +30,13 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       GetCommandLineArguments();
   if (command_line_arguments.size() == 1) {
     std::string& only = command_line_arguments[0];
-    // The uninstaller asks for "off", the tests for both.
+    // For scripts and tests.
     if (only == "--default-off" || only == "--default-on") {
       return SetDefault(only == "--default-on") ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+    if (only == "--give-back") {
+      GiveBack();
+      return EXIT_SUCCESS;
     }
     if (only == "--dialog-off" || only == "--dialog-on") {
       return SetDialog(only == "--dialog-on") ? EXIT_SUCCESS : EXIT_FAILURE;

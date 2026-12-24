@@ -81,6 +81,7 @@ foreach ($b in @(
     Start-Sleep 2; Shot "dialog-$($b.n)"
     # The window starts where the browser wants; the whole path is always right.
     [Windows.Forms.Clipboard]::SetText("$dir\report.txt"); Keys '^v' 1; Keys '{ENTER}' 3
+    # The program is in front again.
     $title = [Ui]::Front()
     if ($title -like 'GOT report.txt5*') { "$($b.n): $title" } else { Bad "$($b.n): title is '$title'" }
   }

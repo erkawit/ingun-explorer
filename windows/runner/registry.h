@@ -8,12 +8,12 @@
 
 // Text values of this user's part of the registry.
 
-inline std::optional<std::wstring> ReadText(const std::wstring& key, const wchar_t* name) {
+inline std::optional<std::wstring> ReadText(const std::wstring& key, const wchar_t* name, HKEY root = HKEY_CURRENT_USER) {
   DWORD bytes = 0;
-  if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), name, RRF_RT_REG_SZ, nullptr, nullptr, &bytes) != ERROR_SUCCESS) return std::nullopt;
+  if (RegGetValueW(root, key.c_str(), name, RRF_RT_REG_SZ, nullptr, nullptr, &bytes) != ERROR_SUCCESS) return std::nullopt;
   std::wstring s(bytes / sizeof(wchar_t) + 1, 0);
   bytes = static_cast<DWORD>(s.size() * sizeof(wchar_t));
-  if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), name, RRF_RT_REG_SZ, nullptr, s.data(), &bytes) != ERROR_SUCCESS) return std::nullopt;
+  if (RegGetValueW(root, key.c_str(), name, RRF_RT_REG_SZ, nullptr, s.data(), &bytes) != ERROR_SUCCESS) return std::nullopt;
   s.resize(wcsnlen(s.data(), s.size()));
   return s;
 }
@@ -24,6 +24,27 @@ inline bool WriteText(const std::wstring& key, const wchar_t* name, const std::w
 }
 
 inline void RemoveText(const std::wstring& key, const wchar_t* name) { RegDeleteKeyValueW(HKEY_CURRENT_USER, key.c_str(), name); }
+
+// Runs [work] for everyone who is signed in, as far as this program may. An
+// uninstaller for all users runs as an administrator, who can be someone else
+// than the person whose folders and dialogs have to be given back.
+template <class F>
+void ForEveryone(F work) {
+  work();
+  wchar_t sid[200];
+  for (DWORD i = 0; RegEnumKeyW(HKEY_USERS, i, sid, 200) == ERROR_SUCCESS; i++) {
+    // People, not the system's own accounts, nor the "_Classes" beside each.
+    if (wcsncmp(sid, L"S-1-5-21-", 9) != 0 && wcsncmp(sid, L"S-1-12-1-", 9) != 0) continue;
+    if (wcschr(sid, L'_')) continue;
+    HKEY other = nullptr;
+    if (RegOpenKeyExW(HKEY_USERS, sid, 0, KEY_ALL_ACCESS, &other) != ERROR_SUCCESS) continue;
+    if (RegOverridePredefKey(HKEY_CURRENT_USER, other) == ERROR_SUCCESS) {
+      work();
+      RegOverridePredefKey(HKEY_CURRENT_USER, nullptr);
+    }
+    RegCloseKey(other);
+  }
+}
 
 // Where this program is.
 inline std::wstring OwnPath() {

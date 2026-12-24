@@ -6,6 +6,7 @@
 
 #include <optional>
 
+#include "dialog_switch.h"
 #include "registry.h"
 
 namespace {
@@ -62,6 +63,21 @@ void TurnOff() {
   SHDeleteEmptyKeyW(HKEY_CURRENT_USER, L"Software\\IngUn Explorer");
 }
 
+// Whether two paths name one folder, however they are written.
+bool SameFolder(const std::wstring& a, const std::wstring& b) {
+  BY_HANDLE_FILE_INFORMATION info[2] = {};
+  const std::wstring* paths[] = {&a, &b};
+  for (int i = 0; i < 2; i++) {
+    HANDLE h = CreateFileW(paths[i]->c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    const BOOL ok = GetFileInformationByHandle(h, &info[i]);
+    CloseHandle(h);
+    if (!ok) return false;
+  }
+  return info[0].dwVolumeSerialNumber == info[1].dwVolumeSerialNumber && info[0].nFileIndexHigh == info[1].nFileIndexHigh &&
+         info[0].nFileIndexLow == info[1].nFileIndexLow;
+}
+
 BOOL CALLBACK FindTaker(HWND h, LPARAM out) {
   if (!GetPropW(h, kTakesPaths)) return TRUE;
   *reinterpret_cast<HWND*>(out) = h;
@@ -71,11 +87,14 @@ BOOL CALLBACK FindTaker(HWND h, LPARAM out) {
 }  // namespace
 
 bool DefaultAvailable() {
-  auto dir = ReadText(kUninstall, L"InstallLocation");
-  if (!dir || dir->empty()) return false;
-  if (dir->back() != L'\\') *dir += L'\\';
   const std::wstring exe = OwnPath();
-  return _wcsicmp(dir->c_str(), exe.substr(0, exe.rfind(L'\\') + 1).c_str()) == 0;
+  const std::wstring own = exe.substr(0, exe.rfind(L'\\'));
+  // Installed for this person, or for everyone on the computer.
+  for (HKEY root : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) {
+    const auto dir = ReadText(kUninstall, L"InstallLocation", root);
+    if (dir && !dir->empty() && SameFolder(*dir, own)) return true;
+  }
+  return false;
 }
 
 bool DefaultIsOn() { return ReadText(ShellKey(L"Directory"), nullptr).value_or(L"") == kVerb; }
@@ -87,6 +106,13 @@ bool SetDefault(bool on) {
   if (!on || !ok) TurnOff();
   SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
   return ok;
+}
+
+void GiveBack() {
+  ForEveryone([] {
+    SetDefault(false);
+    SetDialog(false);
+  });
 }
 
 bool HandToOpenWindow(const std::string& path) {

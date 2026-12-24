@@ -24,6 +24,9 @@ jobs:
           Start-Process dist\IngUn-Explorer-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
       - shell: pwsh
         run: tool\ci\windows_dialog.ps1
+      - shell: pwsh
+        if: always()
+        run: tool\ci\windows_default.ps1
       - if: always()
         shell: bash
         run: |

@@ -45,3 +45,14 @@ if (Test-Path $dialog) { Fail 'The file dialog was left behind' }
 Start-Process 'C:\Demo'; Start-Sleep 6; Shot '8-default-uninstalled'
 "After uninstalling, in front: $([Ui]::Front())"
 if ([Ui]::Front() -notlike '*Demo*') { Fail 'The folder did not open in File Explorer' }
+
+# The same for a copy that is installed for everyone on the computer.
+$dir = "$env:ProgramFiles\IngUn Explorer"; $exe = "$dir\IngUnExplorer.exe"
+Start-Process dist\IngUn-Explorer-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /ALLUSERS' -Wait
+if (-not (Test-Path $exe)) { Fail 'Not installed for everyone' }
+Switch-Default on
+if ("$(Shells)" -ne 'IngUnExplorer IngUnExplorer') { Fail "Not the default when installed for everyone: $(Shells)" }
+Start-Process $exe; Start-Sleep 8; Shot '8-everyone'; Get-Process IngUnExplorer | Stop-Process
+Start-Process "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+for ($i = 0; (Test-Path $exe) -and $i -lt 30; $i++) { Start-Sleep 1 }
+if (Shells) { Fail "Left behind by the copy for everyone: $(Shells)" }

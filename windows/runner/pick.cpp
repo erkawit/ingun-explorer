@@ -119,8 +119,10 @@ void PickEnd(HWND window) {
     RegSetKeyValueW(HKEY_CURRENT_USER, kSettings, L"Height", REG_DWORD, &h, sizeof(h));
   }
   // Before this window is gone, or Windows would bring some other one forward.
-  if (Field("block") == "1") {
-    if (HWND owner = Owner()) EnableWindow(owner, TRUE);
+  if (HWND owner = Owner()) {
+    if (Field("block") == "1") EnableWindow(owner, TRUE);
+    // Also where the program itself keeps its window disabled a moment longer.
+    if (GetForegroundWindow() == window) SetForegroundWindow(owner);
   }
   if (!g_answered) PickSend("cancel\n");
 }

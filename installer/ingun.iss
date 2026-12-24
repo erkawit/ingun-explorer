@@ -55,9 +55,8 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""I
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""IngUn Explorer"" program=""{app}\IngUnExplorer.exe"""; Flags: runhidden; RunOnceId: "Firewall"; Check: IsAdminInstallMode
 
 [UninstallRun]
-; Folders must open in File Explorer again.
-Filename: "{app}\IngUnExplorer.exe"; Parameters: "--default-off"; Flags: runhidden waituntilterminated; RunOnceId: "DefaultOff"
-Filename: "{app}\IngUnExplorer.exe"; Parameters: "--dialog-off"; Flags: runhidden waituntilterminated; RunOnceId: "DialogOff"
+; Folders must open in File Explorer again, and programs get Windows' file dialogs.
+Filename: "{app}\IngUnExplorer.exe"; Parameters: "--give-back"; Flags: runhidden waituntilterminated; RunOnceId: "GiveBack"
 
 [Code]
 const
