@@ -52,8 +52,9 @@ void main() {
     return Entry(f.path, name, false, b.length, 0);
   }
 
-  Future<void> settle(WidgetTester t) async {
-    for (var i = 0; i < 25; i++) {
+  /// Waits a moment, or as long as it takes until something is [there].
+  Future<void> settle(WidgetTester t, [bool Function()? there]) async {
+    for (var i = 0; there == null ? i < 25 : i < 1000 && !there(); i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
       await t.pump(const Duration(milliseconds: 50));
     }
@@ -67,6 +68,7 @@ void main() {
         theme: buildTheme(Brightness.light),
         home: Builder(builder: (c) => Scaffold(body: TextButton(onPressed: () => f(c), child: const Text('go'))))));
     await t.tap(find.text('go'));
+    await settle(t, () => find.byType(AlertDialog).evaluate().isNotEmpty);
     await settle(t);
   }
 
@@ -139,7 +141,7 @@ void main() {
     // Enter still means no.
     expect(calls.where((c) => c.method == 'writeImage'), isEmpty);
     await t.tap(find.byType(FilledButton));
-    await settle(t);
+    await settle(t, () => find.text(tb('doneDrive', ['SanDisk Ultra'])).evaluate().isNotEmpty);
     final a = calls.singleWhere((c) => c.method == 'writeImage').arguments as Map;
     expect([a['device'], a['id'], a['path'], a['check']], ['1', 'SanDisk Ultra|32000000000', e.path, true]);
     expect(find.text(tb('doneDrive', ['SanDisk Ultra'])), findsOneWidget);
@@ -179,7 +181,7 @@ void main() {
     await t.tap(find.text(tb('driveSure', ['Stick'])));
     await wait(t, 6);
     await t.tap(find.byType(FilledButton));
-    await settle(t);
+    await settle(t, () => find.text(tb('startHint')).evaluate().isNotEmpty);
     final a = calls.singleWhere((c) => c.method == 'writeImage').arguments as Map;
     expect([a['path'], p.basename(a['layout'] as String)], [e.path, 'files.map']);
     expect(File(a['layout'] as String).existsSync(), isFalse, reason: 'it is cleared away');
@@ -197,7 +199,7 @@ void main() {
     await t.tap(find.text(tb('driveSure', ['Stick'])));
     await wait(t, 6);
     await t.tap(find.byType(FilledButton));
-    await settle(t);
+    await settle(t, () => calls.any((c) => c.method == 'writeImage'));
     expect(app.burning, isNotNull);
     await messenger.handlePlatformMessage('ingun/native',
         const StandardMethodCodec().encodeMethodCall(const MethodCall('burnProgress', {'phase': 'write', 'part': 0.42})), (_) {});
@@ -209,7 +211,7 @@ void main() {
     app.burning!.cancel();
     expect(calls.last.method, 'burnCancel');
     end.complete({'state': 'cancelled', 'why': ''});
-    await settle(t);
+    await settle(t, () => find.text(tb('emptyDrive')).evaluate().isNotEmpty);
     expect(find.text(tb('emptyDrive')), findsOneWidget);
     expect(app.burning, isNull);
   });
@@ -223,7 +225,7 @@ void main() {
     expect(find.text(tb('contents', ['1', '4.9 KB'])), findsOneWidget);
     expect(find.text(tb('eraseWarn')), findsNothing);
     await t.tap(find.text(tb('start')));
-    await settle(t);
+    await settle(t, () => find.textContaining('No power').evaluate().isNotEmpty);
     final a = calls.singleWhere((c) => c.method == 'burnFiles').arguments as Map;
     expect([a['paths'], a['name'], a['erase'], a['big']], [[d.path], 'Holiday photos i', false, false]);
     expect(find.textContaining('No power'), findsOneWidget);
@@ -245,7 +247,7 @@ void main() {
     expect(button(t).onPressed, isNull);
     await wait(t, 6);
     await t.tap(find.byType(FilledButton));
-    await settle(t);
+    await settle(t, () => find.text(tb('doneDisc')).evaluate().isNotEmpty);
     expect((calls.singleWhere((c) => c.method == 'burnImage').arguments as Map)['erase'], isTrue);
     expect(find.text(tb('doneDisc')), findsOneWidget);
   });
