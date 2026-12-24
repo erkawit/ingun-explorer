@@ -18,7 +18,12 @@ function Plain($line) {
 function Pickers { @(Get-CimInstance Win32_Process -Filter "Name='IngUnExplorer.exe'" | Where-Object { $_.CommandLine -like '*--pick*' }) }
 function Wait-For($what, $seconds = 30) { $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.Elapsed.TotalSeconds -lt $seconds) { if (& $what) { return $true }; Start-Sleep -Milliseconds 100 }; $false }
 function Shown { $front = [Ui]::FrontProcess(); @(Pickers | Where-Object { $_.ProcessId -eq $front }).Count -gt 0 }
-function Tidy { Pickers | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 1; Remove-Item $out -ErrorAction SilentlyContinue }
+# A message of Windows itself came up on one build machine and kept the front for
+# minutes: no window that opened then could get there.
+$k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications'
+New-Item $k -Force | Out-Null; Set-ItemProperty $k ToastEnabled 0 -Type DWord
+Get-Service WpnUserService* | Restart-Service -Force -ErrorAction SilentlyContinue
+function Tidy { if ([Ui]::Front() -eq 'New notification') { 'A message of Windows is in front'; Shot "dialog-message-$n"; [Ui]::Click(120, 744) }; Pickers | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 1; Remove-Item $out -ErrorAction SilentlyContinue }
 
 "UAC: $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System).EnableLUA)"
 "Portable copy: $((Start-Process build\windows\x64\runner\Release\IngUnExplorer.exe '--dialog-on' -Wait -PassThru).ExitCode) (must refuse)"
