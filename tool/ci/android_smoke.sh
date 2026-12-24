@@ -26,6 +26,10 @@ adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
 adb shell am force-stop $P
 adb shell am start -W -n $P/.MainActivity; shot 2-home 8
 tap ดาวน์โหลด; shot 3-files
+# One type of file only, and back to all.
+tap ทั้งหมด; shot 3-type-menu; tap PDF; shot 3-type-pdf
+tap --see 'Report 1.pdf'; ! python3 tool/ci/tap.py --see cover.png 2> /dev/null
+tap PDF; tap ทั้งหมด; tap --see cover.png
 tap --hold 'Report 1.pdf'; shot 4-selected
 tap คัดลอก; tap วาง; sleep 3
 has 'Report 1 (2).pdf'

@@ -1,3 +1,7 @@
+# Next version
+
+- **Filter a folder by file type:** buttons at the top right of the folder show all files, or only one type of those that are in it, with how many there are of each. On a phone and in a narrow window it is one menu.
+
 # IngUn Explorer 1.3.1
 
 - **Install apps from their APK files on Android:** opening an APK did nothing. Now Android's installer appears. The first time, Android asks you to allow installs from IngUn Explorer.
