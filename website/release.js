@@ -6,9 +6,10 @@ window.RELEASE = {
   repo: "https://github.com/erkawit/ingun-explorer",
   version: "1.4.0",
   sums: "https://github.com/erkawit/ingun-explorer/releases/download/v1.4.0/SHA256SUMS.txt",
-  windows: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.4.0/IngUn-Explorer-Setup.exe", portable: "https://github.com/erkawit/ingun-explorer/releases/download/v1.4.0/IngUn-Explorer-Portable.zip", size: "WIN SIZE", requires: "Windows 10 (1809)+ 64-bit" },
-  mac: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.4.0/IngUn-Explorer.dmg", pkg: "https://github.com/erkawit/ingun-explorer/releases/download/v1.4.0/IngUn-Explorer.pkg", size: "MAC SIZE", requires: "macOS 12+, Apple silicon / Intel" },
-  android: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.4.0/IngUn-Explorer.apk", size: "APK SIZE", requires: "Android 7+" },
+  windows: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.4.0/IngUn-Explorer-Setup.exe", portable: "https://github.com/erkawit/ingun-explorer/releases/download/v1.4.0/IngUn-Explorer-Portable.zip", size: "14.0 MB", requires: "Windows 10 (1809)+ 64-bit" },
+  // This version's Mac files are not up yet. When they are: v1.4.0 in both links, the new size, and no "version" here.
+  mac: { version: "1.3.1", url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.3.1/IngUn-Explorer.dmg", pkg: "https://github.com/erkawit/ingun-explorer/releases/download/v1.3.1/IngUn-Explorer.pkg", size: "24.4 MB", requires: "macOS 12+, Apple silicon / Intel" },
+  android: { url: "https://github.com/erkawit/ingun-explorer/releases/download/v1.4.0/IngUn-Explorer.apk", size: "35.3 MB", requires: "Android 7+" },
   // [Thai, English, Windows, Mac, Android]: true, false or "untested" (built, not tried on a real device).
   features: [
     ["เปิดสองแผงในหน้าต่างเดียว", "Two panes in one window", true, true, true],

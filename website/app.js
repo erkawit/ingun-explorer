@@ -147,7 +147,7 @@ const render = () => {
     if (R.android.url) button("herodl", "android", L("ดาวน์โหลดสำหรับ Android", "Download for Android"));
   } else button("herodl", "windows");
   button("dw", "windows", L("ดาวน์โหลดสำหรับ Windows", "Download for Windows")); button("dm", "mac", L("ดาวน์โหลดสำหรับ Mac", "Download for Mac")); button("da", "android", L("ดาวน์โหลดสำหรับ Android", "Download for Android"));
-  const meta = p => [R.published && L("รุ่น ", "Version ") + R.version, p.size, p.requires].filter(Boolean).join(", ");
+  const meta = p => [R.published && L("รุ่น ", "Version ") + (p.version || R.version), p.size, p.requires].filter(Boolean).join(", ") + (p.version ? L(` (รุ่น ${R.version} กำลังตามมา)`, ` (${R.version} is on its way)`) : "");
   $("mw").textContent = meta(R.windows); $("mm").textContent = meta(R.mac); $("ma").textContent = meta(R.android);
   $("zip").hidden = !R.windows.portable; if (R.windows.portable) $("zip").firstElementChild.href = R.windows.portable;
   $("pkg").hidden = !R.mac.pkg; if (R.mac.pkg) $("pkg").firstElementChild.href = R.mac.pkg;
