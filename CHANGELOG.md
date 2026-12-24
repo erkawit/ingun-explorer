@@ -4,6 +4,7 @@
 - **Burn CDs and DVDs (Windows and Mac):** right-click files and folders, or an image (.iso, .img), and burn them. Rewritable discs can be erased first, and the result is checked. Android cannot write discs.
 - **Write an image to a USB drive or memory card (Windows, Mac and Android):** the image replaces the whole drive, for example to install Linux. Only external drives are offered, none is chosen beforehand, and the app lists what would be lost, waits five seconds and needs a tick. Windows and Mac then ask for an administrator, Android for permission. Every byte is read back and compared.
 - **Make a USB drive that installs Windows (Windows, Mac and Android):** choose the .iso from Microsoft and the same menu item. The app puts its files on a FAT32 drive and splits an install.wim over 4 GB, as Microsoft describes. The drive starts computers with UEFI, with Secure Boot on; old computers without UEFI are told so on the screen.
+- **Unpack archives on Android, without another app:** tap a ZIP, RAR, 7z, TAR, GZ, XZ, BZ2, ZST, ISO, CAB, LZH or similar file to see what is inside, then unpack it beside itself. Passwords, archives in several parts and names in the old Thai code page work too. It can be paused, cancelled and undone, and a damaged archive leaves nothing half done. "Extract" in the menu does several at once, also on a server.
 
 # IngUn Explorer 1.3.1
 

@@ -48,7 +48,26 @@ has 'Report 1.zip'
 tap แชร์; tap แอพอื่น; shot 5-share-apps 4
 adb shell dumpsys activity activities | grep -m1 -iE 'topResumedActivity.*(chooser|resolver)'
 adb shell input keyevent BACK; sleep 1
-adb shell rm "'$D/Report 1.zip'"; sleep 3
+# Unpacking it again, without another app: a tap shows what is inside.
+# It is still selected from before, and a tap would only change that.
+tap ยกเลิก; tap 'Report 1.zip'; tap --see 'แตกไฟล์ Report 1.zip'; shot 15-unpack
+tap --last แตกไฟล์; sleep 3
+has 'Report 1 (2).pdf'
+adb shell rm "'$D/Report 1.zip'" "'$D/Report 1 (2).pdf'"; sleep 3
+# Names in the old Thai code page, and a RAR with a password.
+python3 tool/ci/old_zip.py old.zip
+adb push old.zip $D/old.zip; adb push test/data/archives/rar5-psw.rar $D/secret.rar; sleep 3
+tap old.zip; tap --see 'รายงาน/รายงาน1.txt'; shot 15-unpack-thai; tap --last แตกไฟล์; sleep 3
+adb shell ls $D/รายงาน | grep -qxF 'รายงาน1.txt'
+tap secret.rar; adb shell input text wrong; adb shell input keyevent ENTER; sleep 4
+tap --see 'รหัสผ่านไม่ถูกต้อง'; shot 15-unpack-password
+for i in 1 2 3 4 5; do adb shell input keyevent DEL; done
+adb shell input text password; adb shell input keyevent ENTER; sleep 4
+adb shell ls $D/secret | grep -qxF stest1.txt
+shot 15-unpacked
+tap --end old.zip; tap --see 'แตกไฟล์'; shot 15-unpack-menu; adb shell input keyevent BACK; sleep 1; tap ยกเลิก
+! adb shell "ls -a $D" | grep ingunpart
+adb shell rm -r $D/old.zip $D/secret.rar $D/secret $D/รายงาน; sleep 3
 # An unselected file dragged onto a folder.
 tap --drag 'Report 2.pdf' Box; tap ย้ายมาที่นี่; sleep 2
 adb shell ls $D/Box | grep -qxF 'Report 2.pdf'

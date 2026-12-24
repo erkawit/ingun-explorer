@@ -9,6 +9,9 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    // 7-Zip, which unpacks archives; see tool/build_7zip.sh.
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("7zip").get().asFile)
+
     // Packed native code halves the download; phones unpack it when they install.
     packaging { jniLibs { useLegacyPackaging = true } }
 
@@ -44,6 +47,16 @@ kotlin {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
+
+val sevenZip = tasks.register<Exec>("sevenZip") {
+    val tool = rootProject.file("../tool")
+    val out = layout.buildDirectory.dir("7zip")
+    inputs.files(File(tool, "build_7zip.sh"), File(tool, "7zip.patch"))
+    outputs.dir(out)
+    environment("ANDROID_NDK", android.ndkDirectory.path)
+    commandLine("bash", File(tool, "build_7zip.sh").path, "android", out.get().asFile.path)
+}
+tasks.named("preBuild") { dependsOn(sevenZip) }
 
 flutter {
     source = "../.."

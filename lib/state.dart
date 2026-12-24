@@ -17,6 +17,7 @@ import 'core/rename.dart';
 import 'core/search.dart';
 import 'core/transfer.dart';
 import 'core/trash.dart';
+import 'core/unpack.dart';
 import 'core/vfs.dart';
 import 'cloudshare.dart';
 import 'core/lan_names.dart';
@@ -400,6 +401,9 @@ class AppState extends ChangeNotifier {
     app = a;
     await a._read();
     await a.loadPlaces();
+    Unpack.program = await Native.sevenZip();
+    Unpack.decode = (names) => Native.decodeNames(names, a.lang);
+    if (Unpack.supported) unawaited(a._waste.clear().catchError((Object e) => debugPrint('unpacking: $e')));
     if (a.workspaces.isEmpty) a.workspaces.add(Workspace('IngUn', [a.freshTab()]));
     return a;
   }
@@ -922,6 +926,29 @@ class AppState extends ChangeNotifier {
     return r;
   }
 
+  late final _waste = UnpackWaste(dataDir);
+
+  /// Unpacks an archive on this device into the folder [into]. Shown and
+  /// queued like a copy; what went wrong is in the job and is left to the caller.
+  Future<UnpackJob> unpack(String archive, String into, Contents contents, {String password = '', bool ownFolder = true}) async {
+    final job = UnpackJob(archive, into, contents, password: password, ownFolder: ownFolder, keepWaste: _waste.keep);
+    jobs.add(job);
+    job.onChange = () {
+      notifyListeners();
+      notice();
+    };
+    notifyListeners();
+    _pump();
+    final r = await job.done.future;
+    _pump();
+    for (final (_, b) in r.pairs) {
+      search.added(b, FileSystemEntity.isDirectorySync(b));
+    }
+    refreshWhere(null, {into});
+    if (r.pairs.isNotEmpty) _recordNew(job.title, r.pairs);
+    return job;
+  }
+
   void _pump() {
     var running = jobs.where((j) => j.state == JobState.running || j.state == JobState.paused).length;
     for (final j in jobs.where((j) => j.state == JobState.queued).toList()) {
@@ -994,20 +1021,21 @@ class AppState extends ChangeNotifier {
   Future<void> undo() => _history(_undo, _redo, (u) => u.undo(), tr('undo'));
   Future<void> redo() => _history(_redo, _undo, (u) => u.redo(), tr('redo'));
 
+  void _recordNew(String label, List<(String, String)> pairs) {
+    var binned = <Trashed>[];
+    _record(Undoable(label, () async {
+      binned = await Trash.put([for (final x in pairs) x.$2]);
+    }, () async {
+      for (final t in binned) {
+        await Trash.restore(t);
+      }
+    }));
+  }
+
   void _recordTransfer(List<(String, String)> pairs, ConnSpec? from, ConnSpec? to, bool move) {
     // Copies on a server are left to the person: deleting there is final.
     if (to != null || from != null) return;
-    if (!move) {
-      var binned = <Trashed>[];
-      _record(Undoable('${tr('copy')} (${pairs.length})', () async {
-        binned = await Trash.put([for (final x in pairs) x.$2]);
-      }, () async {
-        for (final t in binned) {
-          await Trash.restore(t);
-        }
-      }));
-      return;
-    }
+    if (!move) return _recordNew('${tr('copy')} (${pairs.length})', pairs);
     Future<void> shift(List<(String, String)> list) async {
       final groups = <String, List<(Entry, String)>>{};
       for (final (a, b) in list) {

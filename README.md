@@ -76,4 +76,6 @@ The build leaves the APK unsigned; `tool/sign_apk.sh` signs it with the key in `
 
 Installed apps look for the newest release and offer it once its files and `SHA256SUMS.txt` are attached. What they show as new comes from `CHANGELOG.<language>.md` at the release's tag, or `CHANGELOG.md`, under the heading `# IngUn Explorer 1.0.0`. The version code in `pubspec.yaml` must rise with every release. A pre-release tagged like `v1.0.0-test.2` is offered only to test builds; set `testBuild` in `lib/ui/sheets.dart` to the same number.
 
+The Android app unpacks archives with [7-Zip](https://github.com/ip7z/7zip) (LGPL, with the unRAR restriction: its code may not be used to make a RAR archiver). `tool/build_7zip.sh` builds it from source, as part of `flutter build apk`.
+
 `third_party/smb_connect` is a lightly changed copy of [smb_connect](https://github.com/vadia/smb_connect) (Apache-2.0).
