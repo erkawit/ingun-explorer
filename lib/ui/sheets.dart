@@ -16,6 +16,7 @@ import '../core/trash.dart';
 import '../core/update.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
+import '../pick/text.dart';
 import '../state.dart';
 import 'delete.dart';
 import 'delete_text.dart';
@@ -96,7 +97,14 @@ Future<void> showSettings(BuildContext context) => _panel(
             SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('hiddenFiles')), value: app.showHidden, onChanged: (v) => app.setView(() => app.showHidden = v)),
             if (Platform.isWindows || Platform.isMacOS)
               SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('markForeign')), value: app.markForeign, onChanged: (v) => app.change(() => app.markForeign = v)),
-            const _DefaultSwitch(),
+            _SystemSwitch(
+                title: tr('defaultApp'),
+                hint: tr(Platform.isWindows ? 'defaultWindows' : Platform.isMacOS ? 'defaultMac' : 'defaultAndroid'),
+                failed: tr('defaultFailed'),
+                read: Native.isDefault,
+                write: Native.setDefault),
+            if (Platform.isWindows)
+              _SystemSwitch(title: tk('setting'), hint: tk('settingHint'), failed: tk('settingFailed'), read: Native.isDialog, write: Native.setDialog),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(td('log')),
@@ -119,17 +127,22 @@ Future<void> showSettings(BuildContext context) => _panel(
       ),
     );
 
-/// Opening folders in this app everywhere. The system holds the answer, not our
-/// own settings, since other programs can change it too.
-class _DefaultSwitch extends StatefulWidget {
-  const _DefaultSwitch();
+/// Something this app does in the system's place. The system holds the answer,
+/// not our own settings, since other programs can change it too.
+class _SystemSwitch extends StatefulWidget {
+  const _SystemSwitch({required this.title, required this.hint, required this.failed, required this.read, required this.write});
+  final String title, hint, failed;
+
+  /// Null where it can't be chosen, such as in a portable copy.
+  final Future<bool?> Function() read;
+  final Future<bool> Function(bool) write;
   @override
-  State<_DefaultSwitch> createState() => _DefaultSwitchState();
+  State<_SystemSwitch> createState() => _SystemSwitchState();
 }
 
-class _DefaultSwitchState extends State<_DefaultSwitch> {
+class _SystemSwitchState extends State<_SystemSwitch> {
   bool? _on;
-  bool _known = false;
+  bool _known = false, _busy = false;
 
   @override
   void initState() {
@@ -138,16 +151,18 @@ class _DefaultSwitchState extends State<_DefaultSwitch> {
   }
 
   Future<void> _read() async {
-    final v = await Native.isDefault();
+    final v = await widget.read();
     if (!mounted) return;
     setState(() {
       _on = v;
       _known = true;
+      _busy = false;
     });
   }
 
   Future<void> _set(bool v) async {
-    if (!await Native.setDefault(v)) app.say(tr('defaultFailed'));
+    setState(() => _busy = true);
+    if (!await widget.write(v)) app.say(widget.failed);
     await _read();
   }
 
@@ -156,10 +171,10 @@ class _DefaultSwitchState extends State<_DefaultSwitch> {
       ? const SizedBox()
       : SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text(tr('defaultApp')),
-          subtitle: Text(tr(_on == null ? 'defaultPortable' : Platform.isWindows ? 'defaultWindows' : Platform.isMacOS ? 'defaultMac' : 'defaultAndroid')),
+          title: Text(widget.title),
+          subtitle: Text(_on == null ? tr('defaultPortable') : widget.hint),
           value: _on ?? false,
-          onChanged: _on == null ? null : _set);
+          onChanged: _on == null || _busy ? null : _set);
 }
 
 Future<void> showTransfers(BuildContext context) => _panel(

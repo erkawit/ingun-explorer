@@ -6,6 +6,8 @@
 
 #include <optional>
 
+#include "registry.h"
+
 namespace {
 
 constexpr wchar_t kVerb[] = L"IngUnExplorer";
@@ -17,62 +19,39 @@ constexpr wchar_t kUninstall[] =
 std::wstring ShellKey(const wchar_t* kind) { return std::wstring(L"Software\\Classes\\") + kind + L"\\shell"; }
 std::wstring WinECommand() { return std::wstring(kWinE) + L"\\shell\\opennewwindow\\command"; }
 
-std::optional<std::wstring> Read(const std::wstring& key, const wchar_t* name) {
-  DWORD bytes = 0;
-  if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), name, RRF_RT_REG_SZ, nullptr, nullptr, &bytes) != ERROR_SUCCESS) return std::nullopt;
-  std::wstring s(bytes / sizeof(wchar_t) + 1, 0);
-  bytes = static_cast<DWORD>(s.size() * sizeof(wchar_t));
-  if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), name, RRF_RT_REG_SZ, nullptr, s.data(), &bytes) != ERROR_SUCCESS) return std::nullopt;
-  s.resize(wcsnlen(s.data(), s.size()));
-  return s;
-}
-
-bool Write(const std::wstring& key, const wchar_t* name, const std::wstring& value) {
-  return RegSetKeyValueW(HKEY_CURRENT_USER, key.c_str(), name, REG_SZ, value.c_str(),
-                         static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
-}
-
-void Remove(const std::wstring& key, const wchar_t* name) { RegDeleteKeyValueW(HKEY_CURRENT_USER, key.c_str(), name); }
-
-std::wstring Exe() {
-  std::wstring s(32768, 0);
-  s.resize(GetModuleFileNameW(nullptr, s.data(), static_cast<DWORD>(s.size())));
-  return s;
-}
-
 // Whether a Win+E command is ours, wherever the program was at the time.
 bool Ours(const std::wstring& command) { return StrStrIW(command.c_str(), L"\\IngUnExplorer.exe\"") != nullptr; }
 
 bool TurnOn() {
-  const std::wstring exe = L"\"" + Exe() + L"\"";
+  const std::wstring exe = L"\"" + OwnPath() + L"\"";
   bool ok = true;
   for (const wchar_t* kind : {L"Directory", L"Drive"}) {
     const std::wstring shell = ShellKey(kind), verb = shell + L"\\" + kVerb;
-    auto before = Read(shell, nullptr);
-    if (before && !before->empty() && *before != kVerb) Write(kSaved, kind, *before);
+    auto before = ReadText(shell, nullptr);
+    if (before && !before->empty() && *before != kVerb) WriteText(kSaved, kind, *before);
     // The command first: a default that names nothing would open nothing.
-    ok = ok && Write(verb + L"\\command", nullptr, exe + L" \"%1\"") && Write(verb, L"MUIVerb", L"IngUn Explorer") &&
-         Write(verb, L"Icon", exe) && Write(shell, nullptr, kVerb);
+    ok = ok && WriteText(verb + L"\\command", nullptr, exe + L" \"%1\"") && WriteText(verb, L"MUIVerb", L"IngUn Explorer") &&
+         WriteText(verb, L"Icon", exe) && WriteText(shell, nullptr, kVerb);
   }
-  auto before = Read(WinECommand(), nullptr);
-  if (before && !before->empty() && !Ours(*before)) Write(kSaved, L"WinE", *before);
-  return ok && Write(WinECommand(), L"DelegateExecute", L"") && Write(WinECommand(), nullptr, exe + L" --home");
+  auto before = ReadText(WinECommand(), nullptr);
+  if (before && !before->empty() && !Ours(*before)) WriteText(kSaved, L"WinE", *before);
+  return ok && WriteText(WinECommand(), L"DelegateExecute", L"") && WriteText(WinECommand(), nullptr, exe + L" --home");
 }
 
 void TurnOff() {
   for (const wchar_t* kind : {L"Directory", L"Drive"}) {
     const std::wstring shell = ShellKey(kind);
     // Someone may have chosen another program since; that choice stays.
-    if (Read(shell, nullptr).value_or(L"") == kVerb) {
-      auto before = Read(kSaved, kind);
-      before ? static_cast<void>(Write(shell, nullptr, *before)) : Remove(shell, nullptr);
+    if (ReadText(shell, nullptr).value_or(L"") == kVerb) {
+      auto before = ReadText(kSaved, kind);
+      before ? static_cast<void>(WriteText(shell, nullptr, *before)) : RemoveText(shell, nullptr);
     }
     SHDeleteKeyW(HKEY_CURRENT_USER, (shell + L"\\" + kVerb).c_str());
     SHDeleteEmptyKeyW(HKEY_CURRENT_USER, shell.c_str());
   }
-  if (Ours(Read(WinECommand(), nullptr).value_or(L""))) {
-    if (auto before = Read(kSaved, L"WinE")) {
-      Write(WinECommand(), nullptr, *before);
+  if (Ours(ReadText(WinECommand(), nullptr).value_or(L""))) {
+    if (auto before = ReadText(kSaved, L"WinE")) {
+      WriteText(WinECommand(), nullptr, *before);
     } else {
       SHDeleteKeyW(HKEY_CURRENT_USER, (std::wstring(kWinE) + L"\\shell\\opennewwindow").c_str());
       SHDeleteEmptyKeyW(HKEY_CURRENT_USER, (std::wstring(kWinE) + L"\\shell").c_str());
@@ -92,14 +71,14 @@ BOOL CALLBACK FindTaker(HWND h, LPARAM out) {
 }  // namespace
 
 bool DefaultAvailable() {
-  auto dir = Read(kUninstall, L"InstallLocation");
+  auto dir = ReadText(kUninstall, L"InstallLocation");
   if (!dir || dir->empty()) return false;
   if (dir->back() != L'\\') *dir += L'\\';
-  const std::wstring exe = Exe();
+  const std::wstring exe = OwnPath();
   return _wcsicmp(dir->c_str(), exe.substr(0, exe.rfind(L'\\') + 1).c_str()) == 0;
 }
 
-bool DefaultIsOn() { return Read(ShellKey(L"Directory"), nullptr).value_or(L"") == kVerb; }
+bool DefaultIsOn() { return ReadText(ShellKey(L"Directory"), nullptr).value_or(L"") == kVerb; }
 
 bool SetDefault(bool on) {
   if (on && !DefaultAvailable()) return false;

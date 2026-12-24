@@ -1,0 +1,32 @@
+name: Dialog try
+on:
+  push:
+    branches: [claude/project-thread-wf2njs]
+permissions:
+  contents: write
+concurrency: { group: dialog-try, cancel-in-progress: true }
+jobs:
+  try:
+    runs-on: windows-latest
+    env: { INGUN_UPDATES: 'off' }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with: { flutter-version: '3.50.4', cache: true }
+      - run: flutter pub get
+      - run: flutter test test/pick_test.dart
+      - run: flutter build windows --release
+      - shell: pwsh
+        run: |
+          Get-ChildItem -Recurse build\windows\x64\runner\Release\dialog
+          choco install innosetup -y --no-progress | Select-Object -Last 2
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=1.5.0" installer\ingun.iss
+          Start-Process dist\IngUn-Explorer-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+      - shell: pwsh
+        run: tool\ci\windows_dialog.ps1
+      - if: always()
+        shell: bash
+        run: |
+          mkdir -p shots && cd shots && git init -q -b pictures && git add .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/dialog-try/windows"

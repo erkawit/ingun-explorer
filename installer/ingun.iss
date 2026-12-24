@@ -57,6 +57,7 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 [UninstallRun]
 ; Folders must open in File Explorer again.
 Filename: "{app}\IngUnExplorer.exe"; Parameters: "--default-off"; Flags: runhidden waituntilterminated; RunOnceId: "DefaultOff"
+Filename: "{app}\IngUnExplorer.exe"; Parameters: "--dialog-off"; Flags: runhidden waituntilterminated; RunOnceId: "DialogOff"
 
 [Code]
 const

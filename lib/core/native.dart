@@ -77,6 +77,9 @@ class Native {
   /// Folders another program asked for; ones that come early wait for the window.
   static final openRequests = StreamController<String>();
 
+  /// What the program that is choosing files answers, see lib/pick.
+  static final pickAnswers = StreamController<String>.broadcast();
+
   /// A drive was plugged in, unplugged, connected or disconnected.
   static final _volumesChanged = StreamController<void>.broadcast();
   static Stream<void> get volumesChanged => _volumesChanged.stream;
@@ -94,6 +97,10 @@ class Native {
       final a = (c.arguments as Map?) ?? {};
       if (c.method == 'openPath') {
         openRequests.add(a['path'] as String);
+        return;
+      }
+      if (c.method == 'pickAnswer') {
+        pickAnswers.add(a['line'] as String);
         return;
       }
       if (c.method == 'burnProgress') {
@@ -229,6 +236,17 @@ class Native {
   /// null where that can't be chosen, such as in a portable copy.
   static Future<bool?> isDefault() => _call<bool>('isDefault');
   static Future<bool> setDefault(bool on) async => await _call<bool>('setDefault', {'on': on}) ?? false;
+
+  /// The same for the window in which other programs choose files (Windows).
+  static Future<bool?> isDialog() => _call<bool>('isDialog');
+  static Future<bool> setDialog(bool on) async => await _call<bool>('setDialog', {'on': on}) ?? false;
+
+  /// What another program wants chosen, and the way back to it.
+  static Future<String> pickRequest() async => await _call<String>('pickRequest') ?? '';
+  static Future<void> pickSend(String text) => _call('pickSend', {'text': text});
+  static Future<void> pickClose() => _call('pickClose');
+  static Future<void> windowTitle(String text) => _call('windowTitle', {'text': text});
+  static Future<bool> fileTypeKnown(String ending) async => await _call<bool>('fileTypeKnown', {'text': ending}) ?? false;
 
   static Future<void> vpnSettings() async {
     if (Platform.isWindows) {
