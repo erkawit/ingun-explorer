@@ -161,6 +161,7 @@ tap --see 'พร้อมติดตั้งแล้ว'; shot 15-update-ask
 tap --last ติดตั้งทันที; shot 15-update-android 5
 tap Update; sleep 15; shot 15-update-done
 [ "$(installed)" != "$OLD" ]
+tap Open; sleep 6; tap --see 9.9.9; shot 15-update-opened
 kill $SERVER
 updates '{"auto":false,"source":"off"}'
 adb shell am start -W -n $P/.MainActivity; sleep 8
