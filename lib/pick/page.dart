@@ -188,7 +188,9 @@ class _PickPageState extends State<PickPage> {
   /// The other program did not take what was chosen, or it leads elsewhere.
   void _answered(String line) {
     final part = line.split('\t');
+    if (part.first == 'control') return setState(() => _request.put(PickControl.parse(part)));
     setState(() => _busy = false);
+    _nameFocus.requestFocus();
     if (part.first == 'go' && part.length > 1) unawaited(_pane.go(null, part[1]));
   }
 
@@ -385,6 +387,52 @@ class _PickPageState extends State<PickPage> {
     ]);
   }
 
+  /// What the other program adds, which only it knows how to use.
+  Widget _control(PickControl c, ColorScheme cs) {
+    void tell(String kind, [String value = '']) => unawaited(Native.pickSend('$kind\t${c.id}\t$value\n'));
+    const small = TextStyle(fontSize: 13);
+    return switch (c.kind) {
+      'button' => OutlinedButton(onPressed: c.enabled ? () => tell('button') : null, child: Text(c.label)),
+      'check' => Row(mainAxisSize: MainAxisSize.min, children: [
+          Checkbox(
+              visualDensity: VisualDensity.compact,
+              value: c.checked,
+              onChanged: c.enabled
+                  ? (v) {
+                      setState(() => c.checked = v!);
+                      tell('check', v! ? '1' : '0');
+                    }
+                  : null),
+          Text(c.label, style: small),
+        ]),
+      'list' => DropdownButton<String>(
+          isDense: true,
+          value: c.items.any((i) => i.$1 == c.selected) ? c.selected : null,
+          style: small.copyWith(color: cs.onSurface, fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily),
+          items: [for (final (id, label) in c.items) DropdownMenuItem(value: id, child: Text(label))],
+          onChanged: c.enabled
+              ? (v) {
+                  setState(() => c.selected = v!);
+                  tell('item', v!);
+                }
+              : null),
+      'edit' => SizedBox(
+          width: 180,
+          child: TextFormField(
+              key: ValueKey((c.id, identityHashCode(c))),
+              initialValue: c.text,
+              enabled: c.enabled,
+              style: small,
+              onChanged: (v) {
+                c.text = v;
+                tell('edit', v);
+              }),
+        ),
+      'text' => Text(c.label, style: small.copyWith(color: cs.onSurfaceVariant)),
+      _ => const SizedBox(),
+    };
+  }
+
   Widget _bottom(ColorScheme cs) {
     final into = _into;
     final ready = !_busy && (into != null || _name.text.trim().isNotEmpty || (_folders && !_pane.isHome));
@@ -403,7 +451,8 @@ class _PickPageState extends State<PickPage> {
             focusNode: _nameFocus,
             autofocus: true,
             onChanged: _typed,
-            onSubmitted: (_) => unawaited(_press()),
+            // Keeps the cursor there, which submitting would take away.
+            onEditingComplete: () => unawaited(_press()),
             style: const TextStyle(fontSize: 13.5),
             decoration: const InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9)),
           ),
@@ -426,6 +475,14 @@ class _PickPageState extends State<PickPage> {
           ),
         ],
       ]),
+      if (_request.controls.any((c) => c.visible))
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            for (final c in _request.controls)
+              if (c.visible) _control(c, cs),
+          ]),
+        ),
       const SizedBox(height: 10),
       Row(children: [
         TextButton(onPressed: _busy ? null : _windows, child: Text(tk('windows'), style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant))),

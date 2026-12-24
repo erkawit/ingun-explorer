@@ -31,6 +31,36 @@ class PickFilter {
   String get label => name.isEmpty ? patterns.join('; ') : name.contains('*') || patterns.isEmpty ? name : '$name (${patterns.join('; ')})';
 }
 
+/// A button, list or box that the other program adds to the window.
+class PickControl {
+  PickControl._(this.id, this.kind, this._state, this.label, this.text, this.checked, this.selected, this.items);
+
+  /// From a line that starts with "control"; null if it makes no sense.
+  static PickControl? parse(List<String> l) {
+    if (l.length < 8) return null;
+    return PickControl._(l[1], l[2], int.tryParse(l[3]) ?? 3, PickRequest.plain(l[4]), l[5], l[6] == '1', l[7], [
+      for (var i = 8; i + 2 < l.length; i += 3)
+        if ((int.tryParse(l[i + 1]) ?? 3) & 2 != 0) (l[i], PickRequest.plain(l[i + 2]))
+    ]);
+  }
+
+  final String id;
+
+  /// button, check, list, edit, text or line
+  final String kind;
+  final int _state;
+  final String label;
+  String text;
+  bool checked;
+
+  /// The chosen one of [items], by its number.
+  String selected;
+  final List<(String, String)> items;
+
+  bool get enabled => _state & 1 != 0;
+  bool get visible => _state & 2 != 0;
+}
+
 /// What another program asked for, as windows/dialog/dialog.cpp wrote it: lines
 /// with tabs between the parts.
 class PickRequest {
@@ -52,6 +82,7 @@ class PickRequest {
     for (final l in lines) {
       if (l[0] == 'filter' && l.length > 2) r.filters.add(PickFilter(l[1], l[2]));
       if (l[0] == 'place' && l.length > 1) r.places.add(l[1]);
+      if (l[0] == 'control') r.put(PickControl.parse(l));
     }
     r.type = ((int.tryParse(one('type')) ?? 1) - 1).clamp(0, r.filters.isEmpty ? 0 : r.filters.length - 1);
     return r;
@@ -64,6 +95,14 @@ class PickRequest {
   String program = '', title = '', ok = '', cancel = '', label = '', folder = '', name = '', extension = '';
   final filters = <PickFilter>[];
   final places = <String>[];
+  final controls = <PickControl>[];
+
+  /// Adds a control, or replaces what it was before.
+  void put(PickControl? c) {
+    if (c == null) return;
+    final i = controls.indexWhere((x) => x.id == c.id);
+    i < 0 ? controls.add(c) : controls[i] = c;
+  }
 
   /// The chosen filter, counted from 0.
   int type = 0;

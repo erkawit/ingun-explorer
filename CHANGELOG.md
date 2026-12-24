@@ -1,6 +1,6 @@
 # IngUn Explorer 1.5.0
 
-- **Choose and save files with IngUn Explorer in other programs (Windows):** a switch in the settings brings up IngUn's own window when a program opens, attaches or saves a file or asks for a folder, with your pinned folders, a name filter, preview and file types. It is off at first and needs the installed version. "Use the Windows dialog" in the window goes back to Windows' own at any time, and so does the app where a program adds its own buttons to the dialog. Older programs and ones run as administrator keep the Windows dialog.
+- **Choose and save files with IngUn Explorer in other programs (Windows):** a switch in the settings brings up IngUn's own window when a program opens, attaches or saves a file or asks for a folder, with your pinned folders, a name filter, preview and file types. It is off at first and needs the installed version. "Use the Windows dialog" in the window goes back to Windows' own at any time. Older programs and ones run as administrator keep the Windows dialog.
 
 # IngUn Explorer 1.4.0
 

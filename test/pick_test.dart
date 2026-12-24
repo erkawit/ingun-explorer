@@ -189,6 +189,8 @@ void main() {
       await settle(t);
     }
 
+    FocusNode tester(WidgetTester t) => t.widget<TextField>(find.byType(TextField).last).focusNode!;
+
     Future<void> done(WidgetTester t) async {
       await t.pumpWidget(const SizedBox());
       await settle(t);
@@ -238,8 +240,29 @@ void main() {
       await done(t);
     });
 
+    testWidgets('shows what the other program adds, and tells it when it is used', (t) async {
+      await show(t, 'mode\tsave\nname\tx\ncontrol\t7\tbutton\t3\t&Upload from mobile\t\t0\t0\n'
+          'control\t8\tcheck\t3\tOnly once\t\t1\t0\ncontrol\t9\tlist\t3\t\t\t0\t2\t1\t3\tANSI\t2\t3\tUTF-8\t5\t1\thidden\ncontrol\t10\tbutton\t1\tNot shown\t\t0\t0\n');
+      expect(find.text('Not shown'), findsNothing);
+      await t.tap(find.text('Upload from mobile'));
+      expect(sent.last, 'button\t7\t\n');
+      await t.tap(find.byType(Checkbox));
+      expect(sent.last, 'check\t8\t0\n');
+      await t.tap(find.text('UTF-8'));
+      await settle(t);
+      expect(find.text('hidden'), findsNothing);
+      await t.tap(find.text('ANSI').last);
+      await settle(t);
+      expect(sent.last, 'item\t9\t1\n');
+      Native.pickAnswers.add('control\t7\tbutton\t3\tWaiting\t\t0\t0');
+      await settle(t);
+      expect(find.text('Waiting'), findsOneWidget);
+      await done(t);
+    });
+
     testWidgets('can be left, for good or for the one of Windows', (t) async {
       await show(t, 'mode\topen\n');
+      expect(tester(t).hasPrimaryFocus, isTrue, reason: 'typing starts at once');
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(t);
       expect(sent.sublist(sent.length - 2), ['cancel\n', '(closed)']);

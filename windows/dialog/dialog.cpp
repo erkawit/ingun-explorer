@@ -249,7 +249,23 @@ std::vector<std::string> Split(const std::string& s) {
   return out;
 }
 
-class Dialog final : public IFileOpenDialog, public IFileSaveDialog, public IFileDialog2, public IOleWindow {
+// A button, list or box that the program adds to the dialog.
+struct Control {
+  struct Item {
+    DWORD id;
+    std::wstring label;
+    CDCONTROLSTATEF state;
+  };
+  DWORD id;
+  const char* kind;
+  std::wstring label, text;
+  bool checked = false;
+  DWORD selected = 0;
+  CDCONTROLSTATEF state = CDCS_ENABLEDVISIBLE;
+  std::vector<Item> items = {};
+};
+
+class Dialog final : public IFileOpenDialog, public IFileSaveDialog, public IFileDialog2, public IFileDialogCustomize, public IOleWindow {
  public:
   Dialog(IFileDialog* real, bool save) : real_(real), save_(save) {
     real_->AddRef();
@@ -268,13 +284,15 @@ class Dialog final : public IFileOpenDialog, public IFileSaveDialog, public IFil
       *out = static_cast<IFileSaveDialog*>(this);
     } else if (id == __uuidof(IFileDialog2)) {
       *out = static_cast<IFileDialog2*>(this);
+    } else if (id == __uuidof(IFileDialogCustomize)) {
+      *out = static_cast<IFileDialogCustomize*>(this);
     } else if (id == __uuidof(IOleWindow)) {
       *out = static_cast<IOleWindow*>(this);
     } else if (id == IID_IMarshal || id == __uuidof(IFileOpenDialog) || id == __uuidof(IFileSaveDialog)) {
       return E_NOINTERFACE;
     } else {
-      // Buttons and lists the program adds to the dialog (IFileDialogCustomize)
-      // and the like: only Windows' own can show those.
+      // Parts of the dialog that are not described anywhere: only Windows' own
+      // has them.
       const HRESULT hr = real_->QueryInterface(id, out);
       if (SUCCEEDED(hr) && id != IID_IObjectWithSite) native_ = true;
       return hr;
@@ -300,6 +318,7 @@ class Dialog final : public IFileOpenDialog, public IFileSaveDialog, public IFil
     } catch (...) {
     }
     showing_ = false;
+    helper_ = nullptr;
     window_ = nullptr;
     // S_FALSE: not shown, or the person wants Windows' own.
     if (hr == S_FALSE) hr = real_->Show(owner);
@@ -459,6 +478,98 @@ class Dialog final : public IFileOpenDialog, public IFileSaveDialog, public IFil
     return More([&](IFileDialog2* d) { return d->SetNavigationRoot(i); });
   }
 
+  // IFileDialogCustomize
+  IFACEMETHODIMP EnableOpenDropDown(DWORD id) override {
+    native_ = true;
+    return Custom([&](IFileDialogCustomize* d) { return d->EnableOpenDropDown(id); });
+  }
+  IFACEMETHODIMP AddMenu(DWORD id, LPCWSTR label) override {
+    native_ = true;
+    return Custom([&](IFileDialogCustomize* d) { return d->AddMenu(id, label); });
+  }
+  IFACEMETHODIMP AddPushButton(DWORD id, LPCWSTR label) override {
+    return Add({id, "button", Text(label), L""}, [&](IFileDialogCustomize* d) { return d->AddPushButton(id, label); });
+  }
+  IFACEMETHODIMP AddComboBox(DWORD id) override {
+    return Add({id, "list", L"", L""}, [&](IFileDialogCustomize* d) { return d->AddComboBox(id); });
+  }
+  IFACEMETHODIMP AddRadioButtonList(DWORD id) override {
+    return Add({id, "list", L"", L""}, [&](IFileDialogCustomize* d) { return d->AddRadioButtonList(id); });
+  }
+  IFACEMETHODIMP AddCheckButton(DWORD id, LPCWSTR label, BOOL on) override {
+    return Add({id, "check", Text(label), L"", on != FALSE}, [&](IFileDialogCustomize* d) { return d->AddCheckButton(id, label, on); });
+  }
+  IFACEMETHODIMP AddEditBox(DWORD id, LPCWSTR text) override {
+    return Add({id, "edit", L"", Text(text)}, [&](IFileDialogCustomize* d) { return d->AddEditBox(id, text); });
+  }
+  IFACEMETHODIMP AddSeparator(DWORD id) override {
+    return Add({id, "line", L"", L""}, [&](IFileDialogCustomize* d) { return d->AddSeparator(id); });
+  }
+  IFACEMETHODIMP AddText(DWORD id, LPCWSTR text) override {
+    return Add({id, "text", Text(text), L""}, [&](IFileDialogCustomize* d) { return d->AddText(id, text); });
+  }
+  IFACEMETHODIMP SetControlLabel(DWORD id, LPCWSTR label) override {
+    return Change(id, [&](Control& c) { c.label = Text(label); }, [&](IFileDialogCustomize* d) { return d->SetControlLabel(id, label); });
+  }
+  IFACEMETHODIMP GetControlState(DWORD id, CDCONTROLSTATEF* out) override {
+    return Look(id, out, [&](const Control& c) { *out = c.state; }, [&](IFileDialogCustomize* d) { return d->GetControlState(id, out); });
+  }
+  IFACEMETHODIMP SetControlState(DWORD id, CDCONTROLSTATEF state) override {
+    return Change(id, [&](Control& c) { c.state = state; }, [&](IFileDialogCustomize* d) { return d->SetControlState(id, state); });
+  }
+  IFACEMETHODIMP GetEditBoxText(DWORD id, WCHAR** out) override {
+    HRESULT copied = S_OK;
+    const HRESULT hr = Look(id, out, [&](const Control& c) { copied = CopyOut(c.text, out); }, [&](IFileDialogCustomize* d) { return d->GetEditBoxText(id, out); });
+    return SUCCEEDED(hr) ? copied : hr;
+  }
+  IFACEMETHODIMP SetEditBoxText(DWORD id, LPCWSTR text) override {
+    return Change(id, [&](Control& c) { c.text = Text(text); }, [&](IFileDialogCustomize* d) { return d->SetEditBoxText(id, text); });
+  }
+  IFACEMETHODIMP GetCheckButtonState(DWORD id, BOOL* out) override {
+    return Look(id, out, [&](const Control& c) { *out = c.checked; }, [&](IFileDialogCustomize* d) { return d->GetCheckButtonState(id, out); });
+  }
+  IFACEMETHODIMP SetCheckButtonState(DWORD id, BOOL on) override {
+    return Change(id, [&](Control& c) { c.checked = on != FALSE; }, [&](IFileDialogCustomize* d) { return d->SetCheckButtonState(id, on); });
+  }
+  IFACEMETHODIMP AddControlItem(DWORD id, DWORD item, LPCWSTR label) override {
+    return Change(id, [&](Control& c) { c.items.push_back({item, Text(label), CDCS_ENABLEDVISIBLE}); }, [&](IFileDialogCustomize* d) { return d->AddControlItem(id, item, label); });
+  }
+  IFACEMETHODIMP RemoveControlItem(DWORD id, DWORD item) override {
+    return Change(id, [&](Control& c) { c.items.erase(std::remove_if(c.items.begin(), c.items.end(), [&](const Control::Item& i) { return i.id == item; }), c.items.end()); },
+                  [&](IFileDialogCustomize* d) { return d->RemoveControlItem(id, item); });
+  }
+  IFACEMETHODIMP RemoveAllControlItems(DWORD id) override {
+    // Windows' own refuses this for some; ours can do it for all.
+    return Change(id, [&](Control& c) { c.items.clear(); }, [&](IFileDialogCustomize* d) { return d->RemoveAllControlItems(id); });
+  }
+  IFACEMETHODIMP GetControlItemState(DWORD id, DWORD item, CDCONTROLSTATEF* out) override {
+    return Look(id, out, [&](const Control& c) { for (const auto& i : c.items) if (i.id == item) *out = i.state; },
+                [&](IFileDialogCustomize* d) { return d->GetControlItemState(id, item, out); });
+  }
+  IFACEMETHODIMP SetControlItemState(DWORD id, DWORD item, CDCONTROLSTATEF state) override {
+    return Change(id, [&](Control& c) { for (auto& i : c.items) if (i.id == item) i.state = state; },
+                  [&](IFileDialogCustomize* d) { return d->SetControlItemState(id, item, state); });
+  }
+  IFACEMETHODIMP GetSelectedControlItem(DWORD id, DWORD* out) override {
+    return Look(id, out, [&](const Control& c) { *out = c.selected; }, [&](IFileDialogCustomize* d) { return d->GetSelectedControlItem(id, out); });
+  }
+  IFACEMETHODIMP SetSelectedControlItem(DWORD id, DWORD item) override {
+    return Change(id, [&](Control& c) { c.selected = item; }, [&](IFileDialogCustomize* d) { return d->SetSelectedControlItem(id, item); });
+  }
+  IFACEMETHODIMP StartVisualGroup(DWORD id, LPCWSTR label) override {
+    return Add({id, "text", Text(label), L""}, [&](IFileDialogCustomize* d) { return d->StartVisualGroup(id, label); });
+  }
+  IFACEMETHODIMP EndVisualGroup() override {
+    return Custom([&](IFileDialogCustomize* d) { return d->EndVisualGroup(); });
+  }
+  IFACEMETHODIMP MakeProminent(DWORD id) override {
+    return Custom([&](IFileDialogCustomize* d) { return d->MakeProminent(id); });
+  }
+  IFACEMETHODIMP SetControlItemText(DWORD id, DWORD item, LPCWSTR label) override {
+    return Change(id, [&](Control& c) { for (auto& i : c.items) if (i.id == item) i.label = Text(label); },
+                  [&](IFileDialogCustomize* d) { return d->SetControlItemText(id, item, label); });
+  }
+
   // IOleWindow
   IFACEMETHODIMP GetWindow(HWND* h) override {
     if (!h) return E_POINTER;
@@ -499,6 +610,99 @@ class Dialog final : public IFileOpenDialog, public IFileSaveDialog, public IFil
   template <class F>
   HRESULT More(F call) { return As<IFileDialog2>(call); }
 
+  static std::wstring Text(LPCWSTR s) { return s ? s : L""; }
+
+  // What the program adds goes to Windows' own dialog as well, in case that is
+  // the one to be shown. While ours is, only ours counts.
+  template <class F>
+  HRESULT Custom(F call) { return showing_ ? S_OK : As<IFileDialogCustomize>(call); }
+
+  Control* Find(DWORD id) {
+    for (Control& c : controls_) {
+      if (c.id == id) return &c;
+    }
+    return nullptr;
+  }
+
+  template <class F>
+  HRESULT Add(Control c, F call) {
+    // The lists of the dialog are drawn up before it is shown.
+    if (showing_) return E_UNEXPECTED;
+    const HRESULT hr = Custom(call);
+    if (SUCCEEDED(hr)) controls_.push_back(std::move(c));
+    return hr;
+  }
+
+  template <class G, class F>
+  HRESULT Change(DWORD id, G change, F call) {
+    const HRESULT hr = Custom(call);
+    Control* c = Find(id);
+    if (!c) return showing_ ? E_INVALIDARG : hr;
+    if (SUCCEEDED(hr)) change(*c);
+    if (showing_ && helper_) helper_->Send(Describe(*c));
+    return hr;
+  }
+
+  template <class T, class G, class F>
+  HRESULT Look(DWORD id, T* out, G look, F call) {
+    if (!out) return E_POINTER;
+    if (!Mine()) return As<IFileDialogCustomize>(call);
+    const Control* c = Find(id);
+    if (!c) return E_INVALIDARG;
+    look(*c);
+    return S_OK;
+  }
+
+  static std::string Line(const char* key, std::initializer_list<std::wstring> parts) {
+    std::string out = key;
+    for (std::wstring s : parts) {
+      for (wchar_t& c : s) {
+        if (c < 32) c = L' ';
+      }
+      out += '\t' + Utf8(s);
+    }
+    return out + '\n';
+  }
+
+  static std::string Describe(const Control& c) {
+    std::string out = Line("control", {std::to_wstring(c.id), Wide(c.kind), std::to_wstring(c.state), c.label, c.text, c.checked ? L"1" : L"0", std::to_wstring(c.selected)});
+    out.pop_back();
+    for (const auto& i : c.items) {
+      const std::string item = Line("", {std::to_wstring(i.id), std::to_wstring(i.state), i.label});
+      out.append(item, 0, item.size() - 1);
+    }
+    return out + '\n';
+  }
+
+  template <class F>
+  void TellControls(F call) {
+    Tell([&](IFileDialogEvents* s) {
+      IFileDialogControlEvents* events = nullptr;
+      if (SUCCEEDED(s->QueryInterface(IID_PPV_ARGS(&events)))) call(events);
+      Drop(events);
+    });
+  }
+
+  // The person used one of the program's own controls.
+  void Used(const std::vector<std::string>& part) {
+    const DWORD id = strtoul(part[1].c_str(), nullptr, 10);
+    const std::string value = part.size() > 2 ? part[2] : "";
+    Control* c = Find(id);
+    if (!c) return;
+    if (part[0] == "button") {
+      TellControls([&](IFileDialogControlEvents* e) { e->OnButtonClicked(this, id); });
+    } else if (part[0] == "check") {
+      c->checked = value == "1";
+      const BOOL on = c->checked;
+      TellControls([&](IFileDialogControlEvents* e) { e->OnCheckButtonToggled(this, id, on); });
+    } else if (part[0] == "item") {
+      const DWORD item = c->selected = strtoul(value.c_str(), nullptr, 10);
+      TellControls([&](IFileDialogControlEvents* e) { e->OnItemSelected(this, id, item); });
+    } else {
+      c->text = Wide(value);
+    }
+  }
+
   HRESULT First(IShellItem** item) {
     if (!item) return E_POINTER;
     *item = nullptr;
@@ -535,16 +739,7 @@ class Dialog final : public IFileOpenDialog, public IFileSaveDialog, public IFil
 
   std::string Request(HWND owner, bool block, DWORD options) {
     std::string out;
-    auto add = [&](const char* key, std::initializer_list<std::wstring> parts) {
-      out += key;
-      for (std::wstring s : parts) {
-        for (wchar_t& c : s) {
-          if (c < 32) c = L' ';
-        }
-        out += '\t' + Utf8(s);
-      }
-      out += '\n';
-    };
+    auto add = [&](const char* key, std::initializer_list<std::wstring> parts) { out += Line(key, parts); };
     // Some programs put the whole path in the name.
     std::wstring name = name_, folder = folder_set_ ? folder_ : L"";
     if (name.size() > 2 && (name[1] == L':' || name.compare(0, 2, L"\\\\") == 0)) {
@@ -572,6 +767,7 @@ class Dialog final : public IFileOpenDialog, public IFileSaveDialog, public IFil
     add("type", {std::to_wstring(type_)});
     for (const auto& t : types_) add("filter", {t.first, t.second});
     for (const auto& p : places_) add("place", {p});
+    for (const auto& c : controls_) out += Describe(c);
     return out + "\n";
   }
 
@@ -608,10 +804,12 @@ class Dialog final : public IFileOpenDialog, public IFileSaveDialog, public IFil
     Helper helper;
     if (!helper.Start(exe, Request(owner, block, options))) return S_FALSE;
     showing_ = true;
+    helper_ = &helper;
     closed_ = false;
     if (block) EnableWindow(owner, FALSE);
     const HRESULT hr = Listen(helper, options);
     showing_ = false;
+    helper_ = nullptr;
     if (block) {
       EnableWindow(owner, TRUE);
       if (hr != S_FALSE) SetForegroundWindow(owner);
@@ -661,6 +859,8 @@ class Dialog final : public IFileOpenDialog, public IFileSaveDialog, public IFil
           }
           chosen.clear();
           helper.Send(answer);
+        } else if ((part[0] == "button" || part[0] == "check" || part[0] == "item" || part[0] == "edit") && part.size() > 1) {
+          Used(part);
         } else if (part[0] == "cancel") {
           return cancelled;
         } else if (part[0] == "windows") {
@@ -706,6 +906,8 @@ class Dialog final : public IFileOpenDialog, public IFileSaveDialog, public IFil
   std::vector<std::pair<std::wstring, std::wstring>> types_;
   std::vector<std::pair<DWORD, IFileDialogEvents*>> sinks_;
   std::vector<std::wstring> places_, results_;
+  std::vector<Control> controls_;
+  Helper* helper_ = nullptr;
   std::wstring default_folder_, folder_, name_, title_, ok_, cancel_, label_, extension_, client_;
 };
 

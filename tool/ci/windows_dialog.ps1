@@ -74,6 +74,7 @@ foreach ($b in @(
   'user_pref("browser.aboutwelcome.enabled", false); user_pref("datareporting.policy.dataSubmissionEnabled", false); user_pref("browser.shell.checkDefaultBrowser", false); user_pref("termsofuse.bypassNotification", true);' | Set-Content "$env:TEMP\f1\user.js"
   Plain $b.l
   Start-Sleep 12
+  (New-Object -ComObject WScript.Shell).AppActivate('Upload') | Out-Null; Start-Sleep 1
   [Ui]::Click(500, 480)
   if (-not (Wait-For { Shown } 20)) { Bad "$($b.n): no window of ours; in front: $([Ui]::Front())" }
   else {
