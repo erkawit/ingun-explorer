@@ -21,8 +21,11 @@ function Shown { $front = [Ui]::FrontProcess(); @(Pickers | Where-Object { $_.Pr
 # A message of Windows itself came up on one build machine and kept the front for
 # minutes: no window that opened then could get there.
 $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications'
-New-Item $k -Force | Out-Null; Set-ItemProperty $k ToastEnabled 0 -Type DWord
-Get-Service WpnUserService* | Restart-Service -Force -ErrorAction SilentlyContinue
+try {
+  if (-not (Test-Path $k)) { New-Item $k | Out-Null }
+  Set-ItemProperty $k ToastEnabled 0 -Type DWord
+  Get-Service WpnUserService* | Restart-Service -Force
+} catch { "Windows' messages stay on: $_" }
 function Tidy { if ([Ui]::Front() -eq 'New notification') { 'A message of Windows is in front'; Shot "dialog-message-$n"; [Ui]::Click(120, 744) }; Pickers | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 1; Remove-Item $out -ErrorAction SilentlyContinue }
 
 "UAC: $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System).EnableLUA)"
