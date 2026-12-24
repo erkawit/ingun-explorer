@@ -20,6 +20,8 @@ import 'core/trash.dart';
 import 'core/vfs.dart';
 import 'cloudshare.dart';
 import 'core/lan_names.dart';
+import 'updates.dart';
+import 'ui/update_text.dart';
 import 'i18n.dart';
 
 enum SortKey { name, size, modified, type }
@@ -372,6 +374,9 @@ class AppState extends ChangeNotifier {
   String deviceName = '';
 
   final share = CloudShare();
+
+  /// New versions of the app itself.
+  final updates = Updates();
 
   /// CloudShare was opened once, and with that switched on.
   bool shareSeen = false;
@@ -946,6 +951,8 @@ class AppState extends ChangeNotifier {
     final inn = share.incoming;
     if (act.isEmpty && inn != null) {
       unawaited(Native.transferNotice(tr('csReceiving', [inn.offer.from]), inn.offer.bytes == 0 ? 0 : (inn.bytes * 100 ~/ inn.offer.bytes).clamp(0, 100)));
+    } else if (act.isEmpty && updates.downloading) {
+      unawaited(Native.transferNotice(tn('downloading', ['${updates.found?.version}']), (updates.part * 100).floor()));
     } else if (act.isEmpty) {
       unawaited(Native.transferNotice(server == null ? null : tr('ipTransfer')));
     } else {

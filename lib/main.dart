@@ -12,6 +12,8 @@ import 'setup/setup_page.dart';
 import 'state.dart';
 import 'ui/home.dart';
 import 'ui/nearby.dart';
+import 'ui/sheets.dart' show appBuild;
+import 'ui/update.dart';
 import 'ui/theme.dart';
 
 Future<void> main(List<String> args) async {
@@ -30,11 +32,14 @@ Future<void> main(List<String> args) async {
   await AppState.load();
   if (args.isNotEmpty) app.openPath(args.first == '--home' ? '' : args.first);
   app.refreshVisible();
-  runApp(const IngUnApp());
+  await app.updates.start(app.dataDir, appBuild, () => app.lang);
+  app.updates.addListener(app.notice);
+  runApp(IngUnApp(quiet: args.isNotEmpty && args.first != '--home'));
 }
 
 class IngUnApp extends StatefulWidget {
-  const IngUnApp({super.key});
+  const IngUnApp({super.key, this.quiet = false});
+  final bool quiet;
   @override
   State<IngUnApp> createState() => _IngUnAppState();
 }
@@ -92,7 +97,7 @@ class _IngUnAppState extends State<IngUnApp> with WidgetsBindingObserver {
                 child: NearbyPrompts(child: child!),
               );
             },
-            home: const HomePage(),
+            home: UpdatePrompts(quiet: widget.quiet, child: const HomePage()),
           );
         },
       );

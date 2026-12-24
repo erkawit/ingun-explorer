@@ -11,7 +11,7 @@ tap() { python3 tool/ci/tap.py "$@" || { shot error; adb logcat -d > shots/full-
 has() { adb shell ls "$D" | grep -qxF "$1"; }
 # The runner is slow, and "Launcher isn't responding" would cover the app.
 adb shell settings put global hide_error_dialogs 1
-adb install test.apk
+adb install test.apk; cp test.apk IngUn-Explorer.apk
 # Shared storage appears a while after the system says it has started.
 for i in $(seq 30); do adb shell "mkdir -p $D && touch $D/.ready && rm $D/.ready" && break; sleep 2; done
 for i in 1 2 3; do head -c $((i * 200000)) /dev/urandom > "Report $i.pdf"; adb push "Report $i.pdf" $D/; done
@@ -24,6 +24,14 @@ adb shell am start -W -n $P/.MainActivity; shot 1-permission 6
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
 adb shell am force-stop $P
+# Where the app asks for new versions; "off" keeps questions out of the way.
+updates() {
+  adb root; sleep 3; adb wait-for-device
+  adb shell am force-stop $P
+  adb shell "D=/data/data/$P/files; mkdir -p \$D/updates; echo '$1' > \$D/updates/state.json; chown -R \$(stat -c %u:%g \$D) \$D/updates; restorecon -R \$D"
+  adb unroot; sleep 3; adb wait-for-device
+}
+updates '{"auto":false,"source":"off"}'
 adb shell am start -W -n $P/.MainActivity; shot 2-home 8
 tap ดาวน์โหลด; shot 3-files
 tap --hold 'Report 1.pdf'; shot 4-selected
@@ -116,6 +124,23 @@ adb shell input keyevent BACK; sleep 3
 tap --see 'นำไดรฟ์ออก (Eject)'
 adb shell sm set-virtual-disk false; sleep 6; shot 14-drive-gone
 ! python3 tool/ci/tap.py --see 'นำไดรฟ์ออก (Eject)'
+# The app updates itself: "Later" at first, then "Install now" when it opens again.
+python3 tool/ci/releases.py 8123 IngUn-Explorer.apk & SERVER=$!
+installed() { adb shell dumpsys package $P | grep -m1 lastUpdateTime; }
+updates '{"source":"http://10.0.2.2:8123"}'; OLD=$(installed)
+adb shell am start -W -n $P/.MainActivity; sleep 8
+tap --see 'มีเวอร์ชันใหม่ 9.9.9'; tap --see 'อีกบรรทัดหนึ่ง'; shot 15-update-found
+tap 'อัปเดตเลย'; shot 15-update-downloading 1
+sleep 15; tap --see 'พร้อมติดตั้งแล้ว'; shot 15-update-ready
+tap --last ภายหลัง
+adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity; sleep 8
+tap --see 'พร้อมติดตั้งแล้ว'; shot 15-update-asks-again
+tap --last ติดตั้งทันที; shot 15-update-android 5
+tap Update; sleep 15; shot 15-update-done
+[ "$(installed)" != "$OLD" ]
+kill $SERVER
+updates '{"auto":false,"source":"off"}'
+adb shell am start -W -n $P/.MainActivity; sleep 8
 adb shell input keyevent HOME; sleep 2; adb shell input swipe 540 1900 540 500 300; shot 10-launcher 3
 alive
 # Everything the app logged, to catch errors the pictures do not show.

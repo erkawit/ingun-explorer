@@ -23,6 +23,7 @@ import 'share.dart';
 import 'sheets.dart';
 import 'sidebar.dart';
 import 'keys.dart';
+import 'update.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -362,6 +363,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 _tool(Icons.vertical_split_outlined, '${tr('dualPane')} (${keysText('Ctrl+D')})', app.toggleDual, on: app.tab.dual),
                 _tool(app.grid ? Icons.view_list_outlined : Icons.grid_view, tr('gridView'), () => app.setView(() => app.grid = !app.grid)),
                 _tool(Icons.view_sidebar_outlined, '${tr('previewPane')} (${keysText('Alt+P')})', () => app.change(() => app.preview = !app.preview), on: app.preview),
+                const UpdateButton(),
                 _transferButton(),
                 _menu(),
               ]),
@@ -402,6 +404,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
             _tool(Icons.search, tr('search'), () => showSearch(context)),
             _tool(Icons.splitscreen_outlined, tr('dualPane'), app.toggleDual, on: app.tab.dual),
+            const UpdateButton(),
             _transferButton(),
             _menu(),
           ]),

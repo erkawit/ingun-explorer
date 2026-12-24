@@ -13,6 +13,7 @@ import '../core/peer.dart';
 import '../core/search.dart';
 import '../core/transfer.dart';
 import '../core/trash.dart';
+import '../core/update.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
@@ -22,12 +23,16 @@ import 'dialogs.dart';
 import 'share.dart';
 import 'share_text.dart';
 import 'theme.dart';
+import 'update.dart';
 
 const appVersion = '1.4.0';
 
 /// Counts the builds given out for trying; a released one does not show it.
 const testBuild = 4;
 const appLabel = bool.fromEnvironment('RELEASE') ? appVersion : '$appVersion · Test $testBuild';
+
+/// The same for comparing with the versions on GitHub.
+final appBuild = Version.parse(const bool.fromEnvironment('RELEASE') ? appVersion : '$appVersion-test.$testBuild')!;
 
 Future<void> _panel(BuildContext context, String title, Widget child, {double width = 480, List<Widget> actions = const []}) => showDialog<void>(
       context: context,
@@ -103,6 +108,7 @@ Future<void> showSettings(BuildContext context) => _panel(
             const ShareAccountsList(),
             const SizedBox(height: 12),
             const Divider(),
+            const UpdateSettings(),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('IngUn Explorer $appLabel'),
