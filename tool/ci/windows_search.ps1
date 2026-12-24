@@ -7,14 +7,16 @@ Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Directory -Filter names 
 $t = [Diagnostics.Stopwatch]::StartNew()
 $p = Start-Process build\windows\x64\runner\Release\IngUnExplorer.exe 'C:\Demo' -PassThru
 $drives = @(Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -gt 0 })
-"Drives: $drives"
+"Drives: $drives, processors: $env:NUMBER_OF_PROCESSORS"
 $home2 = $null
 while ($true) {
   Start-Sleep -Milliseconds 500
   if ($p.HasExited) { throw 'The app closed' }
   if ($t.Elapsed.TotalMinutes -gt 6) { Shot 'error'; throw 'The first scan does not end' }
   if (-not $home2) { $home2 = Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Directory -Filter names -ErrorAction SilentlyContinue | Where-Object { $_.Parent.Name -match 'ingun' } | Select-Object -First 1 -ExpandProperty FullName; continue }
-  $files = @(Get-ChildItem $home2 -Filter *.idx)
+  # A list is in order only once its scan is complete; before that it is saved now and then.
+  $files = @(Get-ChildItem $home2 -Filter *.idx | Where-Object {
+      try { $s = [IO.File]::Open($_.FullName, 'Open', 'Read', 'ReadWrite,Delete'); $b = New-Object byte[] 24; $s.Read($b, 0, 24) | Out-Null; $s.Close(); [BitConverter]::ToUInt32($b, 16) -gt 0 } catch { $false } })
   if ($files.Count -ge $drives.Count) { break }
 }
 $took = $t.Elapsed.TotalSeconds; $sum = 0
@@ -48,4 +50,6 @@ Keys '^f' 1; Keys 'zqone' 2; Shot '8-search-old-name'; Keys '{ESC}' 1
 Keys '^f' 1; Keys 'e' 2; Shot '8-search-many'; Keys '{ESC}' 1
 $a = (Get-Process -Id $p.Id).TotalProcessorTime.TotalSeconds; Start-Sleep 15
 "At rest: {0:N1}% of one processor, {1:N0} MB" -f (((Get-Process -Id $p.Id).TotalProcessorTime.TotalSeconds - $a) / 15 * 100), ((Get-Process -Id $p.Id).WorkingSet64 / 1MB)
-Stop-Process $p
+Stop-Process $p; Start-Sleep 1
+# The next script starts afresh, but for the names.
+Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA -Recurse -Filter ingun.json -ErrorAction SilentlyContinue | Remove-Item

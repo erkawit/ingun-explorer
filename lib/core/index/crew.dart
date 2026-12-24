@@ -142,6 +142,8 @@ final _k32 = DynamicLibrary.open('kernel32.dll');
 final _open = _k32.lookupFunction<IntPtr Function(Pointer<Utf16>, Uint32, Uint32, Pointer<Void>, Uint32, Uint32, IntPtr),
     int Function(Pointer<Utf16>, int, int, Pointer<Void>, int, int, int)>('CreateFileW');
 final _info = _k32.lookupFunction<Int32 Function(IntPtr, Int32, Pointer<Uint8>, Uint32), int Function(int, int, Pointer<Uint8>, int)>('GetFileInformationByHandleEx');
+final _thread = _k32.lookupFunction<IntPtr Function(), int Function()>('GetCurrentThread');
+final _priority = _k32.lookupFunction<Int32 Function(IntPtr, Int32), int Function(int, int)>('SetThreadPriority');
 final _close = _k32.lookupFunction<Int32 Function(IntPtr), int Function(int)>('CloseHandle');
 
 const _room = 256 * 1024;
@@ -151,8 +153,19 @@ final _bytes = _buffer.asTypedList(_room);
 final _data = ByteData.sublistView(_bytes);
 final _words = Uint16List.sublistView(_bytes);
 
-/// False if this drive cannot answer that way.
+/// Reads a folder; false if this drive cannot answer that way. Everything else
+/// on the computer goes first. The thread serves others afterwards, so it gets
+/// its usual priority back.
 bool _windows(ListingWriter w, String path) {
+  _priority(_thread(), -2);
+  try {
+    return _listed(w, path);
+  } finally {
+    _priority(_thread(), 0);
+  }
+}
+
+bool _listed(ListingWriter w, String path) {
   final long = path.startsWith(r'\\?\') ? path : (path.startsWith(r'\\') ? '\\\\?\\UNC\\${path.substring(2)}' : '\\\\?\\$path');
   final p = long.toNativeUtf16();
   // FILE_LIST_DIRECTORY; shared with everyone; FILE_FLAG_BACKUP_SEMANTICS opens folders.

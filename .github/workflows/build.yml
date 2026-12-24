@@ -60,12 +60,12 @@ jobs:
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" | Select-Object -Last 1
           Copy-Item "$crt\msvcp140.dll","$crt\vcruntime140.dll","$crt\vcruntime140_1.dll" build\windows\x64\runner\Release
-      - name: Start the app and take pictures
-        shell: pwsh
-        run: tool\ci\windows_smoke.ps1
       - name: Search the whole computer
         shell: pwsh
         run: tool\ci\windows_search.ps1
+      - name: Start the app and take pictures
+        shell: pwsh
+        run: tool\ci\windows_smoke.ps1
       - name: Eject and disconnect drives
         shell: pwsh
         run: tool\ci\windows_eject.ps1

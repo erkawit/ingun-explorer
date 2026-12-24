@@ -219,7 +219,7 @@ class _Keeper {
   final places = <String, _Place>{};
 
   /// Reads this device's own drives, all of them together.
-  final crew = Crew((Platform.numberOfProcessors - 1).clamp(1, Platform.isAndroid ? 4 : 6));
+  final crew = Crew((Platform.numberOfProcessors ~/ 2).clamp(1, 4));
   final started = Stopwatch()..start();
 
   static Future<void> run((SendPort, String) a) async {
@@ -299,7 +299,7 @@ class _Keeper {
       _load(x);
       _watch(x);
       // The list from last time is good enough while the app starts.
-      final wait = x.names.count == 0 ? Duration.zero : Duration(seconds: max(0, 20 - started.elapsed.inSeconds));
+      final wait = !x.names.settled ? Duration.zero : Duration(seconds: max(0, 20 - started.elapsed.inSeconds));
       Timer(wait, () => _scan(x));
     }
     _tell(changed: true);
@@ -361,7 +361,7 @@ class _Keeper {
   Future<void> _scan(_Place x) async {
     if (x.scanning || x.away) return;
     x.scanning = true;
-    final run = x.stop, first = !x.scannedOnce && x.names.count == 0;
+    final run = x.stop, first = !x.scannedOnce && !x.names.settled;
     x.missed = false;
     if (x.names.count == 0) x.names.add(x.root, -1, true);
     _tell();
@@ -386,13 +386,7 @@ class _Keeper {
       x.dirty.addAll(x.again);
       x.again.clear();
       await _flush(x);
-      if (names == x.names) {
-        try {
-          names.save(x.file);
-        } on FileSystemException {
-          // It will be read again at the next start.
-        }
-      }
+      if (names == x.names) _save(x);
     }
     // A server that said no is not asked again with every folder.
     if (!ok && x.isServer) x.last = DateTime.now().subtract(const Duration(minutes: 50));
@@ -406,6 +400,14 @@ class _Keeper {
     _tell(changed: true);
   }
 
+  static void _save(_Place x) {
+    try {
+      x.names.save(x.file);
+    } on FileSystemException {
+      // It will be read again at the next start.
+    }
+  }
+
   static Future<void> _pause() => _clock.elapsedMilliseconds < 8
       ? Future.value()
       : Future<void>(() => _clock.reset());
@@ -416,6 +418,7 @@ class _Keeper {
     final names = x.names, queue = Queue<Folder>.of(start);
     final top = {for (final f in start) f.$1};
     final busy = <Future<void>>{};
+    final saved = Stopwatch()..start();
     var ok = true, told = 0;
     void take(Uint8List b, Map<int, String> paths) {
       final r = ListingReader(b), known = names.scanning ? null : names.childrenOf(paths.keys);
@@ -463,6 +466,12 @@ class _Keeper {
       if (started.elapsedMilliseconds - told > 500) {
         told = started.elapsedMilliseconds;
         _tell(changed: fast && _news);
+      }
+      // Closed in the middle of the first scan, the app has something to show
+      // at the next start.
+      if (deep && fast && x.stop == run && saved.elapsed > const Duration(seconds: 30)) {
+        _save(x);
+        saved.reset();
       }
     }
     return ok && x.stop == run;
