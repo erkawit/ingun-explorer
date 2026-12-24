@@ -248,8 +248,7 @@ class PreviewPane extends StatelessWidget {
                 Text(formatDate(e.modified), style: TextStyle(color: cs.onSurfaceVariant)),
               ]),
             ),
-            const Divider(),
-            ShareBar(pane: pane),
+            if (pane.picking == null) ...[const Divider(), ShareBar(pane: pane)],
           ]);
         },
       );

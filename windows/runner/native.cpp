@@ -27,7 +27,9 @@
 #include "apps.h"
 #include "burn.h"
 #include "default.h"
+#include "dialog_switch.h"
 #include "eject.h"
+#include "pick.h"
 #include "share.h"
 #include "write_image.h"
 
@@ -549,6 +551,31 @@ void HandleCall(const flutter::MethodCall<EncodableValue>& call, std::unique_ptr
   } else if (name == "setDefault") {
     auto v = Find(a, "on");
     result->Success(EncodableValue(SetDefault(v && std::get<bool>(*v))));
+  } else if (name == "isDialog") {
+    result->Success(DefaultAvailable() || DialogIsOn() ? EncodableValue(DialogIsOn()) : EncodableValue());
+  } else if (name == "setDialog") {
+    auto v = Find(a, "on");
+    result->Success(EncodableValue(SetDialog(v && std::get<bool>(*v))));
+  } else if (name == "pickRequest") {
+    result->Success(EncodableValue(PickRequest()));
+  } else if (name == "pickSend") {
+    auto text = Find(a, "text");
+    if (text) PickSend(std::get<std::string>(*text));
+    result->Success();
+  } else if (name == "pickClose") {
+    PostMessage(g_window, WM_CLOSE, 0, 0);
+    result->Success();
+  } else if (name == "windowTitle") {
+    auto text = Find(a, "text");
+    if (text) SetWindowTextW(g_window, Wide(std::get<std::string>(*text)).c_str());
+    result->Success();
+  } else if (name == "fileTypeKnown") {
+    // Whether Windows knows files with this ending, such as ".txt".
+    auto text = Find(a, "text");
+    HKEY key = nullptr;
+    const bool known = text && RegOpenKeyExW(HKEY_CLASSES_ROOT, Wide(std::get<std::string>(*text)).c_str(), 0, KEY_READ, &key) == ERROR_SUCCESS;
+    if (key) RegCloseKey(key);
+    result->Success(EncodableValue(known));
   } else if (name == "deviceName") {
     wchar_t buf[MAX_COMPUTERNAME_LENGTH + 1];
     DWORD n = MAX_COMPUTERNAME_LENGTH + 1;
@@ -640,6 +667,10 @@ void OpenPath(const std::string& path) {
   if (g_channel) g_channel->InvokeMethod("openPath", std::make_unique<EncodableValue>(EncodableMap{{EncodableValue("path"), EncodableValue(path)}}));
 }
 
+void PickAnswer(const std::string& line) {
+  if (g_channel) g_channel->InvokeMethod("pickAnswer", std::make_unique<EncodableValue>(EncodableMap{{EncodableValue("line"), EncodableValue(line)}}));
+}
+
 void VolumesChanged() {
   if (g_channel) g_channel->InvokeMethod("volumesChanged", nullptr);
 }
@@ -649,7 +680,7 @@ void RegisterNative(flutter::FlutterEngine* engine, HWND window, HWND view) {
   g_view = view;
   g_channel = std::make_unique<Channel>(engine->messenger(), "ingun/native", &flutter::StandardMethodCodec::GetInstance());
   g_channel->SetMethodCallHandler([](const auto& call, auto result) { HandleCall(call, std::move(result)); });
-  StartRadio(engine);
+  if (!PickOn()) StartRadio(engine);
   SetWindowSubclass(view, ViewProc, kSubclass, 0);
   auto* target = new DropTarget();
   RegisterDragDrop(view, target);

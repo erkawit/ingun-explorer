@@ -21,6 +21,7 @@ import 'core/unpack.dart';
 import 'core/vfs.dart';
 import 'cloudshare.dart';
 import 'core/lan_names.dart';
+import 'pick/request.dart';
 import 'updates.dart';
 import 'ui/update_text.dart';
 import 'i18n.dart';
@@ -39,10 +40,22 @@ String fileType(Entry e) {
   return x.length > 12 || x.contains(' ') ? '' : x;
 }
 
+/// What a pane is for while another program chooses files in it.
+class Picking {
+  Picking(this.request, this.open);
+  final PickRequest request;
+
+  /// Takes the file that was double-clicked.
+  final void Function(Entry) open;
+}
+
 /// One side of a tab: a folder being looked at.
 class Pane extends ChangeNotifier {
   Pane(this.conn, this.path);
   ConnSpec? conn;
+
+  /// Set in the window where another program chooses files.
+  Picking? picking;
 
   /// Empty path = the start page with drives and places.
   String path;
@@ -193,7 +206,7 @@ class Pane extends ChangeNotifier {
     final f = filter.toLowerCase();
     final out = [
       for (final e in _all)
-        if ((app.showHidden || !e.hidden) && !e.name.endsWith('.ingunpart') && (f.isEmpty || e.name.toLowerCase().contains(f))) e
+        if ((app.showHidden || !e.hidden || (picking?.request.showsHidden ?? false)) && (picking?.request.shows(e) ?? true) && !e.name.endsWith('.ingunpart') && (f.isEmpty || e.name.toLowerCase().contains(f))) e
     ];
     final count = <String, int>{};
     for (final e in out) {
@@ -604,7 +617,12 @@ class AppState extends ChangeNotifier {
   /// Encrypted passwords by connection id, so saving does not re-encrypt.
   final _secrets = <String, (String, String)>{};
 
+  /// Another program's file dialog: the settings belong to the app's own
+  /// window, which may be open at the same time.
+  bool guest = false;
+
   Future<void> save() async {
+    if (guest) return;
     Map<String, Object?> pane(Pane x) => {'c': x.conn?.id, 'p': x.path};
     final j = {
       'theme': theme.name, 'textScale': textScale, 'bold': bold, 'language': language, 'hidden': showHidden,

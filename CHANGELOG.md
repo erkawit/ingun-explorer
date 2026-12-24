@@ -6,6 +6,8 @@
   - **Buttons for the kind of file:** folders, documents, pictures, videos, music, archives and programs.
   - **More exact when you need it:** `"exact words"`, `cat|dog`, `!without`, `*.pdf`, `work\ report` for inside a folder, `size:>10mb`, `date:week`. The question mark in the search shows them.
   - Enter shows the file in its folder, Ctrl+Enter opens it, and the right-click menu copies its path.
+- **Choose and save files with IngUn Explorer in other programs (Windows):** a switch in the settings brings up IngUn's own window when a program opens, attaches or saves a file or asks for a folder, with your pinned folders, a name filter, preview and file types. It is off at first and needs the installed version. "Use the Windows dialog" in the window goes back to Windows' own at any time. Older programs and ones run as administrator keep the Windows dialog.
+- **Compress and extract with IngUn Compress:** the right-click menu of files and folders has a new line, "IngUn Compress". From there, compress them as ZIP, 7Z, TAR or a locked .ingun file, extract an archive, or open them in that app. IngUn Compress has to be installed; if it is not, the app shows where to get it. Several files go over at once. On Android it takes files, not folders. "Compress" still makes a ZIP right away, without another app.
 
 # IngUn Explorer 1.4.0
 
