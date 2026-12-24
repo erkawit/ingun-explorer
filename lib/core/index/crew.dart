@@ -22,16 +22,17 @@ class Crew {
   ConnSpec? server;
 
   final _free = <SendPort>[];
-  final _waiting = Queue<(List<Folder>, Completer<Uint8List>)>();
+  final _waiting = Queue<((List<Folder>, bool), Completer<Uint8List>)>();
   final _busy = <SendPort, Completer<Uint8List>>{};
   int _started = 0;
   Timer? _idle;
 
-  /// The entries of [folders], as written by [ListingWriter].
-  Future<Uint8List> read(List<Folder> folders) {
+  /// The entries of [folders], as written by [ListingWriter]. With [yielding],
+  /// everything else on the computer goes first.
+  Future<Uint8List> read(List<Folder> folders, {bool yielding = false}) {
     _idle?.cancel();
     final c = Completer<Uint8List>();
-    _waiting.add((folders, c));
+    _waiting.add(((folders, yielding), c));
     if (_free.isEmpty && _started < size) {
       _started++;
       unawaited(_hire());
@@ -62,9 +63,9 @@ class Crew {
   void _next() {
     while (_free.isNotEmpty && _waiting.isNotEmpty) {
       final s = _free.removeLast();
-      final (folders, c) = _waiting.removeFirst();
+      final (load, c) = _waiting.removeFirst();
       _busy[s] = c;
-      s.send(folders);
+      s.send(load);
     }
     if (_busy.isEmpty && _waiting.isEmpty) {
       _idle?.cancel();
@@ -86,11 +87,12 @@ class Crew {
     await for (final m in rx) {
       if (m == null) break;
       final w = ListingWriter();
-      for (final (row, path) in m as List<Folder>) {
+      final (folders, yielding) = m as (List<Folder>, bool);
+      for (final (row, path) in folders) {
         w.folder(row);
         if (vfs != null) {
           await _remote(w, vfs, path);
-        } else if (!Platform.isWindows || !_windows(w, path)) {
+        } else if (!Platform.isWindows || !_windows(w, path, yielding)) {
           _local(w, path);
         }
       }
@@ -153,15 +155,17 @@ final _bytes = _buffer.asTypedList(_room);
 final _data = ByteData.sublistView(_bytes);
 final _words = Uint16List.sublistView(_bytes);
 
-/// Reads a folder; false if this drive cannot answer that way. Everything else
-/// on the computer goes first. The thread serves others afterwards, so it gets
-/// its usual priority back.
-bool _windows(ListingWriter w, String path) {
-  _priority(_thread(), -2);
+/// Reads a folder; false if this drive cannot answer that way. When [yielding],
+/// both the processor and the drive serve other programs first
+/// (THREAD_MODE_BACKGROUND_BEGIN). The thread does other work afterwards, so
+/// that ends with each folder.
+bool _windows(ListingWriter w, String path, bool yielding) {
+  if (!yielding) return _listed(w, path);
+  _priority(_thread(), 0x10000);
   try {
     return _listed(w, path);
   } finally {
-    _priority(_thread(), 0);
+    _priority(_thread(), 0x20000);
   }
 }
 

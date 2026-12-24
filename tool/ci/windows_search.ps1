@@ -1,5 +1,7 @@
 # How long the first look at this computer's drives takes, and whether files
-# made after that are found at once, wherever they are.
+# made after that are found at once, wherever they are. GitHub's drives give few
+# reads a second: robocopy needs 7 minutes for the same folders, and the app
+# 8 seconds once Windows has them in memory.
 $ErrorActionPreference = 'Stop'
 . $PSScriptRoot\ui.ps1
 New-Item -ItemType Directory -Force shots, C:\Demo | Out-Null
@@ -17,7 +19,7 @@ function Head($f) {
 while ($true) {
   Start-Sleep -Milliseconds 500
   if ($p.HasExited) { throw 'The app closed' }
-  if ($t.Elapsed.TotalMinutes -gt 6) {
+  if ($t.Elapsed.TotalMinutes -gt 14) {
     Shot 'error'
     if ($home2) { Get-ChildItem $home2 | ForEach-Object { "$($_.Name), $($_.LastWriteTime): $(Head $_)" } }
     throw 'The first scan does not end'

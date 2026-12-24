@@ -419,7 +419,7 @@ class _Keeper {
     final top = {for (final f in start) f.$1};
     final busy = <Future<void>>{};
     final saved = Stopwatch()..start();
-    var ok = true, told = 0;
+    var ok = true, told = 0, rest = const Duration(seconds: 30);
     void take(Uint8List b, Map<int, String> paths) {
       final r = ListingReader(b), known = names.scanning ? null : names.childrenOf(paths.keys);
       while (r.more) {
@@ -452,7 +452,7 @@ class _Keeper {
         final load = [for (var i = 0; i < n; i++) queue.removeFirst()];
         final paths = {for (final (row, path) in load) row: path};
         late final Future<void> f;
-        f = x.crew.read(load).then((b) {
+        f = x.crew.read(load, yielding: deep).then((b) {
           busy.remove(f);
           if (x.stop == run) take(b, paths);
         });
@@ -469,9 +469,10 @@ class _Keeper {
       }
       // Closed in the middle of the first scan, the app has something to show
       // at the next start.
-      if (deep && fast && x.stop == run && saved.elapsed > const Duration(seconds: 30)) {
+      if (deep && fast && x.stop == run && saved.elapsed > rest) {
         _save(x);
         saved.reset();
+        rest *= 2;
       }
     }
     return ok && x.stop == run;
