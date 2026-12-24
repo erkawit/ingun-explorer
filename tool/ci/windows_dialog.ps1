@@ -17,13 +17,13 @@ function Plain($line) {
 }
 function Pickers { @(Get-CimInstance Win32_Process -Filter "Name='IngUnExplorer.exe'" | Where-Object { $_.CommandLine -like '*--pick*' }) }
 function Wait-For($what, $seconds = 30) { $t = [Diagnostics.Stopwatch]::StartNew(); while ($t.Elapsed.TotalSeconds -lt $seconds) { if (& $what) { return $true }; Start-Sleep -Milliseconds 100 }; $false }
-function Shown { $p = Pickers; $p.Count -gt 0 -and (Get-Process -Id $p[0].ProcessId -ErrorAction SilentlyContinue).MainWindowHandle -ne 0 }
+function Shown { $front = [Ui]::FrontProcess(); @(Pickers | Where-Object { $_.ProcessId -eq $front }).Count -gt 0 }
 function Tidy { Pickers | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 1; Remove-Item $out -ErrorAction SilentlyContinue }
 
 "UAC: $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System).EnableLUA)"
 "Portable copy: $((Start-Process build\windows\x64\runner\Release\IngUnExplorer.exe '--dialog-on' -Wait -PassThru).ExitCode) (must refuse)"
 Plain "`"$exe`" --dialog-on"
-function Servers { foreach ($n in '', 'Wow6432Node\') { foreach ($i in '{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}', '{C0B4E2F3-BA21-4773-8DBA-335EC946EB8B}') { (Get-ItemProperty "HKCU:\Software\Classes\${n}CLSID\$i\InprocServer32" -ErrorAction SilentlyContinue).'(default)' } } }
+function Servers { foreach ($n in '', 'Wow6432Node\') { foreach ($i in '{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}', '{C0B4E2F3-BA21-4773-8DBA-335EC946EB8B}') { (Get-ItemProperty "HKCU:\Software\Classes\${n}CLSID\$i\InprocServer32" -ErrorAction SilentlyContinue).'(default)' | Where-Object { $_ } } } }
 if (-not (Wait-For { @(Servers).Count -eq 4 } 15)) { Bad "Not switched on: $(Servers)" }
 Start-Sleep 3
 Servers
