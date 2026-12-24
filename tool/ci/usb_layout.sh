@@ -2,10 +2,12 @@
 # A USB drive made from an image for discs: other programs read its FAT32 and
 # its split install.wim, and a computer without a disk starts from it.
 set -euo pipefail
-command -v wimcapture genisoimage fsck.fat mcopy qemu-system-x86_64 grub-mkstandalone > /dev/null || {
+for tool in wimcapture genisoimage fsck.fat mcopy qemu-system-x86_64 grub-mkstandalone; do
+  command -v $tool > /dev/null && continue
   sudo apt-get update -q
   sudo apt-get install -yq wimtools genisoimage dosfstools mtools qemu-system-x86 ovmf grub-common grub-efi-amd64-bin > /dev/null
-}
+  break
+done
 export LC_ALL=C.UTF-8
 R=$PWD; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; cd "$T"
 mkdir -p iso/{efi/boot,boot,sources/sxs,"sources/A long folder name"} src/a src/b out
