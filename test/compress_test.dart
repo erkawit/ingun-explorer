@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ingun_explorer/core/share/handoff.dart';
 import 'package:ingun_explorer/core/vfs.dart';
@@ -43,6 +44,14 @@ void main() {
     addTearDown(t.view.reset);
     final tmp = Directory.systemTemp.createTempSync('ingun');
     addTearDown(() => tmp.deleteSync(recursive: true));
+    // Stands in for the system, which has no such app.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('ingun/native'), (c) async {
+      if (c.method == 'openApp') {
+        expect(c.arguments, {'app': 'compress', 'paths': ['/d/a.zip']});
+        return false;
+      }
+      return null;
+    });
     app = AppState(tmp.path);
     app.workspaces.add(Workspace('t', [app.freshTab()]));
     for (final lang in languageNames.keys) {
