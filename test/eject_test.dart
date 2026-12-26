@@ -125,7 +125,7 @@ void main() {
   test('the search lets go of a drive and takes it back', () async {
     final s = SearchService();
     File(p.join(usb, 'holiday.jpg')).writeAsStringSync('x');
-    await s.start([usb], p.join(tmp.path, 'data', 'names.idx'));
+    await s.start([usb], p.join(tmp.path, 'data', 'names'));
     for (var i = 0; i < 100 && (!s.ready || s.building); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
@@ -138,7 +138,7 @@ void main() {
       Directory('$usb-moved').renameSync(usb);
     }
     s.resume([usb]);
-    expect(await s.search('holiday'), hasLength(1));
+    expect((await s.query(const Ask('holiday'))).total, 1);
     s.stop();
   });
 

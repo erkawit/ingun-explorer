@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../native.dart';
+import '../vfs.dart';
 
 enum ShareApp { line, telegram }
 
@@ -19,6 +20,33 @@ enum Handed {
   /// It takes one file at a time.
   single,
   missing,
+}
+
+/// What IngUn Compress, the app beside this one, is asked to do with files.
+enum CompressTask { compress, extract, open }
+
+enum CompressAnswer {
+  ok,
+  missing,
+
+  /// More names than one command can hold.
+  tooMany,
+}
+
+/// Archives IngUn Compress can open.
+final _compressOpens = RegExp(r'\.(ingun|zip|7z|rar|tar|gz|tgz|bz2|tbz2|xz|txz|zst)$', caseSensitive: false);
+
+/// What IngUn Compress can do with [items] on this device, in the order shown.
+List<CompressTask> compressTasks(List<Entry> items, {bool? windows, bool? android}) {
+  // Its Android version takes files only, and other apps cannot hand it folders.
+  if (items.isEmpty || (android ?? Platform.isAndroid) && items.any((e) => e.isDir)) return const [];
+  final archive = items.length == 1 && !items.first.isDir && _compressOpens.hasMatch(items.first.name);
+  return [
+    // It unpacks a single archive it is given. Only on Windows can it be told to pack that once more.
+    if (!archive || (windows ?? Platform.isWindows)) CompressTask.compress,
+    if (archive) CompressTask.extract,
+    CompressTask.open,
+  ];
 }
 
 /// Passes files to other apps, which send them with the person's own account.
@@ -47,6 +75,29 @@ class Handoff {
     return Handed.missing;
   }
 
+  /// Opens IngUn Compress with files and folders of this device.
+  static Future<CompressAnswer> compress(CompressTask task, List<String> paths) async {
+    var ok = false;
+    if (Platform.isAndroid) {
+      ok = await _call<String>('shareTo', {'app': 'compress', 'paths': paths}) == 'ok';
+    } else if (Platform.isMacOS) {
+      ok = await _call<bool>('openApp', {'app': 'compress', 'paths': paths}) ?? false;
+    } else if (Platform.isWindows) {
+      final exe = _programBehind(r'Software\Classes\IngUnCompress.File\shell\open\command');
+      if (exe == null || !File(exe).existsSync()) return CompressAnswer.missing;
+      final args = [if (task == CompressTask.compress) '--compress', ...paths];
+      // Windows allows 32,767 characters, quotes and spaces included.
+      if (args.fold(exe.length + 3, (n, a) => n + a.length + 3) > 32000) return CompressAnswer.tooMany;
+      try {
+        await Process.start(exe, args, mode: ProcessStartMode.detached, workingDirectory: p.dirname(exe));
+        ok = true;
+      } on ProcessException {
+        // Removed without its uninstaller, for example.
+      }
+    }
+    return ok ? CompressAnswer.ok : CompressAnswer.missing;
+  }
+
   static Future<Handed> _windows(ShareApp app, List<String> paths) async {
     final exe = windowsApp(app);
     if (exe == null) return Handed.missing;
@@ -63,17 +114,22 @@ class Handoff {
   /// Where the app is installed: the program behind its links, or its usual place.
   static String? windowsApp(ShareApp app) {
     final scheme = app == ShareApp.line ? 'line' : 'tg';
-    final command = registryText('Software\\Classes\\$scheme\\shell\\open\\command');
-    final linked = command == null ? null : RegExp(r'^\s*"([^"]+)"|^\s*(\S+)').firstMatch(command);
     final env = Platform.environment;
     for (final f in [
-      linked?.group(1) ?? linked?.group(2),
+      _programBehind('Software\\Classes\\$scheme\\shell\\open\\command'),
       if (app == ShareApp.line) '${env['LOCALAPPDATA']}\\LINE\\bin\\LineLauncher.exe',
       if (app == ShareApp.telegram) '${env['APPDATA']}\\Telegram Desktop\\Telegram.exe',
     ]) {
       if (f != null && File(f).existsSync()) return f;
     }
     return null;
+  }
+
+  /// The program that the command in this key starts.
+  static String? _programBehind(String key) {
+    final command = registryText(key);
+    final m = command == null ? null : RegExp(r'^\s*"([^"]+)"|^\s*(\S+)').firstMatch(command);
+    return m?.group(1) ?? m?.group(2);
   }
 
   /// The default text of a key, for this person or else for the whole machine.
