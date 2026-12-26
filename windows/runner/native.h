@@ -15,6 +15,9 @@ void UnregisterNative(HWND view);
 // Asks the app for a new tab with this folder; empty for the start page.
 void OpenPath(const std::string& path);
 
+// What the program that is choosing files answered, see pick.h.
+void PickAnswer(const std::string& line);
+
 // A drive came or went.
 void VolumesChanged();
 

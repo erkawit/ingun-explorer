@@ -12,6 +12,7 @@ object Share {
     private val apps = mapOf(
         "line" to listOf("jp.naver.line.android"),
         "telegram" to listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram"),
+        "compress" to listOf("com.ingun.compress"),
     )
 
     private fun files(a: Activity, paths: List<String>): Intent {

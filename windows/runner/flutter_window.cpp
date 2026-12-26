@@ -7,6 +7,7 @@
 #include "default.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "native.h"
+#include "pick.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -18,6 +19,7 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
 
+  if (PickOn()) PickPlace(GetHandle());
   RECT frame = GetClientArea();
 
   // The size here must match the window dimensions to avoid unnecessary surface
@@ -34,7 +36,9 @@ bool FlutterWindow::OnCreate() {
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
-    if (!wcsstr(::GetCommandLineW(), L"--setup")) {
+    if (PickOn()) {
+      PickReady(GetHandle());
+    } else if (!wcsstr(::GetCommandLineW(), L"--setup")) {
       ::SetPropW(GetHandle(), kTakesPaths, reinterpret_cast<HANDLE>(1));
     }
   });
@@ -65,6 +69,17 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (message == WM_NCCALCSIZE && wparam && FramelessWindow()) {
     return 0;
   }
+
+  if (message == kPickLine) {
+    const std::unique_ptr<std::string> line(reinterpret_cast<std::string*>(lparam));
+    if (*line == "close") {
+      ::PostMessage(hwnd, WM_CLOSE, 0, 0);
+    } else {
+      PickAnswer(*line);
+    }
+    return 0;
+  }
+  if (message == WM_CLOSE && PickOn()) PickEnd(hwnd);
 
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {

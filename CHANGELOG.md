@@ -1,3 +1,14 @@
+# IngUn Explorer 1.5.0
+
+- **Find any file at once:** the search knows the names of all files on every drive, network drives included, and lists the matches while you type. A list of a million names answers in less than a tenth of a second on our test machine. The first time, the app reads all names in the background; after that it keeps up with new, renamed and deleted files by itself.
+  - **Servers too:** files on your saved SMB, FTP and IP connections are found as well, once you have opened the connection. Their names stay on your device; a switch in the settings turns this off.
+  - **Every match, not only the first 500:** scroll through all of them, sorted by best match, name, date or size.
+  - **Buttons for the kind of file:** folders, documents, pictures, videos, music, archives and programs.
+  - **More exact when you need it:** `"exact words"`, `cat|dog`, `!without`, `*.pdf`, `work\ report` for inside a folder, `size:>10mb`, `date:week`. The question mark in the search shows them.
+  - Enter shows the file in its folder, Ctrl+Enter opens it, and the right-click menu copies its path.
+- **Choose and save files with IngUn Explorer in other programs (Windows):** a switch in the settings brings up IngUn's own window when a program opens, attaches or saves a file or asks for a folder, with your pinned folders, a name filter, preview and file types. It is off at first and needs the installed version. "Use the Windows dialog" in the window goes back to Windows' own at any time. Older programs and ones run as administrator keep the Windows dialog.
+- **Compress and extract with IngUn Compress:** the right-click menu of files and folders has a new line, "IngUn Compress". From there, compress them as ZIP, 7Z, TAR or a locked .ingun file, extract an archive, or open them in that app. IngUn Compress has to be installed; if it is not, the app shows where to get it. Several files go over at once. On Android it takes files, not folders. "Compress" still makes a ZIP right away, without another app.
+
 # IngUn Explorer 1.4.0
 
 - **Update inside the app:** when there is a new version, the app shows its number and what changed, downloads it with the progress in percent, and asks whether to install it now or later. After "Later" it asks each time you open it. The settings can switch the automatic check off. Until now each version had to be downloaded by hand, and this one still does.
