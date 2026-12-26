@@ -7,6 +7,7 @@ import hashlib
 import http.server
 import os
 import re
+import socketserver
 import sys
 import time
 
@@ -47,4 +48,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 time.sleep(0.2)
 
 
-http.server.ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
+class Server(http.server.ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer looks up the machine's name here, before it listens. That can
+        # take minutes on a Mac or Windows machine, and nothing uses the name.
+        socketserver.TCPServer.server_bind(self)
+
+
+Server(("0.0.0.0", port), Handler).serve_forever()
