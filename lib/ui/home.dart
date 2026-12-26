@@ -20,6 +20,7 @@ import 'drag.dart';
 import 'pane.dart';
 import 'preview.dart';
 import 'share.dart';
+import 'search.dart';
 import 'sheets.dart';
 import 'sidebar.dart';
 import 'keys.dart';
@@ -65,6 +66,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s != AppLifecycleState.resumed) return;
     unawaited(_checkAccess());
+    if (Platform.isIOS) unawaited(app.wake());
     // Back from the settings, where drives are ejected.
     if (Platform.isAndroid && _access) unawaited(app.volumesChanged());
   }
@@ -111,7 +113,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _typed = now.difference(_typedAt).inMilliseconds > 900 ? c : _typed + c;
       _typedAt = now;
       final i = pane.entries.indexWhere((x) => x.name.toLowerCase().startsWith(_typed.toLowerCase()));
-      if (i >= 0) _select(pane, i);
+      if (i >= 0) selectRow(context, pane, i);
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -119,7 +121,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   VoidCallback? _command(LogicalKeyboardKey key, bool ctrl, bool shift, bool alt, Pane pane) {
     // Command+Tab, Command+H and Command+Up mean something else on a Mac.
-    if (Platform.isMacOS) {
+    if (appleKeys) {
       if (key == LogicalKeyboardKey.tab && HardwareKeyboard.instance.isControlPressed) {
         return () => app.showTab((app.ws.active + (shift ? -1 : 1)) % app.ws.tabs.length);
       }
@@ -177,10 +179,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _ => null,
       };
     }
-    final cols = app.grid ? _gridColumns() : 1;
+    final cols = app.grid ? gridColumns(pane) : 1;
     void step(int d) {
       if (pane.entries.isEmpty) return;
-      _select(pane, (pane.cursor < 0 ? 0 : pane.cursor + d).clamp(0, pane.entries.length - 1), range: shift);
+      selectRow(context, pane, (pane.cursor < 0 ? 0 : pane.cursor + d).clamp(0, pane.entries.length - 1), range: shift);
     }
 
     return switch (key) {
@@ -206,24 +208,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       LogicalKeyboardKey.tab when app.tab.dual => () => app.activate(1 - app.tab.active),
       _ => null,
     };
-  }
-
-  int _gridColumns() {
-    final b = app.pane.scroll.hasClients ? app.pane.scroll.position.context.storageContext.findRenderObject() as RenderBox? : null;
-    return b == null ? 1 : ((b.size.width - 16 + 4) / 128).ceil().clamp(1, 99);
-  }
-
-  void _select(Pane pane, int i, {bool range = false}) {
-    pane.click(i, range: range);
-    if (!pane.scroll.hasClients) return;
-    final h = app.grid ? 96 + 38 * MediaQuery.textScalerOf(context).scale(1) : PaneView.rowHeight(context);
-    final top = (app.grid ? i ~/ _gridColumns() : i) * h;
-    final v = pane.scroll.position;
-    if (top < v.pixels) {
-      v.jumpTo(top);
-    } else if (top + h > v.pixels + v.viewportDimension) {
-      v.jumpTo((top + h - v.viewportDimension).clamp(0, v.maxScrollExtent));
-    }
   }
 
   // ---- layout
@@ -506,7 +490,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 child: Text('${tr('sortBy')}: ${tr(l)}')),
           CheckedPopupMenuItem(value: () => app.setView(() => app.showHidden = !app.showHidden), checked: app.showHidden, child: Text(tr('hiddenFiles'))),
           const PopupMenuDivider(),
-          PopupMenuItem(value: Native.secondWindow, child: Text(tr('secondWindow'))),
+          if (!Platform.isIOS) PopupMenuItem(value: Native.secondWindow, child: Text(tr('secondWindow'))),
           PopupMenuItem(value: () => showNearby(context, files: app.pane.selection, from: app.pane.conn), child: const Text('CloudShare')),
           PopupMenuItem(value: () => showShare(context), child: Text(tr('ipTransfer'))),
           PopupMenuItem(value: () => showLanScan(context), child: Text(tl('scan'))),

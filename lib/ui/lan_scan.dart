@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +21,9 @@ import 'share_text.dart';
 
 /// The devices on the network, as a table on wide screens and cards on phones.
 Future<void> showLanScan(BuildContext context) => showDialog<void>(context: context, builder: (_) => const LanScanDialog());
+
+/// The same is true of both, so the text needs only the right name.
+String get _noMac => Platform.isIOS ? tl('noMac').replaceFirst('Android', 'iOS') : tl('noMac');
 
 IconData lanIcon(LanDevice d) => switch (d.kind) {
       LanKind.router => Icons.router_outlined,
@@ -296,7 +300,7 @@ class _LanScanDialogState extends State<LanScanDialog> {
                           const SizedBox(height: 34),
                       ]),
                     if (d.mac.isEmpty && LanSystem.hidesMac)
-                      Padding(padding: const EdgeInsets.only(top: 6), child: Text(tl('noMac'), style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant))),
+                      Padding(padding: const EdgeInsets.only(top: 6), child: Text(_noMac, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant))),
                     const SizedBox(height: 14),
                     Wrap(spacing: 8, runSpacing: 8, children: [
                       for (final a in _actions(d))
@@ -525,7 +529,7 @@ class _LanScanDialogState extends State<LanScanDialog> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${tl('found', ['${l.length}'])}${lan.done < lan.total ? '   ·   ${tl('progress', ['${lan.done}', '${lan.total}'])}' : ''}',
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                    if (LanSystem.hidesMac && l.isNotEmpty) Text(tl('noMac'), style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                    if (LanSystem.hidesMac && l.isNotEmpty) Text(_noMac, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
                   ]),
                 ),
             ]);

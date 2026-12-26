@@ -16,6 +16,7 @@ import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
 import 'keys.dart';
+import 'pane.dart' show touchUi;
 import 'share_text.dart';
 
 ShareAccounts get shareAccounts => ShareAccounts.of(app.dataDir);
@@ -206,7 +207,7 @@ Future<void> compressSelection(BuildContext context, Pane pane) async {
     final r = await app.transfer([e!], null, conn, dir, move: false, record: false);
     if (!r.clean) return;
   } else {
-    app.search.added(target, false);
+    app.search.touched(target);
     if (pane.path == p.dirname(target) && pane.conn == null) await pane.refresh(quiet: true, select: target);
   }
   app.say(ts('zipped', [p.basename(target)]));
@@ -243,27 +244,31 @@ Future<bool> _handTo(BuildContext context, ShareApp to, List<String> files) asyn
       app.say(ts('onePacked', [name]));
       return await Handoff.to(to, [z]) == Handed.chooser;
     case Handed.missing:
-      if (!context.mounted) return false;
-      await showDialog<void>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: Text(ts('appMissing', [name])),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('close'))),
-            FilledButton(
-                onPressed: () {
-                  Navigator.pop(c);
-                  Handoff.openUrl(_download(to));
-                },
-                child: Text(ts('getApp'))),
-          ],
-        ),
-      );
+      if (context.mounted) await showMissingApp(context, name, _download(to));
       return false;
   }
 }
 
-String _download(ShareApp a) => Platform.isAndroid
+/// Says that an app is not installed and offers the page it comes from.
+Future<void> showMissingApp(BuildContext context, String name, String url) => showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(ts('appMissing', [name])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('close'))),
+          FilledButton(
+              onPressed: () {
+                Navigator.pop(c);
+                Handoff.openUrl(url);
+              },
+              child: Text(ts('getApp'))),
+        ],
+      ),
+    );
+
+String _download(ShareApp a) => Platform.isIOS
+    ? 'https://apps.apple.com/app/${a == ShareApp.line ? 'id443904275' : 'id686449807'}'
+    : Platform.isAndroid
     ? 'https://play.google.com/store/apps/details?id=${a == ShareApp.line ? 'jp.naver.line.android' : 'org.telegram.messenger'}'
     : a == ShareApp.line
         ? 'https://www.line.me/en/'
@@ -665,7 +670,7 @@ class _MailDialogState extends State<_MailDialog> {
               ),
               if (typed) ...[
                 const SizedBox(height: 8),
-                TextField(controller: _to, enabled: !_busy, autofocus: !Platform.isAndroid, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: ts('to'))),
+                TextField(controller: _to, enabled: !_busy, autofocus: !touchUi, keyboardType: TextInputType.emailAddress, decoration: InputDecoration(labelText: ts('to'))),
                 if (shareAccounts.recent.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),

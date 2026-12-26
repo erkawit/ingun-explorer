@@ -185,9 +185,10 @@ class LanScan extends ChangeNotifier {
   bool finished = false;
   int _run = 0;
   Timer? _tick;
-  // A Mac app may keep 256 files and connections open.
-  final _sockets = _Gate(Platform.isMacOS ? 64 : 160);
-  final _pings = _Gate(Platform.isWindows ? 128 : (Platform.isMacOS ? 32 : 64));
+  // A Mac or iPhone app may keep 256 files and connections open.
+  static final _few = Platform.isMacOS || Platform.isIOS;
+  final _sockets = _Gate(_few ? 64 : 160);
+  final _pings = _Gate(Platform.isWindows ? 128 : (_few ? 32 : 64));
 
   Set<String> _wanted = {};
 

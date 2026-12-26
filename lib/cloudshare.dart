@@ -57,6 +57,7 @@ class CloudShare extends ChangeNotifier {
           name: app.deviceName,
           mark: () => app.markForeign,
           system: Platform.operatingSystem,
+          around: Platform.isIOS ? NearbyService.wifiAddresses : null,
           folder: () => dir,
           radio: NativeRadio.supported ? NativeRadio() : null);
       s
@@ -81,6 +82,25 @@ class CloudShare extends ChangeNotifier {
     } else {
       await _stop();
       notifyListeners();
+    }
+  }
+
+  /// iOS closes an app's connections while it is suspended.
+  Future<void> wake() async {
+    final s = service;
+    if (s == null || _starting || sending != null || incoming != null || offer != null || await answers(s.port)) return;
+    if (!identical(s, service)) return;
+    await _stop();
+    await start();
+  }
+
+  /// Whether something still listens on [port] here.
+  static Future<bool> answers(int port) async {
+    try {
+      (await Socket.connect(InternetAddress.loopbackIPv4, port, timeout: const Duration(seconds: 2))).destroy();
+      return true;
+    } on SocketException {
+      return false;
     }
   }
 
@@ -114,7 +134,7 @@ class CloudShare extends ChangeNotifier {
     } else {
       if (identical(incoming, i)) incoming = null;
       for (final s in i.saved) {
-        app.search.added(s, FileSystemEntity.isDirectorySync(s));
+        app.search.touched(s);
       }
       app.refreshWhere(null, {i.dir.parent.path});
       app.say(i.failed ? tr('csFailed', [i.offer.from]) : tr('csReceived', ['${i.offer.count}', i.offer.from, p.basename(i.dir.parent.path)]));

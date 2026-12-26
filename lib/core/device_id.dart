@@ -27,7 +27,8 @@ class DeviceId {
     final d = create();
     await f.parent.create(recursive: true);
     await f.writeAsString(jsonEncode({'cert': d._cert, 'key': d._key}), flush: true);
-    if (!Platform.isWindows) await Process.run('chmod', ['600', f.path]);
+    // An iPhone app has its folder to itself, and may not start programs.
+    if (!Platform.isWindows && !Platform.isIOS) await Process.run('chmod', ['600', f.path]);
     return d;
   }
 

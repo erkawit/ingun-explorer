@@ -18,12 +18,12 @@ class Trashed {
   final int when;
 }
 
-/// Windows and Mac use the system's own bin. Android has none for plain files, so
+/// Windows and Mac use the system's own bin. Phones have none for plain files, so
 /// deleted items wait in a hidden folder on the same storage.
 class Trash {
   static const folder = '.IngUnTrash';
 
-  /// Storage roots on Android, set at start.
+  /// Storage roots on phones, set at start.
   static List<String> volumes = [];
 
   static String _volumeOf(String path) {
@@ -75,7 +75,7 @@ class Trash {
       if (!nomedia.existsSync()) nomedia.createSync();
       final id = '${now}_$i';
       final stored = p.join(bin.path, id), info = '$stored.json';
-      File(info).writeAsStringSync(jsonEncode({'path': src, 'when': now}));
+      File(info).writeAsStringSync(jsonEncode({'path': src, 'in': p.relative(src, from: bin.parent.path), 'when': now}));
       try {
         _move(src, stored);
       } catch (_) {
@@ -124,7 +124,9 @@ class Trash {
       for (final f in d.listSync().whereType<File>().where((f) => f.path.endsWith('.json'))) {
         try {
           final j = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
-          out.add(Trashed(j['path'] as String, f.path.substring(0, f.path.length - 5), f.path, j['when'] as int));
+          // iOS moves the app's folder with every update, so the place within it counts.
+          final within = j['in'] as String?;
+          out.add(Trashed(within == null ? j['path'] as String : p.join(v, within), f.path.substring(0, f.path.length - 5), f.path, j['when'] as int));
         } catch (_) {}
       }
     }

@@ -133,7 +133,9 @@ class DiscImage {
 class Burn {
   /// Android has nothing that writes CDs and DVDs. Tests say yes.
   static bool discs = Platform.isWindows || Platform.isMacOS;
-  static bool get drives => Native.supported;
+
+  /// iOS lets no app write to a whole drive.
+  static bool get drives => Native.supported && !Platform.isIOS;
 
   static Future<List<Burner>> burners() async => [
         for (final m in await Native.list('burners'))

@@ -9,16 +9,20 @@ import 'package:path/path.dart' as p;
 import '../core/apps.dart';
 import '../core/native.dart';
 import '../core/natural.dart';
+import '../core/share/handoff.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
 import 'band.dart';
+import '../pick/menu.dart';
 import 'burn.dart';
+import 'compress.dart';
 import 'delete.dart';
 import 'dialogs.dart';
 import 'nearby.dart';
 import 'open_with.dart';
 import 'pin_text.dart';
+import 'place_text.dart';
 import 'drag.dart';
 import 'eject.dart';
 import 'preview.dart';
@@ -28,11 +32,12 @@ import 'theme.dart';
 import 'type_filter.dart';
 import 'keys.dart';
 
-final bool touchUi = Platform.isAndroid;
+final bool touchUi = Platform.isAndroid || Platform.isIOS;
 
 /// Opens a folder, or a file in its usual program or the one called [using].
 Future<void> openEntry(BuildContext context, Pane pane, Entry e, {String? using}) async {
   if (e.isDir) return pane.go(pane.conn, e.path);
+  if (pane.picking != null) return pane.picking!.open(e);
   if (using == null && unpacksHere(e)) return unpackSelection(context, pane, only: e);
   if (pane.conn != null) {
     // Remote files open from a temporary copy; big ones are better copied
@@ -47,6 +52,7 @@ Future<void> openEntry(BuildContext context, Pane pane, Entry e, {String? using}
 }
 
 Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
+  if (pane.picking != null) return showPickMenu(context, pane, at);
   final s = pane.selection;
   final tab = app.tab;
   final one = s.length == 1 ? s.first : null;
@@ -113,6 +119,13 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
         for (final (label, icon, color, run) in shareActions)
           if (icon != Icons.copy)
             item(run == compressSelection ? label : '${tr('share')}: $label', icon, () => run(context, pane), color: color),
+        if (pane.conn == null && compressTasks(s).isNotEmpty)
+          entry(
+              Row(children: [
+                Expanded(child: row('IngUn Compress', Icon(Icons.inventory_2_outlined, size: 18, color: faint), null)),
+                Icon(Icons.chevron_right, size: 18, color: faint),
+              ]),
+              () => showCompressMenu(context, s, at)),
         for (final (label, icon, run) in burnActions(pane)) item(label, icon, () => run(context, pane)),
         const PopupMenuDivider(),
         item(tr(s.length > 1 ? 'batchRename' : 'rename'), Icons.drive_file_rename_outline, () => renameSelection(context, pane), keys: 'F2'),
@@ -141,6 +154,25 @@ Future<void> _toOther(BuildContext context, Pane pane, bool move) async {
 
 Future<void> sendToOther(BuildContext context, {required bool move}) => _toOther(context, app.pane, move);
 
+int gridColumns(Pane pane) {
+  final b = pane.scroll.hasClients ? pane.scroll.position.context.storageContext.findRenderObject() as RenderBox? : null;
+  return b == null ? 1 : ((b.size.width - 16 + 4) / 128).ceil().clamp(1, 99);
+}
+
+/// Selects by keyboard, and scrolls to what was selected.
+void selectRow(BuildContext context, Pane pane, int i, {bool range = false}) {
+  pane.click(i, range: range);
+  if (!pane.scroll.hasClients) return;
+  final h = app.grid ? 96 + 38 * MediaQuery.textScalerOf(context).scale(1) : PaneView.rowHeight(context);
+  final top = (app.grid ? i ~/ gridColumns(pane) : i) * h;
+  final v = pane.scroll.position;
+  if (top < v.pixels) {
+    v.jumpTo(top);
+  } else if (top + h > v.pixels + v.viewportDimension) {
+    v.jumpTo((top + h - v.viewportDimension).clamp(0, v.maxScrollExtent));
+  }
+}
+
 class PaneView extends StatelessWidget {
   const PaneView({super.key, required this.pane, required this.side});
   final Pane pane;
@@ -168,7 +200,7 @@ class PaneView extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: DropZone(
               radius: 10,
-              target: () => pane.isHome ? null : (pane.conn, pane.path),
+              target: () => pane.isHome || pane.picking != null ? null : (pane.conn, pane.path),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 PathBar(pane: pane),
                 const Divider(),
@@ -248,7 +280,7 @@ class PaneView extends StatelessWidget {
   }
 
   Widget _band(Iterable<int> Function(Rect area, double width) hits, Widget list) =>
-      touchUi ? list : SelectionBand(pane: pane, hits: hits, child: list);
+      touchUi || !(pane.picking?.request.many ?? true) ? list : SelectionBand(pane: pane, hits: hits, child: list);
 
   /// Two lines per file in a narrow window, where the columns do not fit.
   static bool tall(BuildContext context) => MediaQuery.sizeOf(context).width < 700;
@@ -381,12 +413,12 @@ class _ItemState extends State<_Item> {
     if (touchUi) return;
     final k = HardwareKeyboard.instance;
     if (ev.buttons == kMiddleMouseButton) {
-      if (e.isDir) app.openTab(pane.conn, e.path);
+      if (e.isDir && pane.picking == null) app.openTab(pane.conn, e.path);
       return;
     }
     _late = false;
     if (ev.buttons != kPrimaryButton) return;
-    if (commandDown || k.isShiftPressed) {
+    if ((commandDown || k.isShiftPressed) && (pane.picking?.request.many ?? true)) {
       pane.click(widget.index, toggle: commandDown, range: k.isShiftPressed);
     } else if (pane.selected.contains(e.path)) {
       // Pressing inside a selection may start a drag of all of it; only a
@@ -414,7 +446,7 @@ class _ItemState extends State<_Item> {
       ),
       child: Opacity(opacity: cut || e.hidden ? 0.5 : 1, child: inner),
     );
-    if (e.isDir) w = DropZone(radius: 6, target: () => (pane.conn, e.path), child: w);
+    if (e.isDir && pane.picking == null) w = DropZone(radius: 6, target: () => (pane.conn, e.path), child: w);
     w = FileDrag(
       grabs: (at) => _grabs(e, at),
       // Asked for before onStart has selected an unselected row.
@@ -602,7 +634,9 @@ class PathBarState extends State<PathBar> {
           const SizedBox(width: 4),
           nav(Icons.arrow_back, tr('back'), pane.canBack ? pane.back : null),
           nav(Icons.arrow_forward, tr('forward'), pane.canForward ? pane.forward : null),
-        ],
+        ] else if (Platform.isIOS)
+          // Android has its own way back.
+          nav(Icons.arrow_back, tr('back'), pane.canBack ? pane.back : null),
         nav(Icons.arrow_upward, tr('up'), pane.isHome ? null : pane.up),
         Expanded(
           child: _edit
@@ -654,7 +688,7 @@ class PathBarState extends State<PathBar> {
         child: Text(t, style: TextStyle(fontSize: 13, fontWeight: last ? FontWeight.w600 : null, color: last ? cs.onSurface : cs.onSurfaceVariant)),
       ),
     );
-    return target == null || last ? w : DropZone(radius: 6, target: () => (pane.conn, target), child: w);
+    return target == null || last || pane.picking != null ? w : DropZone(radius: 6, target: () => (pane.conn, target), child: w);
   }
 }
 
@@ -712,17 +746,18 @@ class HomeView extends StatelessWidget {
             card(volumeIcon(v), v.label,
                 v.total == 0 ? null : tr('freeOf', [formatSize(v.free), formatSize(v.total)]), () => pane.go(null, v.path),
                 fill: v.total == 0 ? null : 1 - v.free / v.total, drop: (null, v.path), trailing: canEject(v) ? EjectButton(v) : null),
+          if (Platform.isIOS) card(Icons.create_new_folder_outlined, tf('add'), tf('help'), addPlace),
         ]),
       ],
       if (app.places.isNotEmpty) ...[
         head(tr('places')),
         wrap([for (final e in app.places.entries) card(placeIcon(e.key), tr(e.key), null, () => pane.go(null, e.value), drop: (null, e.value))]),
       ],
-      head(tr('connections')),
+      if (pane.picking == null) ...[head(tr('connections')),
       wrap([
         for (final c in app.connections) card(connIcon(c), c.label, '${c.kind == ConnKind.peer ? 'IP' : c.kind.name.toUpperCase()}  ${c.host}:${c.port}', () => pane.go(c, c.startPath), trailing: app.connected(c) ? DisconnectButton(c) : null),
         card(Icons.add, tr('addConnection'), null, () => showDialog<void>(context: context, builder: (_) => const ConnectionDialog())),
-      ]),
+      ])],
     ]);
   }
 }
