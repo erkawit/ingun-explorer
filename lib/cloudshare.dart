@@ -134,7 +134,7 @@ class CloudShare extends ChangeNotifier {
     } else {
       if (identical(incoming, i)) incoming = null;
       for (final s in i.saved) {
-        app.search.added(s, FileSystemEntity.isDirectorySync(s));
+        app.search.touched(s);
       }
       app.refreshWhere(null, {i.dir.parent.path});
       app.say(i.failed ? tr('csFailed', [i.offer.from]) : tr('csReceived', ['${i.offer.count}', i.offer.from, p.basename(i.dir.parent.path)]));

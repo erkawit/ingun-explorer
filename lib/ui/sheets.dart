@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide showSearch;
@@ -10,25 +9,29 @@ import '../core/local_fs.dart';
 import '../core/native.dart';
 import '../core/natural.dart';
 import '../core/peer.dart';
-import '../core/search.dart';
 import '../core/transfer.dart';
 import '../core/trash.dart';
+import '../core/update.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
+import '../pick/text.dart';
 import '../state.dart';
 import 'delete.dart';
 import 'delete_text.dart';
 import 'dialogs.dart';
-import 'pane.dart' show touchUi;
+import 'search_text.dart';
 import 'share.dart';
 import 'share_text.dart';
-import 'theme.dart';
+import 'update.dart';
 
-const appVersion = '1.3.1';
+const appVersion = '1.5.0';
 
 /// Counts the builds given out for trying; a released one does not show it.
-const testBuild = 1;
+const testBuild = 5;
 const appLabel = bool.fromEnvironment('RELEASE') ? appVersion : '$appVersion · Test $testBuild';
+
+/// The same for comparing with the versions on GitHub.
+final appBuild = Version.parse(const bool.fromEnvironment('RELEASE') ? appVersion : '$appVersion-test.$testBuild')!;
 
 Future<void> _panel(BuildContext context, String title, Widget child, {double width = 480, List<Widget> actions = const []}) => showDialog<void>(
       context: context,
@@ -92,7 +95,15 @@ Future<void> showSettings(BuildContext context) => _panel(
             SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('hiddenFiles')), value: app.showHidden, onChanged: (v) => app.setView(() => app.showHidden = v)),
             if (Platform.isWindows || Platform.isMacOS)
               SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('markForeign')), value: app.markForeign, onChanged: (v) => app.change(() => app.markForeign = v)),
-            const _DefaultSwitch(),
+            _SystemSwitch(
+                title: tr('defaultApp'),
+                hint: tr(Platform.isWindows ? 'defaultWindows' : Platform.isMacOS ? 'defaultMac' : 'defaultAndroid'),
+                failed: tr('defaultFailed'),
+                read: Native.isDefault,
+                write: Native.setDefault),
+            if (Platform.isWindows)
+              _SystemSwitch(title: tk('setting'), hint: tk('settingHint'), failed: tk('settingFailed'), read: Native.isDialog, write: Native.setDialog),
+            SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tf('servers')), subtitle: Text(tf('serversInfo')), value: app.searchServers, onChanged: app.setSearchServers),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(td('log')),
@@ -104,6 +115,7 @@ Future<void> showSettings(BuildContext context) => _panel(
             const ShareAccountsList(),
             const SizedBox(height: 12),
             const Divider(),
+            const UpdateSettings(),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('IngUn Explorer $appLabel'),
@@ -114,17 +126,22 @@ Future<void> showSettings(BuildContext context) => _panel(
       ),
     );
 
-/// Opening folders in this app everywhere. The system holds the answer, not our
-/// own settings, since other programs can change it too.
-class _DefaultSwitch extends StatefulWidget {
-  const _DefaultSwitch();
+/// Something this app does in the system's place. The system holds the answer,
+/// not our own settings, since other programs can change it too.
+class _SystemSwitch extends StatefulWidget {
+  const _SystemSwitch({required this.title, required this.hint, required this.failed, required this.read, required this.write});
+  final String title, hint, failed;
+
+  /// Null where it can't be chosen, such as in a portable copy.
+  final Future<bool?> Function() read;
+  final Future<bool> Function(bool) write;
   @override
-  State<_DefaultSwitch> createState() => _DefaultSwitchState();
+  State<_SystemSwitch> createState() => _SystemSwitchState();
 }
 
-class _DefaultSwitchState extends State<_DefaultSwitch> {
+class _SystemSwitchState extends State<_SystemSwitch> {
   bool? _on;
-  bool _known = false;
+  bool _known = false, _busy = false;
 
   @override
   void initState() {
@@ -133,16 +150,18 @@ class _DefaultSwitchState extends State<_DefaultSwitch> {
   }
 
   Future<void> _read() async {
-    final v = await Native.isDefault();
+    final v = await widget.read();
     if (!mounted) return;
     setState(() {
       _on = v;
       _known = true;
+      _busy = false;
     });
   }
 
   Future<void> _set(bool v) async {
-    if (!await Native.setDefault(v)) app.say(tr('defaultFailed'));
+    setState(() => _busy = true);
+    if (!await widget.write(v)) app.say(widget.failed);
     await _read();
   }
 
@@ -151,10 +170,10 @@ class _DefaultSwitchState extends State<_DefaultSwitch> {
       ? const SizedBox()
       : SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text(tr('defaultApp')),
-          subtitle: Text(tr(_on == null ? 'defaultPortable' : Platform.isWindows ? 'defaultWindows' : Platform.isMacOS ? 'defaultMac' : 'defaultAndroid')),
+          title: Text(widget.title),
+          subtitle: Text(_on == null ? tr('defaultPortable') : widget.hint),
           value: _on ?? false,
-          onChanged: _on == null ? null : _set);
+          onChanged: _on == null || _busy ? null : _set);
 }
 
 Future<void> showTransfers(BuildContext context) => _panel(
@@ -394,147 +413,6 @@ class _ShareState extends State<_Share> {
           ]);
         },
       );
-}
-
-/// Search over the name index; results follow each keystroke.
-Future<void> showSearch(BuildContext context) => showDialog<void>(context: context, builder: (_) => const _SearchBox());
-
-class _SearchBox extends StatefulWidget {
-  const _SearchBox();
-  @override
-  State<_SearchBox> createState() => _SearchBoxState();
-}
-
-class _SearchBoxState extends State<_SearchBox> {
-  List<Hit> _hits = [];
-  String _q = '';
-  int _cursor = 0;
-  late bool _here = false;
-  final Pane _pane = app.pane;
-  bool _asking = false;
-
-  /// While the first scan runs, more matches keep turning up.
-  late final Timer _more = Timer.periodic(const Duration(seconds: 1), (_) {
-    if (app.search.building && !_asking && _q.trim().isNotEmpty) _run(again: true);
-  });
-
-  @override
-  void initState() {
-    super.initState();
-    _more;
-  }
-
-  @override
-  void dispose() {
-    _more.cancel();
-    super.dispose();
-  }
-
-  Future<void> _run({bool again = false}) async {
-    final q = _q;
-    _asking = true;
-    final h = await app.search.search(q, under: _here ? _pane.path : null);
-    if (mounted && q == _q) {
-      setState(() {
-        _asking = false;
-        final at = again && _cursor > 0 && _cursor < _hits.length ? _hits[_cursor].path : null;
-        _hits = h;
-        _cursor = at == null ? 0 : max(0, h.indexWhere((x) => x.path == at));
-      });
-    }
-  }
-
-  void _open(Hit h) {
-    Navigator.pop(context);
-    if (h.isDir) {
-      _pane.go(null, h.path);
-    } else {
-      _pane.go(null, p.dirname(h.path), select: h.path);
-    }
-  }
-
-  void _move(int d) => setState(() => _cursor = (_cursor + d).clamp(0, _hits.isEmpty ? 0 : _hits.length - 1));
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final phone = MediaQuery.sizeOf(context).width < 700;
-    return Dialog(
-      alignment: Alignment.topCenter,
-      insetPadding: phone ? const EdgeInsets.all(8) : const EdgeInsets.fromLTRB(24, 70, 24, 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 560),
-        child: CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.arrowDown): () => _move(1),
-            const SingleActivator(LogicalKeyboardKey.arrowUp): () => _move(-1),
-          },
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: TextField(
-                autofocus: true,
-                decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: '${tr('search')}  (a b, *.pdf)'),
-                onChanged: (v) {
-                  _q = v;
-                  _run();
-                },
-                onSubmitted: (_) {
-                  if (_hits.isNotEmpty) _open(_hits[_cursor]);
-                },
-              ),
-            ),
-            ListenableBuilder(
-              listenable: app,
-              builder: (_, _) => Padding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-                child: Row(children: [
-                  ChoiceChip(label: Text(tr('searchAll')), selected: !_here, onSelected: (_) => setState(() {
-                    _here = false;
-                    _run();
-                  })),
-                  const SizedBox(width: 6),
-                  if (_pane.conn == null && !_pane.isHome)
-                    ChoiceChip(label: Text(tr('searchHere')), selected: _here, onSelected: (_) => setState(() {
-                      _here = true;
-                      _run();
-                    })),
-                  const Spacer(),
-                  Flexible(
-                    child: Text(app.search.building ? tr('indexing', ['${app.search.indexed}']) : tr('items', ['${app.search.indexed}']),
-                        overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-                  ),
-                ]),
-              ),
-            ),
-            if (_hits.isNotEmpty) const Divider(),
-            Flexible(
-              child: _hits.isEmpty
-                  ? Padding(padding: const EdgeInsets.all(28), child: Text(_q.trim().isEmpty ? '' : tr('noResults'), style: TextStyle(color: cs.onSurfaceVariant)))
-                  : ListView.builder(
-                      itemCount: _hits.length,
-                      itemBuilder: (_, i) {
-                        final h = _hits[i];
-                        final (ic, col) = iconFor(Entry(h.path, h.name, h.isDir, h.size, h.modified), cs);
-                        return Material(
-                          color: i == _cursor && !touchUi ? cs.primary.withValues(alpha: 0.14) : Colors.transparent,
-                          child: ListTile(
-                            dense: true,
-                            leading: Icon(ic, color: col),
-                            title: Text(h.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                            subtitle: Text(p.dirname(h.path), maxLines: 1, overflow: TextOverflow.ellipsis),
-                            trailing: h.isDir || phone ? null : Text(formatSize(h.size), style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
-                            onTap: () => _open(h),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
 }
 
 /// Shown on Android until file access is granted.

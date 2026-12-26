@@ -218,60 +218,19 @@ void main() {
     }
     await make('deep/7/other.txt');
     final s = SearchService();
-    await s.start([tmp.path], at('names.idx'));
+    await s.start([tmp.path], '${tmp.path}-names');
     var sawDuringScan = false;
     for (var i = 0; i < 400 && !(s.ready && !s.building); i++) {
-      final h = await s.search('top');
-      if (s.building && h.isNotEmpty) sawDuringScan = true;
-      s.added((await make('late.txt')).path, false);
+      final h = await s.query(const Ask('top'));
+      if (s.building && h.total > 0) sawDuringScan = true;
+      s.touched((await make('late.txt')).path);
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
     expect(sawDuringScan, isTrue);
-    expect(await s.search('late'), hasLength(1));
-    expect(await s.search('other'), hasLength(1));
+    expect((await s.query(const Ask('late'))).total, 1);
+    expect((await s.query(const Ask('other'))).total, 1);
     s.stop();
-  });
-
-  test('name index', () async {
-    final ix = NameIndex();
-    final r = ix.add(tmp.path, -1, true);
-    final docs = ix.add('Docs', r, true);
-    ix.add('Report 2026.PDF', docs, false);
-    ix.add('รายงานประชุม.docx', docs, false);
-    final other = ix.add('other', r, true);
-    ix.add('my report.txt', other, false);
-    List<String> q(String s, {int under = -1}) => [for (final i in ix.search(s, under: under)) ix.name(i)];
-    expect(q('report'), ['Report 2026.PDF', 'my report.txt']);
-    expect(q('2026 rep'), ['Report 2026.PDF']);
-    expect(q('รายงาน'), ['รายงานประชุม.docx']);
-    expect(q('*.pdf'), ['Report 2026.PDF']);
-    expect(q('report', under: ix.find(p.join(tmp.path, 'other'))), ['my report.txt']);
-    expect(ix.path(2), p.join(tmp.path, 'Docs', 'Report 2026.PDF'));
-    final fresh = p.join(tmp.path, 'Docs', 'fresh.txt'), deep = p.join(tmp.path, 'Docs', 'New', 'In', 'deep.txt');
-    ix.insertAll({fresh: false});
-    final before = ix.count;
-    ix.insertAll({deep: false, p.dirname(deep): true, fresh: false, p.dirname(p.dirname(deep)): true, p.join(tmp.path, 'Nowhere', 'x'): false});
-    expect(ix.count, before + 3);
-    expect(ix.path(ix.search('deep.txt').single), deep);
-    expect(q('fresh'), ['fresh.txt']);
-    ix.save(at('ix'));
-    final back = NameIndex.load(at('ix'))!;
-    expect(back.path(back.search('fresh').single), p.join(tmp.path, 'Docs', 'fresh.txt'));
-    File(at('ix')).writeAsBytesSync([1, 2, 3]);
-    expect(NameIndex.load(at('ix')), isNull);
-  });
-
-  test('searching a million names stays quick', () {
-    final ix = NameIndex();
-    final r = ix.add('/', -1, true);
-    for (var i = 0; i < 1000000; i++) {
-      ix.add('document number $i.txt', r, false);
-    }
-    final w = Stopwatch()..start();
-    expect(ix.search('999999').single, 1000000);
-    // ignore: avoid_print
-    print('1M names searched in ${w.elapsedMilliseconds} ms (debug build)');
-    expect(w.elapsedMilliseconds, lessThan(3000));
+    Directory('${tmp.path}-names').deleteSync(recursive: true);
   });
 
   test('recycle bin records', () {

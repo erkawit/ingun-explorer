@@ -20,6 +20,9 @@ Future<void> runSetup(List<String> args) async {
   app = AppState(Directory.systemTemp.path);
   await Native.setupWindow(SetupPage.size);
   final installer = Installer.from(args);
+  final auto = args.contains('--auto') && installer.updating;
+  // An update leaves the desktop as it is.
+  if (auto) installer.shortcut = false;
   runApp(MaterialApp(
     title: 'IngUn Explorer',
     debugShowCheckedModeBanner: false,
@@ -28,14 +31,18 @@ Future<void> runSetup(List<String> args) async {
     locale: Locale(app.lang),
     supportedLocales: [for (final l in languageNames.keys) Locale(l)],
     localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
-    home: SetupPage(installer),
+    home: SetupPage(installer, auto: auto),
   ));
 }
 
 enum _Step { welcome, options, working, done, failed }
 
 class SetupPage extends StatefulWidget {
-  const SetupPage(this.installer, {super.key});
+  const SetupPage(this.installer, {super.key, this.auto = false});
+
+  /// Installs and opens the app without a press: the person asked for it in
+  /// the version that is being replaced.
+  final bool auto;
   final Installer installer;
   static const size = Size(920, 580);
   @override
@@ -63,6 +70,7 @@ class _SetupPageState extends State<SetupPage> with SingleTickerProviderStateMix
     _clock.addStatusListener((s) {
       if (s == AnimationStatus.completed) _show((_scene + 1) % _features.length);
     });
+    if (widget.auto) WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_replace()));
   }
 
   @override
@@ -110,6 +118,13 @@ class _SetupPageState extends State<SetupPage> with SingleTickerProviderStateMix
       _error = '$e'.replaceFirst('Exception: ', '');
     }
     if (mounted) setState(() {});
+  }
+
+  Future<void> _replace() async {
+    // The old copy is closing just now.
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    if (mounted) await _install();
+    if (_step == _Step.done) await _launch();
   }
 
   Future<void> _launch() async {

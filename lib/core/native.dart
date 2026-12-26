@@ -80,9 +80,16 @@ class Native {
   /// Folders another program asked for; ones that come early wait for the window.
   static final openRequests = StreamController<String>();
 
+  /// What the program that is choosing files answers, see lib/pick.
+  static final pickAnswers = StreamController<String>.broadcast();
+
   /// A drive was plugged in, unplugged, connected or disconnected.
   static final _volumesChanged = StreamController<void>.broadcast();
   static Stream<void> get volumesChanged => _volumesChanged.stream;
+
+  /// How far a disc or image is, see burn.dart.
+  static final _burnProgress = StreamController<Map<dynamic, dynamic>>.broadcast();
+  static Stream<Map<dynamic, dynamic>> get burnProgress => _burnProgress.stream;
 
   /// Whether this system has such a half. Tests that stand in for it say yes.
   static bool supported = Platform.isWindows || Platform.isAndroid || Platform.isMacOS || Platform.isIOS;
@@ -93,6 +100,14 @@ class Native {
       final a = (c.arguments as Map?) ?? {};
       if (c.method == 'openPath') {
         openRequests.add(a['path'] as String);
+        return;
+      }
+      if (c.method == 'pickAnswer') {
+        pickAnswers.add(a['line'] as String);
+        return;
+      }
+      if (c.method == 'burnProgress') {
+        _burnProgress.add(a);
         return;
       }
       if (c.method == 'volumesChanged') {
@@ -165,6 +180,11 @@ class Native {
     return EjectResult(EjectState.values.byName(m['state'] as String), by: m['by'] as String? ?? '', why: m['why'] as String? ?? '');
   }
 
+  static Future<List<Map<dynamic, dynamic>>> list(String method) async => (await _call<List<dynamic>>(method) ?? []).cast<Map<dynamic, dynamic>>();
+  static Future<Map<dynamic, dynamic>?> burn(String method, Map<String, Object?> args) => _call<Map<dynamic, dynamic>>(method, args);
+  static Future<int?> burnSize(String device, String id) => _call<int>('burnSize', {'device': device, 'id': id});
+  static Future<bool> burnAllow(String device) async => await _call<bool>('burnAllow', {'device': device}) ?? false;
+
   static Future<bool> openFile(String path) async {
     if (Platform.isWindows) return _shellOpen(path);
     if (supported) return await _call<bool>('open', {'path': path}) ?? false;
@@ -184,6 +204,13 @@ class Native {
   static Future<List<AppInfo>> appsFor(String path, {bool all = false}) async => [
         for (final m in await _call<List<dynamic>>('appsFor', {'path': path, 'all': all}) ?? const []) AppInfo.of(m as Map<dynamic, dynamic>)
       ];
+
+  /// Where Android put the 7-Zip that came with the app.
+  static Future<String?> sevenZip() async => Platform.isAndroid ? await _call<String>('sevenZip') : null;
+
+  /// Names from an old archive as text, read in the code page usual for [language].
+  static Future<List<String>?> decodeNames(List<List<int>> names, String language) async =>
+      (await _call<List<dynamic>>('decodeNames', {'names': [for (final n in names) Uint8List.fromList(n)], 'language': language}))?.cast<String>();
 
   static Future<bool> openIn(String path, String id) async => await _call<bool>('openIn', {'path': path, 'app': id}) ?? false;
 
@@ -217,6 +244,17 @@ class Native {
   /// null where that can't be chosen, such as in a portable copy.
   static Future<bool?> isDefault() => _call<bool>('isDefault');
   static Future<bool> setDefault(bool on) async => await _call<bool>('setDefault', {'on': on}) ?? false;
+
+  /// The same for the window in which other programs choose files (Windows).
+  static Future<bool?> isDialog() => _call<bool>('isDialog');
+  static Future<bool> setDialog(bool on) async => await _call<bool>('setDialog', {'on': on}) ?? false;
+
+  /// What another program wants chosen, and the way back to it.
+  static Future<String> pickRequest() async => await _call<String>('pickRequest') ?? '';
+  static Future<void> pickSend(String text) => _call('pickSend', {'text': text});
+  static Future<void> pickClose() => _call('pickClose');
+  static Future<void> windowTitle(String text) => _call('windowTitle', {'text': text});
+  static Future<bool> fileTypeKnown(String ending) async => await _call<bool>('fileTypeKnown', {'text': ending}) ?? false;
 
   static Future<void> vpnSettings() async {
     if (Platform.isWindows) {

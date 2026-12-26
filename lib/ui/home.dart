@@ -10,6 +10,7 @@ import '../core/natural.dart';
 import '../core/transfer.dart';
 import '../i18n.dart';
 import '../state.dart';
+import 'burn.dart';
 import 'delete.dart';
 import 'dialogs.dart';
 import 'lan_scan.dart';
@@ -19,9 +20,11 @@ import 'drag.dart';
 import 'pane.dart';
 import 'preview.dart';
 import 'share.dart';
+import 'search.dart';
 import 'sheets.dart';
 import 'sidebar.dart';
 import 'keys.dart';
+import 'update.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -110,7 +113,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _typed = now.difference(_typedAt).inMilliseconds > 900 ? c : _typed + c;
       _typedAt = now;
       final i = pane.entries.indexWhere((x) => x.name.toLowerCase().startsWith(_typed.toLowerCase()));
-      if (i >= 0) _select(pane, i);
+      if (i >= 0) selectRow(context, pane, i);
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -176,10 +179,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _ => null,
       };
     }
-    final cols = app.grid ? _gridColumns() : 1;
+    final cols = app.grid ? gridColumns(pane) : 1;
     void step(int d) {
       if (pane.entries.isEmpty) return;
-      _select(pane, (pane.cursor < 0 ? 0 : pane.cursor + d).clamp(0, pane.entries.length - 1), range: shift);
+      selectRow(context, pane, (pane.cursor < 0 ? 0 : pane.cursor + d).clamp(0, pane.entries.length - 1), range: shift);
     }
 
     return switch (key) {
@@ -205,24 +208,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       LogicalKeyboardKey.tab when app.tab.dual => () => app.activate(1 - app.tab.active),
       _ => null,
     };
-  }
-
-  int _gridColumns() {
-    final b = app.pane.scroll.hasClients ? app.pane.scroll.position.context.storageContext.findRenderObject() as RenderBox? : null;
-    return b == null ? 1 : ((b.size.width - 16 + 4) / 128).ceil().clamp(1, 99);
-  }
-
-  void _select(Pane pane, int i, {bool range = false}) {
-    pane.click(i, range: range);
-    if (!pane.scroll.hasClients) return;
-    final h = app.grid ? 96 + 38 * MediaQuery.textScalerOf(context).scale(1) : PaneView.rowHeight(context);
-    final top = (app.grid ? i ~/ _gridColumns() : i) * h;
-    final v = pane.scroll.position;
-    if (top < v.pixels) {
-      v.jumpTo(top);
-    } else if (top + h > v.pixels + v.viewportDimension) {
-      v.jumpTo((top + h - v.viewportDimension).clamp(0, v.maxScrollExtent));
-    }
   }
 
   // ---- layout
@@ -362,6 +347,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 _tool(Icons.vertical_split_outlined, '${tr('dualPane')} (${keysText('Ctrl+D')})', app.toggleDual, on: app.tab.dual),
                 _tool(app.grid ? Icons.view_list_outlined : Icons.grid_view, tr('gridView'), () => app.setView(() => app.grid = !app.grid)),
                 _tool(Icons.view_sidebar_outlined, '${tr('previewPane')} (${keysText('Alt+P')})', () => app.change(() => app.preview = !app.preview), on: app.preview),
+                const UpdateButton(),
                 _transferButton(),
                 _menu(),
               ]),
@@ -381,6 +367,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ]),
             ),
             if (touchUi) _selectionBar(),
+            // ignore: prefer_const_constructors
+            BurnBar(),
             _progress(),
           ]),
         ),
@@ -400,12 +388,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
             _tool(Icons.search, tr('search'), () => showSearch(context)),
             _tool(Icons.splitscreen_outlined, tr('dualPane'), app.toggleDual, on: app.tab.dual),
+            const UpdateButton(),
             _transferButton(),
             _menu(),
           ]),
         ),
         Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(6, 0, 6, 6), child: _drawerEdge(_panes(false)))),
         _selectionBar(),
+        // ignore: prefer_const_constructors
+        BurnBar(),
         _progress(),
       ]);
 

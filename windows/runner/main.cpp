@@ -2,23 +2,46 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 #include <ole2.h>
+#include <shellapi.h>
 
 #include <algorithm>
 
 #include "default.h"
+#include "dialog_switch.h"
 #include "flutter_window.h"
+#include "pick.h"
 #include "utils.h"
+#include "write_image.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  // Started by this app as an administrator, to write a drive.
+  int argc = 0;
+  wchar_t** argv = ::CommandLineToArgvW(::GetCommandLineW(), &argc);
+  if (argv && argc > 1 && wcscmp(argv[1], kWriteImage) == 0) {
+    return WriteImageMain(argc, argv);
+  }
+  // Started by another program that wants a file (dialog/dialog.cpp).
+  const bool pick = argv && argc > 1 && wcscmp(argv[1], kPick) == 0;
+  if (pick && !PickStart(argc, argv)) return EXIT_FAILURE;
+  ::LocalFree(argv);
+
   std::vector<std::string> command_line_arguments =
       GetCommandLineArguments();
   if (command_line_arguments.size() == 1) {
     std::string& only = command_line_arguments[0];
-    // The uninstaller asks for "off", the tests for both.
+    // For scripts and tests.
     if (only == "--default-off" || only == "--default-on") {
       return SetDefault(only == "--default-on") ? EXIT_SUCCESS : EXIT_FAILURE;
     }
+    if (only == "--give-back") {
+      GiveBack();
+      return EXIT_SUCCESS;
+    }
+    if (only == "--dialog-off" || only == "--dialog-on") {
+      return SetDialog(only == "--dialog-on") ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+    if (only == "--dialog-check") return CheckDialog() ? EXIT_SUCCESS : EXIT_FAILURE;
     // "C:\" in quotes arrives as C:" because \" means a quote.
     if (!only.empty() && only.back() == '"') only.back() = '\\';
     // Win+E or a folder: a new tab, where a window is open already.
@@ -30,9 +53,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
-  if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
+  if (!pick && !::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
     CreateAndAttachConsole();
   }
+
+  if (!pick) RefreshDialog();
 
   // Initialize COM, so that it is available for use in the library and/or
   // plugins. OleInitialize adds drag and drop on top of COM.

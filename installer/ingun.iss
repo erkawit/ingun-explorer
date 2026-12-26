@@ -55,8 +55,8 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""I
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""IngUn Explorer"" program=""{app}\IngUnExplorer.exe"""; Flags: runhidden; RunOnceId: "Firewall"; Check: IsAdminInstallMode
 
 [UninstallRun]
-; Folders must open in File Explorer again.
-Filename: "{app}\IngUnExplorer.exe"; Parameters: "--default-off"; Flags: runhidden waituntilterminated; RunOnceId: "DefaultOff"
+; Folders must open in File Explorer again, and programs get Windows' file dialogs.
+Filename: "{app}\IngUnExplorer.exe"; Parameters: "--give-back"; Flags: runhidden waituntilterminated; RunOnceId: "GiveBack"
 
 [Code]
 const
@@ -67,7 +67,7 @@ var
 
 function InitializeSetup: Boolean;
 var
-  Ui, Dir, Old, All: String;
+  Ui, Dir, Old, All, Auto: String;
   Code: Integer;
 begin
   Result := True;
@@ -84,11 +84,15 @@ begin
     Old := '1';
     All := '1';
   end;
+  { The app's own update: no press needed. }
+  Auto := '';
+  if ExpandConstant('{param:auto|0}') = '1' then
+    Auto := ' --auto';
   Dir := RemoveBackslashUnlessRoot(Dir);
   try
     ExtractTemporaryFiles('{app}\*');
     Ui := ExpandConstant('{tmp}') + '\{app}';
-    if Exec(Ui + '\IngUnExplorer.exe', '--setup "--exe=' + ExpandConstant('{srcexe}') + '" "--dir=' + Dir + '" --old=' + Old + ' --all=' + All,
+    if Exec(Ui + '\IngUnExplorer.exe', '--setup "--exe=' + ExpandConstant('{srcexe}') + '" "--dir=' + Dir + '" --old=' + Old + ' --all=' + All + Auto,
         ExpandConstant('{src}'), SW_SHOW, ewWaitUntilTerminated, Code) and (Code = 0) then
       Result := False;
   except

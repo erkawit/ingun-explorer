@@ -11,8 +11,9 @@ A fast, clean file manager for Windows 10/11, macOS 12+ and Android 7+, built fr
 ## Features
 
 - GPU-drawn interface, light and dark, text size 80–160 % and bold text
+- Show only one type of file, chosen from those in the folder
 - Vertical tabs, workspaces, and two panes side by side (stacked on phones)
-- Instant search by file name while you type (`report 2026`, `*.pdf`)
+- Instant search over the names of all files on every drive and saved server while you type (`report 2026`, `*.pdf`, `size:>10mb`)
 - Quick look with Space; resizable preview pane for PDF, Word, Excel, PowerPoint, OpenDocument, images, text, and whatever else the system can draw
 - Pull a rectangle over files to select them, then drag them together
 - Batch rename with patterns, counters, dates and regular expressions, with live preview
@@ -20,6 +21,7 @@ A fast, clean file manager for Windows 10/11, macOS 12+ and Android 7+, built fr
 - SMB, FTP, FTPS, and direct device-to-device transfer by IP address
 - Port, SOCKS5 or HTTP proxy, and network adapter (such as a VPN) per connection
 - Drag files between panes, tabs, windows and other apps, including Android split screen
+- Updates itself from the releases here: shows what is new, downloads with progress, installs now or later
 - 12 languages, following the system or chosen in Settings
 
 ## How bulk transfers stay light
@@ -73,6 +75,10 @@ sudo bash tool/servers/start.sh && flutter test test/network_test.dart   # Linux
 The app is its own installer: `lib/setup` holds the screens. On Windows, Inno Setup unpacks the app and starts it with `--setup`; on a Mac, the app shows them when it is opened from the disk image. For unattended installs use `IngUn-Explorer-Setup.exe /VERYSILENT` or the `.pkg`.
 
 The build leaves the APK unsigned; `tool/sign_apk.sh` signs it with the key in `INGUN_SIGNING_KEY`, which CI reads from the Actions secret of that name. Publishing a release on GitHub, tagged like `v1.0.0`, builds, tests and attaches the files to it.
+
+Installed apps look for the newest release and offer it once its files and `SHA256SUMS.txt` are attached. What they show as new comes from `CHANGELOG.<language>.md` at the release's tag, or `CHANGELOG.md`, under the heading `# IngUn Explorer 1.0.0`. The version code in `pubspec.yaml` must rise with every release. A pre-release tagged like `v1.0.0-test.2` is offered only to test builds; set `testBuild` in `lib/ui/sheets.dart` to the same number.
+
+The Android app unpacks archives with [7-Zip](https://github.com/ip7z/7zip) (LGPL, with the unRAR restriction: its code may not be used to make a RAR archiver). `tool/build_7zip.sh` builds it from source, as part of `flutter build apk`.
 
 ### iPhone and iPad
 

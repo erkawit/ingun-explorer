@@ -53,6 +53,20 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 add_subdirectory("runner")
 
 
+# The file dialog for other programs, some of which are 32-bit.
+include(ExternalProject)
+foreach(ARCH x64 Win32)
+  ExternalProject_Add(dialog_${ARCH}
+    SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/dialog"
+    BINARY_DIR "${CMAKE_BINARY_DIR}/dialog/${ARCH}"
+    CMAKE_GENERATOR "${CMAKE_GENERATOR}"
+    CMAKE_GENERATOR_PLATFORM ${ARCH}
+    CMAKE_ARGS "-DCMAKE_INSTALL_PREFIX=${CMAKE_BINARY_DIR}/dialog/out"
+    BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --config Release
+    INSTALL_COMMAND "${CMAKE_COMMAND}" --install <BINARY_DIR> --config Release
+    BUILD_ALWAYS TRUE)
+endforeach()
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
@@ -92,6 +106,9 @@ set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/windows/")
 install(DIRECTORY "${NATIVE_ASSETS_DIR}"
    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
    COMPONENT Runtime)
+
+install(DIRECTORY "${CMAKE_BINARY_DIR}/dialog/out/" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}/dialog"
+  COMPONENT Runtime)
 
 # Fully re-copy the assets directory on each build to avoid having stale files
 # from a previous install.

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'core/burn.dart';
 import 'core/local_fs.dart';
 import 'core/native.dart';
 import 'core/natural.dart';
@@ -16,19 +17,45 @@ import 'core/rename.dart';
 import 'core/search.dart';
 import 'core/transfer.dart';
 import 'core/trash.dart';
+import 'core/unpack.dart';
 import 'core/vfs.dart';
 import 'cloudshare.dart';
 import 'core/lan_names.dart';
+import 'pick/request.dart';
+import 'updates.dart';
+import 'ui/update_text.dart';
 import 'i18n.dart';
 
 enum SortKey { name, size, modified, type }
 
 late AppState app;
 
+const folderType = '/';
+
+/// What the list is filtered by: the extension, [folderType], or nothing for a
+/// file without one. The dot in "Minutes 8 Jun. 65" starts no extension.
+String fileType(Entry e) {
+  if (e.isDir) return folderType;
+  final x = e.ext;
+  return x.length > 12 || x.contains(' ') ? '' : x;
+}
+
+/// What a pane is for while another program chooses files in it.
+class Picking {
+  Picking(this.request, this.open);
+  final PickRequest request;
+
+  /// Takes the file that was double-clicked.
+  final void Function(Entry) open;
+}
+
 /// One side of a tab: a folder being looked at.
 class Pane extends ChangeNotifier {
   Pane(this.conn, this.path);
   ConnSpec? conn;
+
+  /// Set in the window where another program chooses files.
+  Picking? picking;
 
   /// Empty path = the start page with drives and places.
   String path;
@@ -37,6 +64,13 @@ class Pane extends ChangeNotifier {
   bool loading = false;
   String? error;
   String filter = '';
+
+  /// The only type of file shown (see [fileType]); null shows all.
+  String? type;
+
+  /// The types in this folder and how many there are of each: folders first,
+  /// then the most common, and files without a type last.
+  List<(String, int)> types = [];
   final selected = <String>{};
   int cursor = -1;
   int _anchor = -1;
@@ -68,6 +102,8 @@ class Pane extends ChangeNotifier {
     path = to;
     if (moved) {
       filter = '';
+      type = null;
+      types = [];
       selected.clear();
       cursor = _anchor = -1;
       _all = entries = [];
@@ -128,9 +164,11 @@ class Pane extends ChangeNotifier {
       _apply();
       selected.removeWhere((s) => !entries.any((e) => e.path == s));
       if (select != null) selectPath(select);
+      if (conn != null) app.visited(conn!);
     } catch (e) {
       if (id != _load) return;
       _all = entries = [];
+      types = [];
       error = describeError(e);
     }
     loading = false;
@@ -168,8 +206,21 @@ class Pane extends ChangeNotifier {
     final f = filter.toLowerCase();
     final out = [
       for (final e in _all)
-        if ((app.showHidden || !e.hidden) && !e.name.endsWith('.ingunpart') && (f.isEmpty || e.name.toLowerCase().contains(f))) e
+        if ((app.showHidden || !e.hidden || (picking?.request.showsHidden ?? false)) && (picking?.request.shows(e) ?? true) && !e.name.endsWith('.ingunpart') && (f.isEmpty || e.name.toLowerCase().contains(f))) e
     ];
+    final count = <String, int>{};
+    for (final e in out) {
+      final t = fileType(e);
+      count[t] = (count[t] ?? 0) + 1;
+    }
+    types = [for (final x in count.entries) (x.key, x.value)]..sort((a, b) {
+        if (a.$1 == folderType || b.$1 == folderType) return a.$1 == folderType ? -1 : 1;
+        if (a.$1.isEmpty || b.$1.isEmpty) return a.$1.isEmpty ? 1 : -1;
+        return a.$2 != b.$2 ? b.$2.compareTo(a.$2) : a.$1.compareTo(b.$1);
+      });
+    // The last file of the chosen type is gone: nothing would be left to see.
+    if (!count.containsKey(type)) type = null;
+    if (type != null) out.removeWhere((e) => fileType(e) != type);
     final dir = app.sortDesc ? -1 : 1;
     out.sort((a, b) {
       if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
@@ -209,7 +260,25 @@ class Pane extends ChangeNotifier {
     reapply();
   }
 
+  /// Shows one type of file only, or all with null.
+  void setType(String? t) {
+    if (t == type) return;
+    type = t;
+    _apply();
+    // Nothing out of sight may stay selected.
+    final shown = {for (final e in entries) e.path};
+    selected.removeWhere((s) => !shown.contains(s));
+    cursor = _anchor = -1;
+    if (scroll.hasClients) scroll.jumpTo(0);
+    notifyListeners();
+  }
+
   void selectPath(String path) {
+    // A new folder, for example, has to be seen also while only PDFs are shown.
+    if (type != null && !entries.any((e) => e.path == path) && _all.any((e) => e.path == path)) {
+      type = null;
+      _apply();
+    }
     final i = entries.indexWhere((e) => e.path == path);
     if (i >= 0) click(i);
   }
@@ -372,6 +441,9 @@ class AppState extends ChangeNotifier {
 
   final share = CloudShare();
 
+  /// New versions of the app itself.
+  final updates = Updates();
+
   /// CloudShare was opened once, and with that switched on.
   bool shareSeen = false;
 
@@ -394,6 +466,9 @@ class AppState extends ChangeNotifier {
     app = a;
     await a._read();
     await a.loadPlaces();
+    Unpack.program = await Native.sevenZip();
+    Unpack.decode = (names) => Native.decodeNames(names, a.lang);
+    if (Unpack.supported) unawaited(a._waste.clear().catchError((Object e) => debugPrint('unpacking: $e')));
     if (a.workspaces.isEmpty) a.workspaces.add(Workspace('IngUn', [a.freshTab()]));
     return a;
   }
@@ -421,20 +496,52 @@ class AppState extends ChangeNotifier {
       }
     }
     Trash.volumes = [for (final v in volumes) v.path];
+    if (_searching) {
+      final (roots, slow) = _searchDrives();
+      search.drives(roots, slow: slow);
+    }
     notifyListeners();
   }
 
   void startServices() {
     if (share.on && volumes.isNotEmpty) unawaited(share.start());
-    if (search.building || search.ready || volumes.isEmpty) return;
-    search.onChange = notifyListeners;
+    if (_searching || volumes.isEmpty) return;
+    _searching = true;
+    final (roots, slow) = _searchDrives();
+    unawaited(search.start(roots, p.join(dataDir, 'names'), slow: slow));
+    if (searchServers) connections.forEach(search.server);
+    // The list of versions before 1.5.
+    unawaited(File(p.join(dataDir, 'names.idx')).delete().then((_) {}, onError: (Object _) {}));
+  }
+
+  bool _searching = false;
+
+  /// Whether the search also finds what is on saved connections. Their folders
+  /// are read once they are opened.
+  bool searchServers = true;
+
+  void setSearchServers(bool on) {
+    change(() => searchServers = on);
+    for (final c in connections) {
+      on ? search.server(c, visit: connected(c)) : search.leave(c.id, forget: true);
+    }
+  }
+
+  /// A folder on a server was opened.
+  void visited(ConnSpec c) {
+    if (searchServers && connections.any((x) => x.id == c.id)) search.server(c, visit: true);
+  }
+
+  /// The drives to search, and those among them that may be slow to answer.
+  (List<String>, Set<String>) _searchDrives() {
+    final here = [for (final v in volumes) if (!ejecting.contains(v.path)) v];
     final roots = Platform.isLinux
         ? [places['home'] ?? '/']
         : Platform.isMacOS
         // The system disk itself holds little a person looks for by name.
-        ? [?places['home'], ?places['applications'], for (final v in volumes) if (v.path != '/') v.path]
-        : [for (final v in volumes) if (v.total > 0 || Platform.isAndroid || Platform.isIOS) v.path];
-    unawaited(search.start(roots, p.join(dataDir, 'names.idx')));
+        ? [?places['home'], ?places['applications'], for (final v in here) if (v.path != '/') v.path]
+        : [for (final v in here) if (v.total > 0 || v.network || Platform.isAndroid || Platform.isIOS) v.path];
+    return (roots, {for (final v in here) if (v.network) v.path});
   }
 
   /// What a folder is called where only its name is shown.
@@ -520,13 +627,18 @@ class AppState extends ChangeNotifier {
   /// Encrypted passwords by connection id, so saving does not re-encrypt.
   final _secrets = <String, (String, String)>{};
 
+  /// Another program's file dialog: the settings belong to the app's own
+  /// window, which may be open at the same time.
+  bool guest = false;
+
   Future<void> save() async {
+    if (guest) return;
     Map<String, Object?> pane(Pane x) => {'c': x.conn?.id, 'p': x.path};
     final j = {
       if (Platform.isIOS) 'at': dataDir,
       'theme': theme.name, 'textScale': textScale, 'bold': bold, 'language': language, 'hidden': showHidden,
       'grid': grid, 'preview': preview, 'previewPart': previewPart, 'sidebar': sidebar, 'sort': sort.name, 'desc': sortDesc,
-      'share': {'folder': shareFolder, 'downloadOnly': shareReadOnly, 'port': sharePort}, 'markForeign': markForeign, 'openWith': openers,
+      'share': {'folder': shareFolder, 'downloadOnly': shareReadOnly, 'port': sharePort}, 'markForeign': markForeign, 'searchServers': searchServers, 'openWith': openers,
       'lanNames': lanNames.toJson(),
       'cloudShare': {'on': share.on, 'seen': shareSeen},
       'connections': [
@@ -586,6 +698,7 @@ class AppState extends ChangeNotifier {
       // Up to 1.1 this was saved as "readOnly" and off unless chosen.
       shareReadOnly = sh['downloadOnly'] as bool? ?? true;
       markForeign = j['markForeign'] as bool? ?? true;
+      searchServers = j['searchServers'] as bool? ?? true;
       sharePort = sh['port'] as int;
       openers.addAll((j['openWith'] as Map<String, dynamic>? ?? const {}).cast<String, String>());
       lanNames.read(j['lanNames']);
@@ -747,6 +860,7 @@ class AppState extends ChangeNotifier {
     i < 0 ? connections.add(c) : connections[i] = c;
     _secrets[c.id] = (await Native.protect(c.password), await Native.protect(c.proxyPassword));
     unawaited(_vfs.remove(c.id)?.close());
+    if (searchServers) search.server(c);
     saveSoon();
     notifyListeners();
   }
@@ -761,6 +875,7 @@ class AppState extends ChangeNotifier {
   Future<bool> disconnect(ConnSpec c) async {
     if (jobs.any((j) => j.active && (j.spec.from?.id == c.id || j.spec.to?.id == c.id))) return false;
     final v = _vfs.remove(c.id);
+    search.leave(c.id);
     for (final x in _panes) {
       if (x.conn?.id == c.id) unawaited(x.go(null, ''));
     }
@@ -774,29 +889,22 @@ class AppState extends ChangeNotifier {
   /// Paths of drives that are being ejected.
   final ejecting = <String>{};
 
-  /// Ejects a drive or disconnects a network drive. Everything on the same
-  /// disk leaves with it, and this app lets go of all of it first.
-  Future<EjectResult> eject(Volume v, {bool force = false}) async {
-    final leaving = [for (final x in volumes) if (x.path == v.path || (v.disk.isNotEmpty && x.disk == v.disk)) x.path];
+  /// Runs [work] while this app keeps its hands off [leaving], the drives of
+  /// one disk. Null = files are being copied there, or it is leaving already.
+  Future<T?> _lettingGo<T>(List<String> leaving, Future<T> Function() work, {required bool Function(T) gone, bool Function(T)? later}) async {
     bool on(String path) => leaving.any((r) => p.equals(r, path) || p.isWithin(r, path));
     if (jobs.any((j) => j.active && ((j.spec.from == null && j.spec.sources.any((e) => on(e.path))) || (j.spec.to == null && on(j.spec.destDir))))) {
-      return const EjectResult(EjectState.copying);
+      return null;
     }
-    if (ejecting.contains(v.path)) return const EjectResult(EjectState.busy);
     ejecting.addAll(leaving);
     notifyListeners();
     final panes = [for (final x in _panes) if (x.conn == null && !x.isHome && on(x.path)) x];
-    var r = const EjectResult(EjectState.failed);
-    try {
-      await Future.wait([for (final x in panes) x.release(), search.release(leaving)]);
-      // Windows starts programs inside the folder they were opened from.
-      if (on(Directory.current.path)) Directory.current = dataDir;
-      r = await Native.eject(v, force: force);
-    } catch (e) {
-      r = EjectResult(EjectState.failed, why: describeError(e));
-    }
+    await Future.wait([for (final x in panes) x.release(), search.release(leaving)]);
+    // Windows starts programs inside the folder they were opened from.
+    if (on(Directory.current.path)) Directory.current = dataDir;
+    final r = await work();
     ejecting.removeAll(leaving);
-    if (r.state == EjectState.ok) {
+    if (gone(r)) {
       for (final x in panes) {
         if (on(x.path)) unawaited(x.go(null, ''));
       }
@@ -805,11 +913,55 @@ class AppState extends ChangeNotifier {
       search.resume(leaving);
     }
     for (final x in panes) {
-      // On Android the drive is still to be ejected by hand; see [volumesChanged].
-      if (r.state != EjectState.system) x.resume();
+      if (!(later?.call(r) ?? false)) x.resume();
     }
     notifyListeners();
     return r;
+  }
+
+  /// Ejects a drive or disconnects a network drive. Everything on the same
+  /// disk leaves with it, and this app lets go of all of it first.
+  Future<EjectResult> eject(Volume v, {bool force = false}) async {
+    if (ejecting.contains(v.path)) return const EjectResult(EjectState.busy);
+    final leaving = [for (final x in volumes) if (x.path == v.path || (v.disk.isNotEmpty && x.disk == v.disk)) x.path];
+    return await _lettingGo(leaving, () async {
+          try {
+            return await Native.eject(v, force: force);
+          } catch (e) {
+            return EjectResult(EjectState.failed, why: describeError(e));
+          }
+        },
+            gone: (r) => r.state == EjectState.ok,
+            // On Android the drive is still to be ejected by hand; see [volumesChanged].
+            later: (r) => r.state == EjectState.system) ??
+        const EjectResult(EjectState.copying);
+  }
+
+  /// The disc or drive that is being written.
+  BurnJob? burning;
+
+  /// Writes something, one at a time. [over]: drives that it replaces. Null =
+  /// files are still being copied there.
+  Future<(BurnState, String)?> burn(BurnJob job, Future<(BurnState, String)> Function() work, {List<String> over = const []}) async {
+    burning = job;
+    var shown = -1;
+    void tell() {
+      final percent = (job.part * 100).round();
+      if (percent == shown) return;
+      shown = percent;
+      unawaited(Native.transferNotice(job.title, percent));
+    }
+
+    job.addListener(tell);
+    tell();
+    try {
+      return await _lettingGo(over, work, gone: (_) => job.touched);
+    } finally {
+      job.removeListener(tell);
+      burning = null;
+      notice();
+      notifyListeners();
+    }
   }
 
   /// Drives came or went. Tabs that showed one that is gone return to the start page.
@@ -817,7 +969,6 @@ class AppState extends ChangeNotifier {
     final before = {for (final v in volumes) v.path};
     await loadPlaces();
     final now = {for (final v in volumes) v.path};
-    search.resume([...now.difference(before)]);
     for (final x in _panes) {
       if (x.conn != null || x.isHome) continue;
       if (before.difference(now).any((r) => p.equals(r, x.path) || p.isWithin(r, x.path))) {
@@ -833,6 +984,7 @@ class AppState extends ChangeNotifier {
   void removeConnection(ConnSpec c) {
     connections.removeWhere((x) => x.id == c.id);
     pins.removeWhere((x) => x.conn?.id == c.id);
+    search.leave(c.id, forget: true);
     _secrets.remove(c.id);
     unawaited(_vfs.remove(c.id)?.close());
     for (final w in workspaces) {
@@ -906,14 +1058,42 @@ class AppState extends ChangeNotifier {
     final r = await job.done.future;
     _pump();
     for (final (_, b) in r.pairs) {
-      if (to == null) search.added(b, FileSystemEntity.isDirectorySync(b));
+      search.touched(b, to?.id ?? '');
     }
     refreshWhere(to, {dest});
-    if (move) _repin(r.pairs, from, to);
+    if (move) {
+      for (final e in src) {
+        search.touched(e.path, from?.id ?? '');
+      }
+      _repin(r.pairs, from, to);
+    }
     if (move) refreshWhere(from, {for (final e in src) vfs(from).parent(e.path)});
     if (r.errors.isNotEmpty) say(r.errors.first);
     if (record && r.clean && r.pairs.isNotEmpty) _recordTransfer(r.pairs, from, to, move);
     return r;
+  }
+
+  late final _waste = UnpackWaste(dataDir);
+
+  /// Unpacks an archive on this device into the folder [into]. Shown and
+  /// queued like a copy; what went wrong is in the job and is left to the caller.
+  Future<UnpackJob> unpack(String archive, String into, Contents contents, {String password = '', bool ownFolder = true}) async {
+    final job = UnpackJob(archive, into, contents, password: password, ownFolder: ownFolder, keepWaste: _waste.keep);
+    jobs.add(job);
+    job.onChange = () {
+      notifyListeners();
+      notice();
+    };
+    notifyListeners();
+    _pump();
+    final r = await job.done.future;
+    _pump();
+    for (final (_, b) in r.pairs) {
+      search.touched(b);
+    }
+    refreshWhere(null, {into});
+    if (r.pairs.isNotEmpty) _recordNew(job.title, r.pairs);
+    return job;
   }
 
   void _pump() {
@@ -945,6 +1125,8 @@ class AppState extends ChangeNotifier {
     final inn = share.incoming;
     if (act.isEmpty && inn != null) {
       unawaited(Native.transferNotice(tr('csReceiving', [inn.offer.from]), inn.offer.bytes == 0 ? 0 : (inn.bytes * 100 ~/ inn.offer.bytes).clamp(0, 100)));
+    } else if (act.isEmpty && updates.downloading) {
+      unawaited(Native.transferNotice(tn('downloading', ['${updates.found?.version}']), (updates.part * 100).floor()));
     } else if (act.isEmpty) {
       unawaited(Native.transferNotice(server == null ? null : tr('ipTransfer')));
     } else {
@@ -986,20 +1168,21 @@ class AppState extends ChangeNotifier {
   Future<void> undo() => _history(_undo, _redo, (u) => u.undo(), tr('undo'));
   Future<void> redo() => _history(_redo, _undo, (u) => u.redo(), tr('redo'));
 
+  void _recordNew(String label, List<(String, String)> pairs) {
+    var binned = <Trashed>[];
+    _record(Undoable(label, () async {
+      binned = await Trash.put([for (final x in pairs) x.$2]);
+    }, () async {
+      for (final t in binned) {
+        await Trash.restore(t);
+      }
+    }));
+  }
+
   void _recordTransfer(List<(String, String)> pairs, ConnSpec? from, ConnSpec? to, bool move) {
     // Copies on a server are left to the person: deleting there is final.
     if (to != null || from != null) return;
-    if (!move) {
-      var binned = <Trashed>[];
-      _record(Undoable('${tr('copy')} (${pairs.length})', () async {
-        binned = await Trash.put([for (final x in pairs) x.$2]);
-      }, () async {
-        for (final t in binned) {
-          await Trash.restore(t);
-        }
-      }));
-      return;
-    }
+    if (!move) return _recordNew('${tr('copy')} (${pairs.length})', pairs);
     Future<void> shift(List<(String, String)> list) async {
       final groups = <String, List<(Entry, String)>>{};
       for (final (a, b) in list) {
@@ -1022,6 +1205,9 @@ class AppState extends ChangeNotifier {
     final conn = at.conn;
     Future<void> run(List<(String, String)> x) async {
       await renameAll(vfs(conn), x);
+      for (final (_, b) in x) {
+        search.touched(b, conn?.id ?? '');
+      }
       _repin(x, conn, conn);
     }
 
@@ -1030,11 +1216,6 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       say(describeError(e));
       return false;
-    }
-    if (conn == null) {
-      for (final (_, b) in pairs) {
-        search.added(b, FileSystemEntity.isDirectorySync(b));
-      }
     }
     _record(Undoable('${tr('rename')} (${pairs.length})', () => run([for (final (a, b) in pairs) (b, a)]), () => run(pairs)));
     await at.refresh(quiet: true, select: pairs.first.$2);
@@ -1047,7 +1228,7 @@ class AppState extends ChangeNotifier {
     try {
       if (await at.vfs.stat(path) != null) throw VfsException('Already exists: $name');
       await at.vfs.mkdir(path);
-      if (conn == null) search.added(path, true);
+      search.touched(path, conn?.id ?? '');
       _record(Undoable('${tr('newFolder')} $name', () async {
         final v = vfs(conn);
         if ((await v.list(path)).isNotEmpty) throw VfsException('Folder is no longer empty');
@@ -1085,6 +1266,9 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       error = describeError(e);
       say(error);
+    }
+    for (final e in items) {
+      search.touched(e.path, conn?.id ?? '');
     }
     at.selected.clear();
     await at.refresh(quiet: true);

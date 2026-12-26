@@ -25,7 +25,13 @@ jobs:
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
       - run: flutter analyze lib test
-      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/pin_test.dart test/drives_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart test/compress_test.dart test/pick_test.dart test/search_test.dart test/search_ui_test.dart
+      - name: A drive that starts, made from an installation image
+        run: bash tool/ci/usb_layout.sh
+      - name: Unpack archives with the 7-Zip of the Android app
+        run: |
+          bash tool/build_7zip.sh host "$RUNNER_TEMP/7zip"
+          SEVENZIP="$RUNNER_TEMP/7zip/7zz" flutter test test/unpack_test.dart
       - name: Transfers against real FTP, FTPS and SMB servers
         run: |
           sudo apt-get update -q
@@ -40,25 +46,32 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: write
+    env: { INGUN_UPDATES: 'off' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/pin_test.dart test/drives_test.dart
-      - run: flutter build windows --release --dart-define=RELEASE=${{ github.event_name == 'release' }}
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart test/compress_test.dart test/pick_test.dart test/search_test.dart test/search_ui_test.dart
+      - run: flutter build windows --release --dart-define=RELEASE=${{ github.event_name == 'release' && !github.event.release.prerelease }}
       - name: Add the Visual C++ runtime
         shell: pwsh
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" | Select-Object -Last 1
           Copy-Item "$crt\msvcp140.dll","$crt\vcruntime140.dll","$crt\vcruntime140_1.dll" build\windows\x64\runner\Release
+      - name: Search the whole computer
+        shell: pwsh
+        run: tool\ci\windows_search.ps1
       - name: Start the app and take pictures
         shell: pwsh
         run: tool\ci\windows_smoke.ps1
       - name: Eject and disconnect drives
         shell: pwsh
         run: tool\ci\windows_eject.ps1
+      - name: Disc contents, and an image over a whole disk
+        shell: pwsh
+        run: tool\ci\windows_burn.ps1
       - name: Package
         shell: pwsh
         run: |
@@ -77,6 +90,12 @@ jobs:
           $p = Start-Process $exe -PassThru; Start-Sleep 8
           if ($p.HasExited) { throw "The installed app closed with code $($p.ExitCode)" }
           Stop-Process $p
+      - name: Let the installed app update itself
+        shell: pwsh
+        run: tool\ci\windows_update.ps1
+      - name: Choose files with it in other programs
+        shell: pwsh
+        run: tool\ci\windows_dialog.ps1
       - name: Open folders with it, then uninstall it
         shell: pwsh
         run: tool\ci\windows_default.ps1
@@ -105,7 +124,9 @@ jobs:
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter build apk --release --dart-define=RELEASE=${{ github.event_name == 'release' }}
+      - run: flutter build apk --release --dart-define=RELEASE=${{ github.event_name == 'release' && !github.event.release.prerelease }}
+      - name: Images on a pretended USB stick
+        run: cd android && ./gradlew -q :app:testDebugUnitTest
       - name: Sign a throwaway copy for the emulator
         run: |
           keytool -genkeypair -keystore t.jks -storepass android -alias t -keyalg RSA -validity 10 -dname CN=t
@@ -164,13 +185,16 @@ jobs:
     runs-on: macos-latest
     permissions:
       contents: write
+    env: { INGUN_UPDATES: 'off' }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/pin_test.dart test/drives_test.dart
-      - run: flutter build macos --release --dart-define=RELEASE=${{ github.event_name == 'release' }}
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart test/compress_test.dart test/pick_test.dart test/search_test.dart test/search_ui_test.dart
+      - run: flutter build macos --release --dart-define=RELEASE=${{ github.event_name == 'release' && !github.event.release.prerelease }}
+      - name: Disc contents, and an image over a whole disk
+        run: bash tool/ci/mac_burn.sh
       - name: Package
         run: |
           python3 -m venv "$RUNNER_TEMP/v" && . "$RUNNER_TEMP/v/bin/activate" && pip install -q dmgbuild
