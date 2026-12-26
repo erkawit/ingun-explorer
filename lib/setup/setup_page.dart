@@ -163,7 +163,7 @@ class _SetupPageState extends State<SetupPage> with SingleTickerProviderStateMix
               ]),
             ),
           ),
-          Expanded(child: ColoredBox(color: dark ? const Color(0xFF0C3B37) : const Color(0xFF0F766E), child: _stage(cs))),
+          Expanded(child: ColoredBox(color: dark ? const Color(0xFF123A6B) : brandBlue, child: _stage(cs))),
         ]),
         // The frame of the window is hidden, so this strip moves it.
         Positioned(
