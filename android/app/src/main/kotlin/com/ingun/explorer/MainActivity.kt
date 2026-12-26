@@ -329,7 +329,7 @@ class MainActivity : FlutterActivity() {
             textSize = 15 * d
             color = Color.WHITE
         }
-        private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xEE0F766E.toInt() }
+        private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xEE0052F5.toInt() }
         private val w = (paint.measureText(text) + 28 * d).toInt()
         private val h = (40 * d).toInt()
 
