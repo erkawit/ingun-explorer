@@ -327,12 +327,13 @@ class _ShareState extends State<_Share> {
     super.initState();
     if (app.shareFolder.isEmpty) app.shareFolder = app.places['downloads'] ?? app.places['home'] ?? app.volumes.firstOrNull?.path ?? '';
     unawaited(localAddresses().then((l) {
-      if (mounted) setState(() => _ips = l);
+      if (!mounted) return;
+      setState(() => _ips = l);
+      // Only now, or this device would list itself.
+      _sub = discoverPeers().listen((f) {
+        if (!_ips.contains(f.host) && mounted) setState(() => _found[f.host] = f);
+      });
     }));
-    _sub = discoverPeers().listen((f) {
-      if (_ips.contains(f.host) && f.port == app.server?.port) return;
-      if (mounted) setState(() => _found[f.host] = f);
-    });
   }
 
   @override

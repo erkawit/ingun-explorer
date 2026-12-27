@@ -207,6 +207,7 @@ const strings = <String, Map<String, String>>{
     'close': "Close",
     'more': "More",
     'passwordNote': "Passwords are stored encrypted on this device.",
+    'ownAddress': "This is the address of this device. Enter the one of the other device.",
   },
   'th': {
     'places': "ตำแหน่ง",
@@ -381,6 +382,7 @@ const strings = <String, Map<String, String>>{
     'close': "ปิด",
     'more': "เพิ่มเติม",
     'passwordNote': "รหัสผ่านถูกเก็บแบบเข้ารหัสในอุปกรณ์นี้",
+    'ownAddress': "ที่อยู่นี้เป็นของเครื่องนี้เอง กรอกที่อยู่ของอีกเครื่อง",
   },
   'zh': {
     'places': "位置",
@@ -555,6 +557,7 @@ const strings = <String, Map<String, String>>{
     'close': "关闭",
     'more': "更多",
     'passwordNote': "密码已加密保存在此设备上。",
+    'ownAddress': "这是本设备的地址。请输入另一台设备的地址。",
   },
   'ja': {
     'places': "場所",
@@ -729,6 +732,7 @@ const strings = <String, Map<String, String>>{
     'close': "閉じる",
     'more': "その他",
     'passwordNote': "パスワードはこのデバイスに暗号化して保存されます。",
+    'ownAddress': "これはこのデバイスのアドレスです。相手のデバイスのアドレスを入力してください。",
   },
   'ko': {
     'places': "위치",
@@ -903,6 +907,7 @@ const strings = <String, Map<String, String>>{
     'close': "닫기",
     'more': "더보기",
     'passwordNote': "비밀번호는 이 기기에 암호화되어 저장됩니다.",
+    'ownAddress': "이 기기의 주소입니다. 다른 기기의 주소를 입력하세요.",
   },
   'vi': {
     'places': "Vị trí",
@@ -1077,6 +1082,7 @@ const strings = <String, Map<String, String>>{
     'close': "Đóng",
     'more': "Thêm",
     'passwordNote': "Mật khẩu được lưu mã hóa trên thiết bị này.",
+    'ownAddress': "Đây là địa chỉ của chính thiết bị này. Hãy nhập địa chỉ của thiết bị kia.",
   },
   'id': {
     'places': "Lokasi",
@@ -1251,6 +1257,7 @@ const strings = <String, Map<String, String>>{
     'close': "Tutup",
     'more': "Lainnya",
     'passwordNote': "Kata sandi disimpan terenkripsi di perangkat ini.",
+    'ownAddress': "Ini alamat perangkat ini sendiri. Masukkan alamat perangkat lain.",
   },
   'de': {
     'places': "Orte",
@@ -1425,6 +1432,7 @@ const strings = <String, Map<String, String>>{
     'close': "Schließen",
     'more': "Mehr",
     'passwordNote': "Passwörter werden verschlüsselt auf diesem Gerät gespeichert.",
+    'ownAddress': "Das ist die Adresse dieses Geräts. Gib die des anderen Geräts ein.",
   },
   'fr': {
     'places': "Emplacements",
@@ -1599,6 +1607,7 @@ const strings = <String, Map<String, String>>{
     'close': "Fermer",
     'more': "Plus",
     'passwordNote': "Les mots de passe sont chiffrés sur cet appareil.",
+    'ownAddress': "C’est l’adresse de cet appareil. Saisissez celle de l’autre appareil.",
   },
   'es': {
     'places': "Ubicaciones",
@@ -1773,6 +1782,7 @@ const strings = <String, Map<String, String>>{
     'close': "Cerrar",
     'more': "Más",
     'passwordNote': "Las contraseñas se guardan cifradas en este dispositivo.",
+    'ownAddress': "Esta es la dirección de este dispositivo. Escribe la del otro.",
   },
   'pt': {
     'places': "Locais",
@@ -1947,6 +1957,7 @@ const strings = <String, Map<String, String>>{
     'close': "Fechar",
     'more': "Mais",
     'passwordNote': "As senhas são guardadas criptografadas neste dispositivo.",
+    'ownAddress': "Este é o endereço deste dispositivo. Digite o do outro.",
   },
   'ru': {
     'places': "Места",
@@ -2121,5 +2132,6 @@ const strings = <String, Map<String, String>>{
     'close': "Закрыть",
     'more': "Ещё",
     'passwordNote': "Пароли хранятся на устройстве в зашифрованном виде.",
+    'ownAddress': "Это адрес этого устройства. Введите адрес другого.",
   },
 };

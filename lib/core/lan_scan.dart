@@ -88,15 +88,15 @@ String ipText(int n) => '${n >> 24 & 255}.${n >> 16 & 255}.${n >> 8 & 255}.${n &
 bool _private(int n) =>
     n >> 24 == 10 || n >> 20 == 0xAC1 || n >> 16 == 0xC0A8 || n >> 16 == 0xA9FE || n >> 22 == 0x191; // 100.64/10, used by some VPNs
 
-/// Reads `192.168.1.1-254`, `10.0.0.5 - 10.0.1.20`, `192.168.1.0/24` or single
-/// addresses, separated by commas. Null when it is no such text, covers more
+/// Reads `192.168.1.1-254`, `10.0.0.5 - 10.0.1.20`, `192.168.1.0/24`, single
+/// addresses, or `192.168.1` for 1 to 254, separated by commas. Null when it is no such text, covers more
 /// than [maxScan], or leaves the local network ([own] addresses mark theirs).
 List<String>? parseRange(String text, [List<String> own = const []]) {
   const one = r'(\d{1,3}(?:\.\d{1,3}){3})';
   final near = {for (final o in own) ipNumber(o) >> 8};
   final out = SplayTreeSet<int>();
   for (final part in text.split(RegExp(r'[,;\n]'))) {
-    final t = part.replaceAll(' ', '');
+    final t = part.replaceAll(' ', '').replaceFirstMapped(RegExp(r'^(\d{1,3}(?:\.\d{1,3}){2})(?:\.\*?)?$'), (m) => '${m[1]}.0/24');
     if (t.isEmpty) continue;
     final m = RegExp('^$one(?:/(\\d{1,2})|[-–](?:$one|(\\d{1,3})))?\$').firstMatch(t);
     if (m == null) return null;
@@ -238,7 +238,6 @@ class LanScan extends ChangeNotifier {
     StreamSubscription<PeerFound>? peers;
     Timer? macs;
     try {
-      _makers ??= await _readMakers();
       final own = (await localAddresses()).toSet();
       if (gone()) return;
       final wanted = _wanted = ips.toSet();
@@ -251,8 +250,15 @@ class LanScan extends ChangeNotifier {
           ..answered = true
           ..system = Platform.operatingSystem;
         d._named(ownName, NameSource.app);
-        looks.add(_ports(d, gone));
-        looks.add(system.ownMac(ip).then((m) => _mac(d, m)));
+      }
+      // This device is known before anything else is looked for.
+      notifyListeners();
+      _makers ??= await _readMakers();
+      if (gone()) return;
+      for (final d in _devices.values.where((d) => d.self)) {
+        looks.add(system.ownMac(d.ip).then((m) {
+          if (!gone()) _mac(d, m);
+        }));
       }
       peers = discoverPeers().listen((f) {
         if (gone() || !wanted.contains(f.host) || own.contains(f.host)) return;
@@ -404,7 +410,7 @@ class LanScan extends ChangeNotifier {
           // More patience here: Wi-Fi devices doze.
           _connect(d.ip, p, wait: 1200).then((r) {
             if (gone() || r == null) return;
-            if (!d._pinged && !d.self) d.ms = min(d.ms ?? r.$2, r.$2);
+            if (!d._pinged) d.ms = min(d.ms ?? r.$2, r.$2);
             if (!r.$1) return;
             d.ports.add(p);
             if (p == 42042) d.peerPort ??= p;

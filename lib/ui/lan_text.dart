@@ -42,6 +42,7 @@ const lanStrings = <String, Map<String, String>>{
     'nameHelp': "Only this device shows the name. It stays with the machine when its IP changes.",
     'nameByIp': "Only this device shows the name. The MAC address is not known, so the name belongs to this IP and may not follow when the IP changes.",
     'ownName': "Own name",
+    'me': "This device",
   },
   'th': {
     'scan': "สแกนเครือข่าย (IP)",
@@ -74,6 +75,7 @@ const lanStrings = <String, Map<String, String>>{
     'nameHelp': "ชื่อนี้เห็นเฉพาะในเครื่องของคุณ และยังอยู่กับอุปกรณ์เดิมแม้ IP เปลี่ยน",
     'nameByIp': "ชื่อนี้เห็นเฉพาะในเครื่องของคุณ แต่ยังไม่รู้ MAC Address จึงผูกกับ IP นี้ หาก IP เปลี่ยน ชื่ออาจไม่ตามไป",
     'ownName': "ชื่อเครื่องเดิม",
+    'me': "เครื่องนี้",
   },
   'zh': {
     'scan': "网络扫描",
@@ -106,6 +108,7 @@ const lanStrings = <String, Map<String, String>>{
     'nameHelp': "名称只在本机显示，IP 变化后仍跟随该设备。",
     'nameByIp': "名称只在本机显示。由于不知道 MAC 地址，名称与此 IP 绑定，IP 变化后可能不再对应。",
     'ownName': "原名称",
+    'me': "此设备",
   },
   'ja': {
     'scan': "ネットワークスキャン",
@@ -138,6 +141,7 @@ const lanStrings = <String, Map<String, String>>{
     'nameHelp': "この名前はこのデバイスにだけ表示され、IP が変わっても同じ機器に付いたままです。",
     'nameByIp': "この名前はこのデバイスにだけ表示されます。MAC アドレスが不明なためこの IP に結び付き、IP が変わると外れることがあります。",
     'ownName': "元の名前",
+    'me': "このデバイス",
   },
   'ko': {
     'scan': "네트워크 스캔",
@@ -170,6 +174,7 @@ const lanStrings = <String, Map<String, String>>{
     'nameHelp': "이 이름은 이 기기에만 표시되며 IP가 바뀌어도 같은 기기에 유지됩니다.",
     'nameByIp': "이 이름은 이 기기에만 표시됩니다. MAC 주소를 알 수 없어 이 IP에 연결되며, IP가 바뀌면 따라가지 않을 수 있습니다.",
     'ownName': "원래 이름",
+    'me': "이 기기",
   },
   'vi': {
     'scan': "Quét mạng",
@@ -202,6 +207,7 @@ const lanStrings = <String, Map<String, String>>{
     'nameHelp': "Tên chỉ hiện trên thiết bị này và vẫn theo máy đó khi IP thay đổi.",
     'nameByIp': "Tên chỉ hiện trên thiết bị này. Không biết địa chỉ MAC nên tên gắn với IP này và có thể không theo khi IP thay đổi.",
     'ownName': "Tên gốc",
+    'me': "Thiết bị này",
   },
   'id': {
     'scan': "Pemindaian jaringan",
@@ -234,6 +240,7 @@ const lanStrings = <String, Map<String, String>>{
     'nameHelp': "Nama hanya tampil di perangkat ini dan tetap mengikuti mesinnya saat IP berubah.",
     'nameByIp': "Nama hanya tampil di perangkat ini. Alamat MAC tidak diketahui, jadi nama terikat pada IP ini dan mungkin tidak ikut saat IP berubah.",
     'ownName': "Nama asli",
+    'me': "Perangkat ini",
   },
   'de': {
     'scan': "Netzwerk-Scan",
@@ -266,6 +273,7 @@ const lanStrings = <String, Map<String, String>>{
     'nameHelp': "Nur dieses Gerät zeigt den Namen. Er bleibt beim Rechner, auch wenn sich die IP ändert.",
     'nameByIp': "Nur dieses Gerät zeigt den Namen. Die MAC-Adresse ist nicht bekannt, daher gehört er zu dieser IP und folgt einem IP-Wechsel womöglich nicht.",
     'ownName': "Eigener Name",
+    'me': "Dieses Gerät",
   },
   'fr': {
     'scan': "Analyse du réseau",
@@ -298,6 +306,7 @@ const lanStrings = <String, Map<String, String>>{
     'nameHelp': "Seul cet appareil affiche ce nom. Il suit la machine même si son IP change.",
     'nameByIp': "Seul cet appareil affiche ce nom. L'adresse MAC est inconnue : le nom est lié à cette IP et peut ne pas suivre si elle change.",
     'ownName': "Nom d'origine",
+    'me': "Cet appareil",
   },
   'es': {
     'scan': "Escaneo de red",
@@ -330,6 +339,7 @@ const lanStrings = <String, Map<String, String>>{
     'nameHelp': "Solo este dispositivo muestra el nombre, que sigue al equipo aunque cambie su IP.",
     'nameByIp': "Solo este dispositivo muestra el nombre. No se conoce la dirección MAC, así que queda ligado a esta IP y puede no seguir al equipo si cambia.",
     'ownName': "Nombre original",
+    'me': "Este dispositivo",
   },
   'pt': {
     'scan': "Varredura da rede",
@@ -362,6 +372,7 @@ const lanStrings = <String, Map<String, String>>{
     'nameHelp': "Só este aparelho mostra o nome, que acompanha a máquina mesmo que o IP mude.",
     'nameByIp': "Só este aparelho mostra o nome. O endereço MAC não é conhecido, então o nome fica ligado a este IP e pode não acompanhar se ele mudar.",
     'ownName': "Nome original",
+    'me': "Este dispositivo",
   },
   'ru': {
     'scan': "Сканирование сети",
@@ -394,5 +405,6 @@ const lanStrings = <String, Map<String, String>>{
     'nameHelp': "Имя видно только на этом устройстве и остаётся за компьютером при смене IP.",
     'nameByIp': "Имя видно только на этом устройстве. MAC-адрес неизвестен, поэтому имя связано с этим IP и может не сохраниться при его смене.",
     'ownName': "Собственное имя",
+    'me': "Это устройство",
   },
 };
