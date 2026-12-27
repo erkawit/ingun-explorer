@@ -184,6 +184,9 @@ void main() {
     await t.pumpAndSettle();
     Future<void> press() async {
       await t.scrollUntilVisible(find.text(tx('setting')), 100, scrollable: find.byType(Scrollable).first);
+      // Built is not yet in view: some systems have more lines above it.
+      await t.ensureVisible(find.text(tx('setting')));
+      await t.pumpAndSettle();
       await t.tap(find.text(tx('setting')));
       await t.pumpAndSettle(const Duration(seconds: 1));
     }
