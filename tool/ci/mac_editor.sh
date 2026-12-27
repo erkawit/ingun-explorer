@@ -10,8 +10,9 @@ cat > mouse.swift <<'S'
 import CoreGraphics
 import Foundation
 let a = CommandLine.arguments, at = CGPoint(x: Double(a[1])!, y: Double(a[2])!)
-for t in [CGEventType.mouseMoved, .rightMouseDown, .rightMouseUp] {
-  CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: at, mouseButton: .right)?.post(tap: .cghidEventTap)
+let left = a.count > 3
+for t in left ? [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] : [.mouseMoved, .rightMouseDown, .rightMouseUp] {
+  CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: at, mouseButton: left ? .left : .right)?.post(tap: .cghidEventTap)
   usleep(150_000)
 }
 S
@@ -46,6 +47,9 @@ for i in 1 2 3; do key 125; done; key 36; sleep 2; shot 4-kinds
 for i in $(seq 8); do key 125; done; key 36; sleep 2
 osascript -e 'tell application "System Events" to keystroke "hello"'; sleep 1; shot 5-name; key 36; sleep 10; shot 6-created
 [ -f "$D/hello.py" ] || fail "hello.py was not created"
+# The editor waits for a click before it takes keys.
+AT=$(osascript -e 'tell application "System Events" to tell (first process whose frontmost is true) to get {position, size} of window 1' | tr -d ' ')
+IFS=, read -r X Y W H <<< "$AT"; ./mouse $((X + W * 2 / 3)) $((Y + H / 2)) left; sleep 1
 osascript -e 'tell application "System Events" to keystroke "x=1"'; sleep 1; key 1 "command down"; sleep 3; shot 7-saved
 [ -s "$D/hello.py" ] || fail "The editor did not save hello.py"
 kill $P

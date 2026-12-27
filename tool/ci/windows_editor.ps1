@@ -34,7 +34,8 @@ Shot '6-created'
 if (-not (Test-Path C:\Demo\hello.py)) { Fail 'hello.py was not created' }
 "In front: $([Ui]::Front())"
 if ([Ui]::Front() -notmatch 'hello\.py|IngUn Text Editor') { Fail 'The editor is not in front' }
-# Typing and saving there reaches the file.
+# Typing and saving there reaches the file. The editor waits for a click before it takes keys.
+[Ui]::Click(700, 400)
 Keys 'x=1' 1; Keys '^s' 3; Shot '7-saved'
 if ((Get-Item C:\Demo\hello.py).Length -eq 0) { Fail 'The editor did not save hello.py' }
 Front; Shot '8-folder'
