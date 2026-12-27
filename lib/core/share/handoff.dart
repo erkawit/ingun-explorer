@@ -98,6 +98,31 @@ class Handoff {
     return ok ? CompressAnswer.ok : CompressAnswer.missing;
   }
 
+  /// Whether IngUn Text Editor is asked through the system half. Windows needs
+  /// none for it; tests that stand in for that half say yes.
+  static bool editorByChannel = !Platform.isWindows;
+
+  /// Its installer puts it in the right-click menu of every file.
+  static String? _editorProgram() {
+    final exe = _programBehind(r'Software\Classes\*\shell\IngUnTextEditor\command');
+    return exe != null && File(exe).existsSync() ? exe : null;
+  }
+
+  static Future<bool> hasEditor() async => editorByChannel ? await _call<bool>('hasApp', {'app': 'editor'}) ?? false : _editorProgram() != null;
+
+  /// Opens a file of this device in IngUn Text Editor; false if that is not installed.
+  static Future<bool> edit(String path) async {
+    if (editorByChannel) return await _call<bool>('editFile', {'path': path}) ?? false;
+    final exe = _editorProgram();
+    if (exe == null) return false;
+    try {
+      await Process.start(exe, [path], mode: ProcessStartMode.detached, workingDirectory: p.dirname(exe));
+      return true;
+    } on ProcessException {
+      return false;
+    }
+  }
+
   static Future<Handed> _windows(ShareApp app, List<String> paths) async {
     final exe = windowsApp(app);
     if (exe == null) return Handed.missing;

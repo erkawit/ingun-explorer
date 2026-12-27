@@ -194,6 +194,8 @@ class MainActivity : FlutterActivity() {
                 }
                 "thumb" -> background(result) { thumb(call.argument<String>("path")!!, call.argument<Int>("size")!!) }
                 "shareTo" -> result.success(Share.to(this, call.argument<String>("app")!!, call.argument<List<String>>("paths")!!))
+                "hasApp" -> result.success(Share.has(this, call.argument<String>("app")!!))
+                "editFile" -> result.success(Share.edit(this, call.argument<String>("path")!!))
                 "shareSheet" -> result.success(Share.sheet(this, call.argument<List<String>>("paths")!!))
                 "mailTo" -> result.success(
                     Share.mail(this, call.argument<List<String>>("paths")!!, call.argument<List<String>>("to")!!, call.argument<String>("subject")!!, call.argument<String>("text")!!),

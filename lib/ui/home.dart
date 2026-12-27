@@ -13,6 +13,7 @@ import '../state.dart';
 import 'burn.dart';
 import 'delete.dart';
 import 'dialogs.dart';
+import 'editor.dart';
 import 'lan_scan.dart';
 import 'lan_text.dart';
 import 'nearby.dart';
@@ -315,6 +316,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               child: Row(children: [
                 _tool(Icons.menu_open, tr('tabs'), () => app.change(() => app.sidebar = !app.sidebar)),
                 _tool(Icons.create_new_folder_outlined, tr('newFolder'), x.isHome ? null : () => newFolderIn(context, x)),
+                if (app.editor)
+                  Builder(
+                      builder: (c) => _tool(
+                          Icons.note_add_outlined,
+                          tx('create'),
+                          !canCreateFile(x)
+                              ? null
+                              : () {
+                                  final b = c.findRenderObject()! as RenderBox;
+                                  unawaited(showNewFileMenu(context, x, b.localToGlobal(Offset(0, b.size.height))));
+                                })),
                 _tool(Icons.undo, app.nextUndo == null ? tr('undo') : '${tr('undo')}: ${app.nextUndo!.label}', app.nextUndo == null ? null : app.undo),
                 _tool(Icons.redo, app.nextRedo == null ? tr('redo') : '${tr('redo')}: ${app.nextRedo!.label}', app.nextRedo == null ? null : app.redo),
                 const SizedBox(width: 8),
@@ -474,6 +486,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         itemBuilder: (_) => [
           if (MediaQuery.sizeOf(context).width < 700) ...[
             PopupMenuItem(value: () => newFolderIn(context, app.pane), enabled: !app.pane.isHome, child: Text(tr('newFolder'))),
+            if (app.editor)
+              PopupMenuItem(
+                  value: () => showNewFileMenu(context, app.pane, Offset(MediaQuery.sizeOf(context).width, 48)),
+                  enabled: canCreateFile(app.pane),
+                  child: Text(tx('create'))),
             PopupMenuItem(value: app.undo, enabled: app.nextUndo != null, child: Text('${tr('undo')}${app.nextUndo == null ? '' : ': ${app.nextUndo!.label}'}')),
             PopupMenuItem(value: app.redo, enabled: app.nextRedo != null, child: Text('${tr('redo')}${app.nextRedo == null ? '' : ': ${app.nextRedo!.label}'}')),
             CheckedPopupMenuItem(value: () => app.setView(() => app.grid = !app.grid), checked: app.grid, child: Text(tr('gridView'))),
