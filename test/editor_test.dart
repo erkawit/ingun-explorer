@@ -77,6 +77,18 @@ void main() {
     expect(opened, ['other a.PY', 'other a.PY'], reason: 'A program chosen for the type comes first');
   });
 
+  test('when the system refuses to start the editor, the usual program opens the file', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('ingun/native'), (c) async {
+      if (c.method == 'editFile') throw PlatformException(code: 'error', message: 'refused');
+      if (c.method == 'openIn') opened.add('usual');
+      return c.method == 'openIn';
+    });
+    final a = file('a.txt', utf8.encode('a'));
+    expect(await Handoff.edit(a), isFalse);
+    expect(await app.openFile(a, 'x'), isTrue);
+    expect(opened, ['usual']);
+  });
+
   test('files with another use, and ones that are no text, stay with the system', () async {
     for (final n in ['a.bat', 'a.html', 'a.csv', 'a.pdf']) {
       expect(editorOpens(f(n)), isFalse, reason: n);

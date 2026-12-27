@@ -2,6 +2,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
@@ -112,7 +113,14 @@ class Handoff {
 
   /// Opens a file of this device in IngUn Text Editor; false if that is not installed.
   static Future<bool> edit(String path) async {
-    if (editorByChannel) return await _call<bool>('editFile', {'path': path}) ?? false;
+    if (editorByChannel) {
+      try {
+        return await _call<bool>('editFile', {'path': path}) ?? false;
+      } on PlatformException catch (e) {
+        debugPrint('editor: ${e.message}');
+        return false;
+      }
+    }
     final exe = _editorProgram();
     if (exe == null) return false;
     try {
