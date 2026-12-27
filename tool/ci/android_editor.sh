@@ -25,7 +25,7 @@ for i in 1 2 3 4; do python3 tool/ci/tap.py --see 'ใช้งานร่ว�
 shot 1-settings
 # Without the editor the switch leads to where to get it.
 tap 'ใช้งานร่วมกับ IngUn Text Editor'; shot 1-missing
-tap --see 'ยังไม่ได้ติดตั้ง IngUn Text Editor'; tap --last ปิด
+tap --see 'ยังไม่ได้ติดตั้ง IngUn Text Editor'; tap ปิด
 adb install editor.apk
 tap 'ใช้งานร่วมกับ IngUn Text Editor'; shot 1-on
 adb shell input keyevent BACK; sleep 2
