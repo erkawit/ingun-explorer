@@ -6,8 +6,9 @@ E=com.ingunsofttech.texteditor
 D=/sdcard/Download
 mkdir -p shots
 shot() { sleep "${2:-2}"; adb exec-out screencap -p > "shots/$1.png"; }
-tap() { python3 tool/ci/tap.py "$@" || { shot error; adb logcat -d > shots/full-log.txt; exit 1; }; }
-front() { adb shell dumpsys activity activities | grep -m1 topResumedActivity | grep "$1"; }
+fail() { shot error 0; adb logcat -d > shots/full-log.txt; adb logcat -d | grep -iE "ActivityTaskManager|AndroidRuntime|SecurityException|flutter|texteditor|UriGrants" | tail -60; exit 1; }
+tap() { python3 tool/ci/tap.py "$@" || fail; }
+front() { adb shell dumpsys activity activities | grep -m1 topResumedActivity | grep "$1" || fail; }
 back() { adb shell am start -n $P/.MainActivity --activity-reorder-to-front; sleep 3; }
 adb shell settings put global hide_error_dialogs 1
 adb install test.apk
