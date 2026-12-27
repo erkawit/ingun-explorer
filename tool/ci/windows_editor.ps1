@@ -26,9 +26,9 @@ function Asked($name) {
 }
 Front; [Ui]::RightClick(320, 176); Shot '1-file-menu'
 Keys '{DOWN}' 0; Keys '{ENTER}' 15; Shot '2-opened'; Asked 'a b.txt'
-# An empty part of the folder: the second line creates a file, the first kind is text, the eighth Python.
+# An empty part of the folder: the third line, after paste and new folder, creates a file; Python is the eighth kind.
 Front; [Ui]::RightClick(500, 500); Shot '3-folder-menu'
-Keys '{DOWN}' 0; Keys '{DOWN}' 0; Keys '{ENTER}' 2; Shot '4-kinds'
+1..3 | ForEach-Object { Keys '{DOWN}' 0 }; Keys '{ENTER}' 2; Shot '4-kinds'
 1..8 | ForEach-Object { Keys '{DOWN}' 0 }; Keys '{ENTER}' 2; Keys 'hello' 1; Shot '5-name'; Keys '{ENTER}' 10
 Shot '6-created'
 if (-not (Test-Path C:\Demo\hello.py)) { Fail 'hello.py was not created' }

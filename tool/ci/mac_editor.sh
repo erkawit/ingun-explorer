@@ -40,9 +40,9 @@ xattr -dr com.apple.quarantine "/Applications/IngUn Text Editor.app" || true
 start; front; ./mouse 300 218; sleep 3; shot 1-file-menu
 key 125; key 36; sleep 15; shot 2-opened
 pgrep -f "/Applications/IngUn Text Editor.app" || fail "The editor did not open"
-# The second line of the folder's menu creates a file; Python is the eighth kind.
+# The third line of the folder's menu, after paste and new folder, creates a file; Python is the eighth kind.
 front; ./mouse 500 500; sleep 3; shot 3-folder-menu
-key 125; key 125; key 36; sleep 2; shot 4-kinds
+for i in 1 2 3; do key 125; done; key 36; sleep 2; shot 4-kinds
 for i in $(seq 8); do key 125; done; key 36; sleep 2
 osascript -e 'tell application "System Events" to keystroke "hello"'; sleep 1; shot 5-name; key 36; sleep 10; shot 6-created
 [ -f "$D/hello.py" ] || fail "hello.py was not created"
