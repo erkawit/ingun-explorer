@@ -20,8 +20,9 @@ adb root; sleep 3; adb wait-for-device
 adb shell "D=/data/data/$P/files; mkdir -p \$D/updates; echo '{\"auto\":false,\"source\":\"off\"}' > \$D/updates/state.json; chown -R \$(stat -c %u:%g \$D) \$D; restorecon -R \$D"
 adb unroot; sleep 3; adb wait-for-device
 adb shell am start -W -n $P/.MainActivity; sleep 8
-settings() { adb shell input swipe 0 1200 700 1200 300; sleep 2; tap การตั้งค่า; adb shell input swipe 540 1700 540 900 400; sleep 2; }
-settings; shot 1-settings
+tap แท็บ; tap การตั้งค่า
+for i in 1 2 3 4; do python3 tool/ci/tap.py --see 'ใช้งานร่วมกับ IngUn Text Editor' && break; adb shell input swipe 540 1600 540 1100 500; done
+shot 1-settings
 # Without the editor the switch leads to where to get it.
 tap 'ใช้งานร่วมกับ IngUn Text Editor'; shot 1-missing
 tap --see 'ยังไม่ได้ติดตั้ง IngUn Text Editor'; tap --last ปิด
