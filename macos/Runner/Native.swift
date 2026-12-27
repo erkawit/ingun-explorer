@@ -37,6 +37,7 @@ final class Native: NSObject, NSDraggingSource {
   }
 
   func open(_ path: String) {
+    (view?.window as? MainFlutterWindow)?.comeForward()
     channel?.invokeMethod("openPath", arguments: ["path": path])
   }
 

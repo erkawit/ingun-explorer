@@ -23,13 +23,19 @@ Switch-Default on
 Start-Process 'C:\Demo'; Start-Sleep 10
 if ((Running) -ne 1) { Fail "A folder opened $(Running) windows" }
 Shot '8-default-folder'
+if (-not [Ui]::Maximized()) { Fail 'The folder does not fill the screen' }
+[Ui]::Restore(); Start-Sleep 1
+if ([Ui]::Maximized()) { Fail 'The window cannot be made smaller' }
+Shot '8-default-smaller'
 Start-Process 'C:\'; Start-Sleep 4
 if ((Running) -ne 1) { Fail "A drive opened $(Running) windows" }
 Shot '8-default-drive'
+if (-not [Ui]::Maximized()) { Fail 'The drive does not fill the screen' }
 Get-Process IngUnExplorer | Stop-Process; Start-Sleep 1
 [Ui]::Press(0x5B, 0x45); Start-Sleep 10; Shot '8-default-win-e'
 "Win+E started $(Running) window(s); in front: $([Ui]::Front())"
 if ((Running) -ne 1) { Fail 'Win+E did not open the app' }
+if (-not [Ui]::Maximized()) { Fail 'Win+E does not fill the screen' }
 Get-Process IngUnExplorer | Stop-Process
 
 # The uninstaller also has to give the file dialogs back.

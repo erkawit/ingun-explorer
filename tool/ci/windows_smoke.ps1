@@ -15,6 +15,7 @@ if ($p.HasExited) { throw "The app closed with code $($p.ExitCode)" }
 (New-Object -ComObject WScript.Shell).AppActivate($p.Id) | Out-Null
 Shot '1-folder'
 "In front: $([Ui]::Front())"
+if (-not [Ui]::Maximized()) { throw 'The window does not fill the screen' }
 function CopyCover { Keys 'cover' 1; Keys '^c' 1; [Windows.Forms.Clipboard]::GetFileDropList() }
 "Focus is on: $([Ui]::Focus())"
 $files = CopyCover
@@ -35,9 +36,9 @@ if (Test-Path 'C:\Demo\cover (2).jpg') { Shot 'error'; throw 'Undo left the copy
 Keys '^f'; Keys 'cover' 4; Shot '3-search'; Keys '{ESC}'
 foreach ($e in 'pdf', 'docx', 'xlsx', 'pptx') { Keys $e 1; Keys ' ' 4; Shot "5-$e"; Keys '{ESC}' 1 }
 # The menu of cover.jpg: its first line opens the file, the second asks which program.
-[Ui]::RightClick(320, 272); Shot '6-open-menu'
-[Ui]::Click(416, 111); Start-Sleep 4; Shot '6-open-chooser'; Keys '{ESC}'
-[Ui]::RightClick(320, 272); [Ui]::Click(416, 77); Start-Sleep 8; Shot '6-open-usual'
+[Ui]::RightClick(320, 254); Shot '6-open-menu'
+[Ui]::Click(416, 129); Start-Sleep 4; Shot '6-open-chooser'; Keys '{ESC}'
+[Ui]::RightClick(320, 254); [Ui]::Click(416, 95); Start-Sleep 8; Shot '6-open-usual'
 "Opened cover.jpg, now in front: $([Ui]::Front())"
 if ([Ui]::Front() -notmatch 'cover') { throw 'The first line of the menu did not open the picture' }
 [Ui]::CloseFront(); Start-Sleep 2
@@ -60,11 +61,11 @@ if (-not $log -or (Get-Content $log.FullName -Raw) -notmatch 'zz-old') { throw '
 # The buttons under the preview: "Compress", then "Other apps".
 # The share window says "Try that again" on this server for every program but File
 # Explorer, a bare test window included, so its list of apps has to be seen on a PC.
-[Ui]::Click(320, 272); [Ui]::Click(953, 655); Start-Sleep 3
+[Ui]::Click(320, 254); [Ui]::Click(971, 673); Start-Sleep 3
 if (-not (Test-Path 'C:\Demo\cover.zip')) { Shot 'error'; throw 'Compress made no archive' }
 Expand-Archive C:\Demo\cover.zip C:\Unpacked
 if ((Get-FileHash C:\Unpacked\cover.jpg).Hash -ne (Get-FileHash C:\Demo\cover.jpg).Hash) { throw 'The archive holds something else' }
-[Ui]::Click(805, 655); Start-Sleep 5; Shot '3-share-window'
+[Ui]::Click(820, 673); Start-Sleep 5; Shot '3-share-window'
 "After Other apps, in front: $([Ui]::Front())"
 Keys '{ESC}'; Remove-Item C:\Demo\cover.zip
 $m = Get-Process -Id $p.Id

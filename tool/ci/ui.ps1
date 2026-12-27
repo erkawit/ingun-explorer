@@ -33,6 +33,10 @@ public static class Ui {
   public static void CloseFront() { PostMessage(GetForegroundWindow(), 0x10, IntPtr.Zero, IntPtr.Zero); }
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   public static uint FrontProcess() { uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; }
+  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
+  public static bool Maximized() { return IsZoomed(GetForegroundWindow()); }
+  public static void Restore() { ShowWindow(GetForegroundWindow(), 9); }
   public static string Front() { var s = new StringBuilder(200); GetWindowText(GetForegroundWindow(), s, 200); return s.ToString(); }
 }
 '@
