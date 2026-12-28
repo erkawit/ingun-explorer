@@ -65,6 +65,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   flutter::DartProject project(L"data");
 
+  const bool setup = std::find(command_line_arguments.begin(), command_line_arguments.end(), "--setup") != command_line_arguments.end();
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
@@ -83,7 +84,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       size.height = std::min(size.height, h - 20);
     }
   }
-  if (!window.Create(L"IngUn Explorer", origin, size)) {
+  // Fills the screen from its first picture on; the size above is for when it is
+  // made smaller. The window for other programs has to find its screen first.
+  if (!window.Create(L"IngUn Explorer", origin, size, !setup && !pick)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

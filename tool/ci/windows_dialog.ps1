@@ -43,6 +43,7 @@ function Client($name, $line, $want, [scriptblock]$use, $also = '') {
   if (-not (Wait-For { Shown } 40)) { Bad "${name}: no window of ours; in front: $([Ui]::Front())"; Keys '{ESC}' 1; return }
   $ms = $t.ElapsedMilliseconds
   Start-Sleep 2; Shot "dialog-$name"
+  if (-not [Ui]::Maximized()) { Bad "${name}: does not fill the screen" }
   "${name}: in front '$([Ui]::Front())', after $ms ms from the program's start"
   & $use
   if ($want -and -not (Wait-For { Test-Path $out } 15)) { Bad "${name}: no answer"; return }

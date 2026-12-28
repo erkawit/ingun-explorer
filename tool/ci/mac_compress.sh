@@ -32,15 +32,15 @@ send() {
   for i in $(seq 12); do key 125; done
   shot "$2-menu"; key 36; sleep 2; shot "$2-choices"; key 125; key 36; sleep 10; shot "$2"
 }
-send 218 missing
+send 198 missing
 ! pgrep -f "IngUn Compress.app" || fail "Something started without IngUn Compress"
 key 53
 tar xf other.tar -C /Applications
 $REG -f "/Applications/IngUn Compress.app"
-send 218 compress
+send 198 compress
 pgrep -f "/Applications/IngUn Compress.app" || fail "IngUn Compress did not open for a file"
 pkill -f "/Applications/IngUn Compress.app"; sleep 2
-send 250 extract
+send 230 extract
 pgrep -f "/Applications/IngUn Compress.app" || fail "IngUn Compress did not open for an archive"
 kill $P
 ! grep -E "Unhandled Exception|EXCEPTION CAUGHT|Fatal" shots/log.txt

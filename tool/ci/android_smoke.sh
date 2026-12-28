@@ -29,7 +29,9 @@ updates() {
   adb root; sleep 3; adb wait-for-device
   adb shell am force-stop $P
   adb shell "D=/data/data/$P/files; mkdir -p \$D/updates; echo '$1' > \$D/updates/state.json; chown -R \$(stat -c %u:%g \$D) \$D/updates; restorecon -R \$D"
-  adb unroot; sleep 3; adb wait-for-device
+  # The connection can still drop once after the restart as root.
+  adb unroot || { sleep 3; adb wait-for-device; adb unroot; }
+  sleep 3; adb wait-for-device
 }
 updates '{"auto":false,"source":"off"}'
 adb shell am start -W -n $P/.MainActivity; shot 2-home 8

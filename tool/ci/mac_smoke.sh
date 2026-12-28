@@ -38,11 +38,24 @@ sleep 12
 kill -0 $P || fail "The app closed"
 osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '$P') to true'; sleep 1
 shot 1-folder
+# The window has to fill the screen between the menu bar and the Dock.
+cat > filled.swift <<'S'
+import AppKit
+let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+let own = all.first { $0[kCGWindowOwnerPID as String] as? Int == Int(CommandLine.arguments[1]) && $0[kCGWindowLayer as String] as? Int == 0 }
+let b = own.flatMap { CGRect(dictionaryRepresentation: $0[kCGWindowBounds as String] as! CFDictionary) } ?? .zero
+let s = NSScreen.main!, v = s.visibleFrame
+let want = CGRect(x: v.minX, y: s.frame.maxY - v.maxY, width: v.width, height: v.height)
+print(b, want)
+exit(zip([b.minX, b.minY, b.width, b.height], [want.minX, want.minY, want.width, want.height]).allSatisfy { abs($0 - $1) < 2 } ? 0 : 1)
+S
+swiftc filled.swift -o filled
+./filled $P || fail "The window does not fill the screen"
 # The system asks about the runner itself in the middle of the screen, so the
 # click goes beside that and the pictures show only the app's window.
 own() { screencapture -x -o -l "$(./mouse window $P)" "shots/$1.png"; }
 # The menu of a file: its second line asks which program.
-./mouse right 300 314; sleep 3; own 7-open-menu
+./mouse right 300 294; sleep 3; own 7-open-menu
 keys 'key code 125'; keys 'key code 125'; keys 'keystroke return' 4; own 7-open-chooser
 keys 'key code 53'
 keys 'keystroke "cover"'
@@ -100,6 +113,12 @@ RunLoop.main.run(until: Date().addingTimeInterval(3))
 S
 swift reveal.swift "$D/notes.md"; sleep 8; shot 8-default-reveal; front
 pgrep -f "$BIN" || fail "Show in Finder did not come to the app"
+R=$(pgrep -f "$BIN" | head -1)
+./filled $R || fail "The folder does not fill the screen"
+osascript -e 'tell application "System Events" to tell (first process whose unix id is '$R') to set size of window 1 to {600, 500}'; sleep 1
+! ./filled $R || fail "The window cannot be made smaller"
+swift reveal.swift "$D/cover.png"; sleep 4; shot 8-default-again
+./filled $R || fail "The second folder does not fill the screen"
 pkill -f "$BIN"; sleep 2
 "$BIN" --default-off || fail "Could not give folders back to Finder"
 ! defaults read -g NSFileViewer 2>/dev/null
@@ -119,10 +138,10 @@ sleep 10; own 9-drives
 osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '$P') to true'; sleep 1
 # The button beside it, while a program has a file on it open and after that.
 tail -f /Volumes/STICK/hi.txt > /dev/null & T=$!
-./mouse left 224 637; sleep 6; own 9-eject-busy
+./mouse left 204 617; sleep 6; own 9-eject-busy
 [ -d /Volumes/STICK ] || fail "Ejected a drive in use"
 kill $T; sleep 6
-./mouse left 224 637; sleep 6; own 9-ejected
+./mouse left 204 617; sleep 6; own 9-ejected
 [ ! -d /Volumes/STICK ] || fail "The button did not eject the drive"
 kill -0 $P || fail "The app closed"
 kill $P

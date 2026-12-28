@@ -24,7 +24,7 @@ function Asked($name) {
   if (-not $c) { Fail "The editor was not started with $name" }
   "Started with: $c"
 }
-Front; [Ui]::RightClick(320, 176); Shot '1-file-menu'
+Front; [Ui]::RightClick(320, 158); Shot '1-file-menu'
 Keys '{DOWN}' 0; Keys '{ENTER}' 15; Shot '2-opened'; Asked 'a b.txt'
 # An empty part of the folder: the third line, after paste and new folder, creates a file; Python is the eighth kind.
 Front; [Ui]::RightClick(500, 500); Shot '3-folder-menu'
