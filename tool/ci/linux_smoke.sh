@@ -61,6 +61,11 @@ start "$D"; typed notes; keys Return 3
 [ "$(cat "$HOME/opened")" = "$D/notes.md" ] || fail "The program for the type did not get the file"
 xdotool mousemove 750 330 click 3; sleep 2; shot 5-menu; keys Escape
 stop
+# Switched on in the settings, IngUn Text Editor comes first for text.
+printf '#!/bin/sh\necho "editor $*" > "%s/opened"\n' "$HOME" > "$HOME/ingun-text-editor"; chmod +x "$HOME/ingun-text-editor"
+python3 -c 'import json, sys; j = json.load(open(sys.argv[1])); j["textEditor"] = True; json.dump(j, open(sys.argv[1], "w"))' "$(find "$HOME" -name ingun.json | head -1)"
+PATH=$HOME:$PATH start "$D"; typed notes; keys Return 3; stop
+[ "$(cat "$HOME/opened")" = "editor $D/notes.md" ] || fail "IngUn Text Editor did not get the file"
 
 # ---- a file dragged from one window to another, as between two programs
 mkdir -p "$HOME/A" "$HOME/B" "$HOME/other"; echo hi > "$HOME/A/alpha.txt"
@@ -79,8 +84,8 @@ folders() { gio mime inode/directory | sed -n "1s/.*: //p"; }
 "$APP" --default-on || fail "Could not become the default"
 [ "$(folders)" = com.ingun.explorer.desktop ] || fail "Folders still open elsewhere"
 show; sleep 8; shot 7-reveal
-pgrep -f ingun-explorer > /dev/null || fail "Show in folder did not come to the app"
-pkill -f "[/]ingun-explorer( |$)" || pkill -x ingun-explorer || true; sleep 1
+pgrep -x ingun-explorer > /dev/null || fail "Show in folder did not come to the app"
+pkill -x ingun-explorer; sleep 1
 "$APP" --default-off || fail "Could not give folders back"
 [ "$(folders)" = others.desktop ] || fail "Folders did not go back to the program from before"
 ! show || fail "The app still answers Show in folder"

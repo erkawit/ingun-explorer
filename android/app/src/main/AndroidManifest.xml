@@ -53,10 +53,9 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- Opens folders other apps ask for. Off until the settings switch it on. -->
+        <!-- Opens folders and the downloads other apps ask for. The settings can switch it off. -->
         <activity
             android:name=".OpenFolder"
-            android:enabled="false"
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
@@ -70,6 +69,11 @@
                 <data android:mimeType="vnd.android.document/root"/>
                 <data android:mimeType="resource/folder"/>
                 <data android:mimeType="inode/directory"/>
+            </intent-filter>
+            <!-- "All files" and the like in browsers. It names no folder. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_DOWNLOADS"/>
+                <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
         </activity>
         <service
@@ -94,6 +98,7 @@
         <package android:name="org.telegram.messenger.web"/>
         <package android:name="org.thunderdog.challegram"/>
         <package android:name="com.ingun.compress"/>
+        <package android:name="com.ingunsofttech.texteditor"/>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

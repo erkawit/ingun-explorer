@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/apps.dart';
+import '../core/editor.dart';
 import '../core/native.dart';
 import '../core/natural.dart';
 import '../core/share/handoff.dart';
@@ -19,6 +20,7 @@ import 'burn.dart';
 import 'compress.dart';
 import 'delete.dart';
 import 'dialogs.dart';
+import 'editor.dart';
 import 'nearby.dart';
 import 'open_with.dart';
 import 'pin_text.dart';
@@ -44,11 +46,19 @@ Future<void> openEntry(BuildContext context, Pane pane, Entry e, {String? using}
     if (e.size > 200 * 1024 * 1024) return quickLook(context, pane);
     final dir = await Directory.systemTemp.createTemp('ingun');
     final r = await app.transfer([e], pane.conn, null, dir.path, move: false, record: false);
-    if (r.pairs.isNotEmpty && !await app.openFile(r.pairs.first.$2, using)) app.say(tr('cannotOpen'));
+    if (r.pairs.isEmpty) return;
+    if (!await app.openFile(r.pairs.first.$2, using)) {
+      if (context.mounted) await _cannotOpen(context, using);
+    } else if (using == editorId || using == null && app.editorFirst(e)) {
+      app.say(tx('copy'));
+    }
     return;
   }
-  if (!await app.openFile(e.path, using)) app.say(tr('cannotOpen'));
+  if (!await app.openFile(e.path, using) && context.mounted) await _cannotOpen(context, using);
 }
+
+Future<void> _cannotOpen(BuildContext context, String? using) async =>
+    using == editorId ? await showMissingEditor(context) : app.say(tr('cannotOpen'));
 
 Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
   if (pane.picking != null) return showPickMenu(context, pane, at);
@@ -86,10 +96,13 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
           entry(
               UsualApp(
                   entry: one,
+                  remote: pane.conn != null,
                   builder: (a) => a == null
                       ? row(tr('open'), Icon(Icons.open_in_new, size: 18, color: faint), 'Enter')
                       : row(to('openWith', [a.name]), AppIcon(app: a, size: 18), 'Enter')),
               () => openEntry(context, pane, one)),
+          if (app.editor && editorOffers(one) && !app.editorFirst(one))
+            item(to('openWith', [editorName]), Icons.edit_note, () => openEntry(context, pane, one, using: editorId)),
           item(to('openOther'), Icons.apps, () => chooseApp(context, pane, one)),
         ] else
           item(tr('open'), Icons.open_in_new, () => openEntry(context, pane, one), keys: 'Enter'),
@@ -134,6 +147,13 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
             keys: bin ? 'Shift+Del' : 'Del', color: Theme.of(context).colorScheme.error),
       ] else if (!pane.isHome) ...[
         item(tr('newFolder'), Icons.create_new_folder_outlined, () => newFolderIn(context, pane), keys: 'Ctrl+Shift+N'),
+        if (canCreateFile(pane))
+          entry(
+              Row(children: [
+                Expanded(child: row(tx('create'), Icon(Icons.note_add_outlined, size: 18, color: faint), null)),
+                Icon(Icons.chevron_right, size: 18, color: faint),
+              ]),
+              () => showNewFileMenu(context, pane, at)),
         item(tr('selectAll'), Icons.select_all, pane.selectAll, keys: 'Ctrl+A'),
         item(tr('refresh'), Icons.refresh, pane.refresh, keys: 'Ctrl+R'),
         if (app.canPin(pane.conn)) pinItem(pane.path),

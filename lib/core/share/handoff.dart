@@ -2,6 +2,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
@@ -121,6 +122,45 @@ class Handoff {
 
   static String? _flatpak(String id) =>
       [p.join(Linux.dataHome, 'flatpak'), '/var/lib/flatpak'].map((d) => p.join(d, 'exports', 'bin', id)).where((f) => File(f).existsSync()).firstOrNull;
+
+  /// Whether IngUn Text Editor is asked through the system half. Windows and
+  /// Linux need none for it; tests that stand in for that half say yes.
+  static bool editorByChannel = !Platform.isWindows && !Linux.on;
+
+  /// Its installer puts it in the right-click menu of every file (Windows), its
+  /// packages among the system's commands (Linux).
+  static String? _editorProgram() {
+    if (Linux.on) return Linux.which('ingun-text-editor');
+    final exe = _programBehind(r'Software\Classes\*\shell\IngUnTextEditor\command');
+    return exe != null && File(exe).existsSync() ? exe : null;
+  }
+
+  static Future<bool> hasEditor() async => editorByChannel
+      ? await _call<bool>('hasApp', {'app': 'editor'}) ?? false
+      : _editorProgram() != null || Linux.on && await Native.appFor('', _editorEntry) != null;
+
+  /// How the menu of a Linux desktop knows it, such as an AppImage put there.
+  static const _editorEntry = 'ingun-text-editor.desktop';
+
+  /// Opens a file of this device in IngUn Text Editor; false if that is not installed.
+  static Future<bool> edit(String path) async {
+    if (editorByChannel) {
+      try {
+        return await _call<bool>('editFile', {'path': path}) ?? false;
+      } on PlatformException catch (e) {
+        debugPrint('editor: ${e.message}');
+        return false;
+      }
+    }
+    final exe = _editorProgram();
+    if (exe == null) return Linux.on && await Native.openIn(path, _editorEntry);
+    try {
+      await Process.start(exe, [path], mode: ProcessStartMode.detached, workingDirectory: Linux.on ? null : p.dirname(exe));
+      return true;
+    } on ProcessException {
+      return false;
+    }
+  }
 
   static Future<Handed> _windows(ShareApp app, List<String> paths) async {
     final exe = windowsApp(app);

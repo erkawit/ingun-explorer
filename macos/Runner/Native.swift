@@ -99,6 +99,8 @@ final class Native: NSObject, NSDraggingSource {
     case "deviceName": result(Host.current().localizedName ?? ProcessInfo.processInfo.hostName)
     case "thumb": thumbnail(path, a["size"] as? Int ?? 256, result)
     case "openApp": result(Share.open(a["app"] as? String ?? "", a["paths"] as? [String] ?? []))
+    case "hasApp": result(Share.has(a["app"] as? String ?? ""))
+    case "editFile": result(Share.open("editor", [path]))
     case "shareSheet": result(Share.sheet(paths, in: view))
     case "mailTo":
       result(Share.mail(paths, to: a["to"] as? [String] ?? [], subject: a["subject"] as? String ?? "", text: a["text"] as? String ?? ""))

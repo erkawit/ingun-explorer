@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/apps.dart';
+import '../core/editor.dart';
 import '../core/native.dart';
+import '../core/share/handoff.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
@@ -19,7 +21,7 @@ class AppIcon extends StatelessWidget {
   final double size;
   @override
   Widget build(BuildContext context) {
-    final none = Icon(Icons.apps, size: size, color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final none = Icon(app.id == editorId ? Icons.edit_note : Icons.apps, size: size, color: Theme.of(context).colorScheme.onSurfaceVariant);
     return app.icon == null
         ? none
         : Image.memory(app.icon!, width: size, height: size, filterQuality: FilterQuality.medium, gaplessPlayback: true, errorBuilder: (_, _, _) => none);
@@ -29,8 +31,9 @@ class AppIcon extends StatelessWidget {
 /// Finds the program that opens [entry]. The menu shows at once and the name
 /// follows, because the system can take a moment to answer.
 class UsualApp extends StatefulWidget {
-  const UsualApp({super.key, required this.entry, required this.builder});
+  const UsualApp({super.key, required this.entry, required this.builder, this.remote = false});
   final Entry entry;
+  final bool remote;
   final Widget Function(AppInfo? app) builder;
   @override
   State<UsualApp> createState() => _UsualAppState();
@@ -41,7 +44,8 @@ class _UsualAppState extends State<UsualApp> {
   static final _known = <String, AppInfo?>{};
   late final String _own = app.openers[widget.entry.ext] ?? '';
   late final String _key = '${widget.entry.ext}|$_own';
-  late AppInfo? _app = _known[_key];
+  late AppInfo? _app = app.editorFirst(widget.entry) ? _editor : _known[_key];
+  static const _editor = AppInfo(editorId, editorName);
 
   @override
   void initState() {
@@ -50,6 +54,8 @@ class _UsualAppState extends State<UsualApp> {
   }
 
   Future<void> _ask() async {
+    // A file on a server can only be judged by its name.
+    if (app.editorFirst(widget.entry) && (widget.remote || await looksLikeText(widget.entry.path)) && await Handoff.hasEditor()) return;
     var a = await Native.appFor(widget.entry.path, _own);
     // Removed since it was chosen.
     if (a == null && _own.isNotEmpty) a = await Native.appFor(widget.entry.path);
@@ -67,7 +73,8 @@ Future<void> chooseApp(BuildContext context, Pane pane, Entry e) async {
   final r = await showDialog<(String, bool)>(context: context, builder: (_) => AppChooser(entry: e));
   if (r == null) return;
   final (id, always) = r;
-  if (always) app.change(() => id.isEmpty ? app.openers.remove(e.ext) : app.openers[e.ext] = id);
+  // The system's choice needs no note, unless IngUn Text Editor would step in.
+  if (always) app.change(() => id.isEmpty && !(app.editor && editorOpens(e)) ? app.openers.remove(e.ext) : app.openers[e.ext] = id);
   if (context.mounted) await openEntry(context, pane, e, using: id);
 }
 
