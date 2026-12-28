@@ -62,6 +62,7 @@ object OpenWith {
 
     fun open(a: Activity, path: String, id: String): Boolean {
         val own = ComponentName.unflattenFromString(id) ?: return false
+        if (Share.isEditor(own.packageName)) return Share.edit(a, path)
         return try {
             a.startActivity(view(a, path).setComponent(own))
             true

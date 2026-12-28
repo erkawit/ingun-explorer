@@ -4,22 +4,25 @@ import '../core/unpack.dart';
 import '../core/vfs.dart';
 import '../state.dart';
 
+/// The blue of the logo's folder, and the navy of its outline.
+const brandBlue = Color(0xFF0052F5), brandNavy = Color(0xFF071045);
+
 ThemeData buildTheme(Brightness b) {
   // Anuphan has no Cyrillic, and Russian in two styles would look broken.
   final russian = app.lang == 'ru';
   final dark = b == Brightness.dark;
-  final accent = dark ? const Color(0xFF5EEAD4) : const Color(0xFF0F766E);
-  final cs = ColorScheme.fromSeed(seedColor: const Color(0xFF0F766E), brightness: b).copyWith(
+  final accent = dark ? const Color(0xFF7FB0FF) : brandBlue;
+  final cs = ColorScheme.fromSeed(seedColor: brandBlue, brightness: b).copyWith(
     primary: accent,
-    onPrimary: dark ? const Color(0xFF042F2B) : Colors.white,
-    surface: dark ? const Color(0xFF151A19) : Colors.white,
-    surfaceContainerLow: dark ? const Color(0xFF0F1312) : const Color(0xFFF3F6F5),
-    surfaceContainer: dark ? const Color(0xFF1B2120) : const Color(0xFFF3F6F5),
-    surfaceContainerHigh: dark ? const Color(0xFF222928) : Colors.white,
-    surfaceContainerHighest: dark ? const Color(0xFF2B3332) : const Color(0xFFE7ECEB),
-    onSurface: dark ? const Color(0xFFE6ECEA) : const Color(0xFF17201E),
-    onSurfaceVariant: dark ? const Color(0xFFA0ACA9) : const Color(0xFF566360),
-    outlineVariant: dark ? const Color(0xFF29312F) : const Color(0xFFDDE4E2),
+    onPrimary: dark ? brandNavy : Colors.white,
+    surface: dark ? const Color(0xFF101A3C) : Colors.white,
+    surfaceContainerLow: dark ? const Color(0xFF0A1130) : const Color(0xFFF1F5FE),
+    surfaceContainer: dark ? const Color(0xFF141F47) : const Color(0xFFF1F5FE),
+    surfaceContainerHigh: dark ? const Color(0xFF182452) : Colors.white,
+    surfaceContainerHighest: dark ? const Color(0xFF223066) : const Color(0xFFE0E9FA),
+    onSurface: dark ? const Color(0xFFEEF3FF) : brandNavy,
+    onSurfaceVariant: dark ? const Color(0xFFB3BFE6) : const Color(0xFF46507C),
+    outlineVariant: dark ? const Color(0xFF26336E) : const Color(0xFFD3E1F5),
   );
   return ThemeData(
     colorScheme: cs,
