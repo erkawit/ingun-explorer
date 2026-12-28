@@ -194,6 +194,8 @@ class MainActivity : FlutterActivity() {
                 }
                 "thumb" -> background(result) { thumb(call.argument<String>("path")!!, call.argument<Int>("size")!!) }
                 "shareTo" -> result.success(Share.to(this, call.argument<String>("app")!!, call.argument<List<String>>("paths")!!))
+                "hasApp" -> result.success(Share.has(this, call.argument<String>("app")!!))
+                "editFile" -> result.success(Share.edit(this, call.argument<String>("path")!!))
                 "shareSheet" -> result.success(Share.sheet(this, call.argument<List<String>>("paths")!!))
                 "mailTo" -> result.success(
                     Share.mail(this, call.argument<List<String>>("paths")!!, call.argument<List<String>>("to")!!, call.argument<String>("subject")!!, call.argument<String>("text")!!),
@@ -329,7 +331,7 @@ class MainActivity : FlutterActivity() {
             textSize = 15 * d
             color = Color.WHITE
         }
-        private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xEE0F766E.toInt() }
+        private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xEE0052F5.toInt() }
         private val w = (paint.measureText(text) + 28 * d).toInt()
         private val h = (40 * d).toInt()
 

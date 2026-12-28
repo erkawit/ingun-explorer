@@ -19,6 +19,7 @@ import '../state.dart';
 import 'delete.dart';
 import 'delete_text.dart';
 import 'dialogs.dart';
+import 'editor.dart';
 import 'search_text.dart';
 import 'share.dart';
 import 'share_text.dart';
@@ -103,6 +104,7 @@ Future<void> showSettings(BuildContext context) => _panel(
                 write: Native.setDefault),
             if (Platform.isWindows)
               _SystemSwitch(title: tk('setting'), hint: tk('settingHint'), failed: tk('settingFailed'), read: Native.isDialog, write: Native.setDialog),
+            SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tx('setting')), subtitle: Text(tx('settingHint')), value: app.editor, onChanged: (v) => setEditor(context, v)),
             SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tf('servers')), subtitle: Text(tf('serversInfo')), value: app.searchServers, onChanged: app.setSearchServers),
             ListTile(
               contentPadding: EdgeInsets.zero,
