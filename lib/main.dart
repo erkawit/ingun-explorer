@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/linux/desktop.dart';
+import 'core/linux/system.dart';
 import 'core/native.dart';
 import 'pick/page.dart';
 import 'setup/setup_page.dart';
@@ -19,16 +21,22 @@ Future<void> main(List<String> args) async {
   Native.init();
   if (args.contains('--setup') || (Platform.isMacOS && await Native.isSetup())) return runSetup(args);
   if (Platform.isWindows && args.firstOrNull == '--pick') return runPick();
-  if (Platform.isMacOS && args.length == 1 && args.first.startsWith('--default-')) {
+  if ((Platform.isMacOS || Linux.on) && args.length == 1 && args.first.startsWith('--default-')) {
     // For scripts; Windows answers these before the app starts.
     exit(await Native.setDefault(args.first == '--default-on') ? 0 : 1);
   }
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(['smb_connect'], await rootBundle.loadString('third_party/smb_connect/LICENSE'));
     yield LicenseEntryWithLineBreaks(['oui-data'], await rootBundle.loadString('assets/makers.LICENSE'));
-    if (Platform.isAndroid) yield LicenseEntryWithLineBreaks(['7-Zip'], await rootBundle.loadString('assets/7zip.LICENSE'));
+    if (Platform.isAndroid || Platform.isLinux) yield LicenseEntryWithLineBreaks(['7-Zip'], await rootBundle.loadString('assets/7zip.LICENSE'));
     yield LicenseEntryWithLineBreaks(['Anuphan'], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
+  if (Linux.on) {
+    // Another program's "Show in folder" started the app; what to show follows.
+    final first = args.firstOrNull == '--show-items' ? LinuxDesktop.asked.stream.first : null;
+    await LinuxDesktop.listen();
+    if (first != null) args = await first.timeout(const Duration(seconds: 5), onTimeout: () => const []);
+  }
   await AppState.load();
   if (args.isNotEmpty) app.openPath(args.first == '--home' ? '' : args.first);
   app.refreshVisible();

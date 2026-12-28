@@ -1,0 +1,27 @@
+#!/bin/sh
+# Installs a new version that the app downloaded: install-update FILE SHA256
+# The app runs this through pkexec, which asks for an administrator's password.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+kind=$(cat "$(dirname "$(readlink -f "$0")")/package")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+# From here on nobody else can change it. apt reads it as another user.
+chmod 755 "$work"
+file=$work/ingun-explorer.$kind
+cp -- "$1" "$file"
+chmod 644 "$file"
+echo "$2  $file" | sha256sum -c --quiet
+case $kind in
+  deb)
+    [ "$(dpkg-deb -f "$file" Package)" = ingun-explorer ]
+    if command -v apt-get > /dev/null; then DEBIAN_FRONTEND=noninteractive apt-get install -y "$file"; else dpkg -i "$file"; fi ;;
+  rpm)
+    [ "$(rpm -qp --qf '%{NAME}' "$file")" = ingun-explorer ]
+    # The packages are not signed; the checksum above stands in for that.
+    if command -v dnf > /dev/null; then dnf install -y --nogpgcheck "$file"
+    elif command -v zypper > /dev/null; then zypper --non-interactive --no-gpg-checks install --allow-unsigned-rpm "$file"
+    else rpm -U "$file"; fi ;;
+  *) exit 1 ;;
+esac

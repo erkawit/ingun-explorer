@@ -5,6 +5,7 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../linux/system.dart';
 import '../native.dart';
 import '../vfs.dart';
 
@@ -72,6 +73,7 @@ class Handoff {
     await Native.setClipboardFiles(paths, false);
     if (Platform.isMacOS) return await _call<bool>('openApp', {'app': app.name}) ?? false ? Handed.paste : Handed.missing;
     if (Platform.isWindows) return _windows(app, paths);
+    if (Linux.on) return _linux(app, paths);
     return Handed.missing;
   }
 
@@ -95,8 +97,30 @@ class Handoff {
         // Removed without its uninstaller, for example.
       }
     }
+    if (Linux.on) {
+      final exe = Linux.which('ingun-compress');
+      if (exe == null) return CompressAnswer.missing;
+      await Process.start(exe, [if (task == CompressTask.compress) '--compress', ...paths], mode: ProcessStartMode.detached);
+      ok = true;
+    }
     return ok ? CompressAnswer.ok : CompressAnswer.missing;
   }
+
+  /// Telegram as a package, from Flathub or from the Snap Store.
+  static Future<Handed> _linux(ShareApp app, List<String> paths) async {
+    if (app != ShareApp.telegram) return Handed.missing;
+    final direct = paths.length == 1 ? ['-sendpath', paths.first] : const <String>[];
+    for (final name in ['telegram-desktop', 'Telegram', 'telegram', 'org.telegram.desktop']) {
+      final exe = Linux.which(name) ?? (name.contains('.') ? _flatpak(name) : null);
+      if (exe == null) continue;
+      await Process.start(exe, direct, mode: ProcessStartMode.detached);
+      return direct.isEmpty ? Handed.paste : Handed.chooser;
+    }
+    return Handed.missing;
+  }
+
+  static String? _flatpak(String id) =>
+      [p.join(Linux.dataHome, 'flatpak'), '/var/lib/flatpak'].map((d) => p.join(d, 'exports', 'bin', id)).where((f) => File(f).existsSync()).firstOrNull;
 
   static Future<Handed> _windows(ShareApp app, List<String> paths) async {
     final exe = windowsApp(app);
@@ -163,7 +187,17 @@ class Handoff {
   /// Opens a new message, with the files attached, in the mail app that is already signed in.
   static Future<bool> mailApp(List<String> paths, {List<String> to = const [], String subject = '', String text = ''}) async =>
       // New Outlook has no other door for files than the share window.
-      Platform.isWindows ? system(paths) : await _call<bool>('mailTo', {'paths': paths, 'to': to, 'subject': subject, 'text': text}) ?? false;
+      Linux.on ? _linuxMail(paths, to, subject, text) : Platform.isWindows ? system(paths) : await _call<bool>('mailTo', {'paths': paths, 'to': to, 'subject': subject, 'text': text}) ?? false;
+
+  static Future<bool> _linuxMail(List<String> paths, List<String> to, String subject, String text) async {
+    if (Linux.which('xdg-email') == null) return false;
+    final r = await Process.run('xdg-email', [
+      '--utf8', if (subject.isNotEmpty) ...['--subject', subject], if (text.isNotEmpty) ...['--body', text], //
+      for (final f in paths) ...['--attach', f],
+      ...to,
+    ]);
+    return r.exitCode == 0;
+  }
 
   static Future<void> openUrl(String url) async {
     if (Platform.isWindows || Platform.isLinux) {

@@ -13,6 +13,7 @@ import 'package:path/path.dart' as p;
 import 'index/crew.dart';
 import 'index/names.dart';
 import 'index/query.dart';
+import 'linux/system.dart';
 import 'vfs.dart';
 
 export 'index/query.dart' show Kind;
@@ -419,6 +420,8 @@ class _Keeper {
     final top = {for (final f in start) f.$1};
     final busy = <Future<void>>{};
     final saved = Stopwatch()..start();
+    // Drives inside the home folder are read on their own, or are servers.
+    final mounts = Platform.isLinux && !x.isServer ? {for (final m in Mount.all()) m.path} : null;
     var ok = true, told = 0, rest = const Duration(seconds: 30);
     void take(Uint8List b, Map<int, String> paths) {
       final r = ListingReader(b), known = names.scanning ? null : names.childrenOf(paths.keys);
@@ -434,6 +437,7 @@ class _Keeper {
           if (!deep && !isNew) return;
           final to = path.endsWith(x.sep) ? '$path${names.name(row)}' : '$path${x.sep}${names.name(row)}';
           if (Platform.isMacOS && !x.isServer && _macPrivate.hasMatch('$to/')) return;
+          if (mounts != null && (mounts.contains(to) || _linuxPrivate.hasMatch('$to/'))) return;
           // Links on a server can lead in circles.
           if (x.isServer && to.length - to.replaceAll('/', '').length > 25) return;
           queue.add((row, to));
@@ -588,6 +592,9 @@ class _Keeper {
   /// Inside of apps, photo libraries and the Library folder: nobody searches
   /// there, and looking makes the Mac ask for permission after permission.
   static final _macPrivate = RegExp(r'^/Users/[^/]+/Library/|/\.Trash/|\.(app|photoslibrary|musiclibrary|tvlibrary|xcodeproj|framework|bundle)/');
+
+  /// What programs keep for themselves, and the bins.
+  static final _linuxPrivate = RegExp(r'^(/var)?/home/[^/]+/(\.cache|\.local/share/Trash|\.var/app/[^/]+/cache)/|/\.Trash-\d+/');
 
   // ---- answers
 

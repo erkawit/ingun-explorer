@@ -525,9 +525,7 @@ class AppState extends ChangeNotifier {
   /// The drives to search, and those among them that may be slow to answer.
   (List<String>, Set<String>) _searchDrives() {
     final here = [for (final v in volumes) if (!ejecting.contains(v.path)) v];
-    final roots = Platform.isLinux
-        ? [places['home'] ?? '/']
-        : Platform.isMacOS
+    final roots = Platform.isMacOS || Platform.isLinux
         // The system disk itself holds little a person looks for by name.
         ? [?places['home'], ?places['applications'], for (final v in here) if (v.path != '/') v.path]
         : [for (final v in here) if (v.total > 0 || v.network || Platform.isAndroid) v.path];

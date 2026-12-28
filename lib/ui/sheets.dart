@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide showSearch;
 import 'package:path/path.dart' as p;
 
+import '../core/linux/desktop.dart';
+import '../core/linux/system.dart';
 import '../core/local_fs.dart';
 import '../core/native.dart';
 import '../core/natural.dart';
@@ -97,10 +99,12 @@ Future<void> showSettings(BuildContext context) => _panel(
               SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('markForeign')), value: app.markForeign, onChanged: (v) => app.change(() => app.markForeign = v)),
             _SystemSwitch(
                 title: tr('defaultApp'),
-                hint: tr(Platform.isWindows ? 'defaultWindows' : Platform.isMacOS ? 'defaultMac' : 'defaultAndroid'),
+                hint: tr(Platform.isWindows ? 'defaultWindows' : Platform.isMacOS ? 'defaultMac' : Platform.isLinux ? 'defaultLinux' : 'defaultAndroid'),
                 failed: tr('defaultFailed'),
                 read: Native.isDefault,
                 write: Native.setDefault),
+            if (Linux.on)
+              _SystemSwitch(title: tr('menuLinux'), hint: tr('menuLinuxHint'), failed: tr('defaultFailed'), read: () async => LinuxDesktop.inMenu, write: LinuxDesktop.setInMenu),
             if (Platform.isWindows)
               _SystemSwitch(title: tk('setting'), hint: tk('settingHint'), failed: tk('settingFailed'), read: Native.isDialog, write: Native.setDialog),
             SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tf('servers')), subtitle: Text(tf('serversInfo')), value: app.searchServers, onChanged: app.setSearchServers),

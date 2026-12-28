@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.ingun.explorer</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <name>IngUn Explorer</name>
+  <developer id="com.ingun"><name>IngUn</name></developer>
+  <summary>File manager with two panes, fast search and transfers</summary>
+  <summary xml:lang="th">จัดการไฟล์แบบสองแผง ค้นหาเร็ว และโอนไฟล์ได้ทุกช่องทาง</summary>
+  <description>
+    <p>IngUn Explorer works with the files on this computer and on SMB, FTP and FTPS servers, and sends files directly to other devices nearby.</p>
+    <p xml:lang="th">IngUn Explorer จัดการไฟล์ในเครื่องนี้และในเซิร์ฟเวอร์ SMB, FTP และ FTPS และส่งไฟล์ตรงไปยังเครื่องใกล้เคียงได้</p>
+  </description>
+  <launchable type="desktop-id">com.ingun.explorer.desktop</launchable>
+  <url type="homepage">https://github.com/erkawit/ingun-explorer</url>
+  <content_rating type="oars-1.1"/>
+</component>
