@@ -14,7 +14,7 @@ import java.io.FileNotFoundException
 
 /**
  * Lends single files to other apps (open with, share, drag). It is not
- * exported: a reader needs a grant for exactly that file.
+ * exported: an app needs a grant for exactly that file, and another one to write to it.
  */
 class Files : ContentProvider() {
     companion object {
@@ -33,7 +33,7 @@ class Files : ContentProvider() {
     override fun getType(uri: Uri): String = mime(uri.path ?: "")
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
-        ParcelFileDescriptor.open(file(uri), ParcelFileDescriptor.MODE_READ_ONLY)
+        ParcelFileDescriptor.open(file(uri), ParcelFileDescriptor.parseMode(mode))
 
     override fun query(uri: Uri, projection: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor {
         val f = file(uri)

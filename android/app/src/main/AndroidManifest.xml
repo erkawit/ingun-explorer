@@ -98,6 +98,7 @@
         <package android:name="org.telegram.messenger.web"/>
         <package android:name="org.thunderdog.challegram"/>
         <package android:name="com.ingun.compress"/>
+        <package android:name="com.ingunsofttech.texteditor"/>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

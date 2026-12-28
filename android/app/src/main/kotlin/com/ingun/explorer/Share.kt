@@ -13,6 +13,7 @@ object Share {
         "line" to listOf("jp.naver.line.android"),
         "telegram" to listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram"),
         "compress" to listOf("com.ingun.compress"),
+        "editor" to listOf("com.ingunsofttech.texteditor"),
     )
 
     private fun files(a: Activity, paths: List<String>): Intent {
@@ -41,6 +42,19 @@ object Share {
         if (names.any { start(a, i.setPackage(it)) }) return "ok"
         val there = names.any { a.packageManager.getLaunchIntentForPackage(it) != null }
         return if (there && paths.size > 1) "single" else "missing"
+    }
+
+    fun has(a: Activity, app: String) = apps[app]!!.any { a.packageManager.getLaunchIntentForPackage(it) != null }
+
+    fun isEditor(packageName: String) = packageName in apps["editor"]!!
+
+    /** Unlike the others, the editor may write to the file, also after it was closed in between. */
+    fun edit(a: Activity, path: String): Boolean {
+        // Always as text: Android takes .ts for a video, which the editor would not be offered.
+        val i = Intent(Intent.ACTION_EDIT).setDataAndType(Files.uri(a, path), "text/plain").addFlags(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+        )
+        return apps["editor"]!!.any { start(a, i.setPackage(it)) }
     }
 
     fun sheet(a: Activity, paths: List<String>) = start(a, Intent.createChooser(files(a, paths), null))

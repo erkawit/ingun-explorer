@@ -6,7 +6,12 @@ enum Share {
     "line": ["jp.naver.line.mac"],
     "telegram": ["ru.keepcoder.Telegram", "com.tdesktop.Telegram", "org.telegram.desktop"],
     "compress": ["com.ingun.compress"],
+    "editor": ["com.ingunsofttech.texteditor"],
   ]
+
+  static func has(_ app: String) -> Bool {
+    (apps[app] ?? []).contains { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
+  }
 
   /// Opens the app, with files if there are any.
   static func open(_ app: String, _ paths: [String] = []) -> Bool {

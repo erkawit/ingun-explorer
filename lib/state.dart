@@ -9,12 +9,14 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'core/burn.dart';
+import 'core/editor.dart';
 import 'core/local_fs.dart';
 import 'core/native.dart';
 import 'core/natural.dart';
 import 'core/peer.dart';
 import 'core/rename.dart';
 import 'core/search.dart';
+import 'core/share/handoff.dart';
 import 'core/transfer.dart';
 import 'core/trash.dart';
 import 'core/unpack.dart';
@@ -23,6 +25,7 @@ import 'cloudshare.dart';
 import 'core/lan_names.dart';
 import 'pick/request.dart';
 import 'updates.dart';
+import 'ui/editor_text.dart';
 import 'ui/update_text.dart';
 import 'i18n.dart';
 
@@ -422,13 +425,24 @@ class AppState extends ChangeNotifier {
   String shareCode = '';
   bool shareReadOnly = true;
 
+  /// Text opens in IngUn Text Editor, and the menus create files with it.
+  bool editor = false;
+
+  /// Whether [e] opens there by itself, unless it turns out not to be text.
+  bool editorFirst(Entry e) => editor && editorOpens(e) && !openers.containsKey(e.ext);
+
   /// Programs chosen here by file extension; the rest open as the system does.
+  /// An empty one is the system's choice where IngUn Text Editor would open it.
   final openers = <String, String>{};
 
   /// Opens a file on this device in the program chosen for its type, or in
-  /// [id] this once; an empty [id] is the system's own choice.
+  /// [id] this once; an empty [id] is the system's own choice, [editorId] is
+  /// IngUn Text Editor.
   Future<bool> openFile(String path, [String? id]) async {
-    final own = id ?? openers[Entry(path, p.basename(path), false, 0, 0).ext] ?? '';
+    if (id == editorId) return Handoff.edit(path);
+    final e = Entry(path, p.basename(path), false, 0, 0);
+    if (id == null && editorFirst(e) && await looksLikeText(path) && await Handoff.edit(path)) return true;
+    final own = id ?? openers[e.ext] ?? '';
     if (own.isNotEmpty && await Native.openIn(path, own)) return true;
     // A program that was removed since must not leave its files unopenable.
     return id != null && id.isNotEmpty ? false : Native.openFile(path);
@@ -627,7 +641,7 @@ class AppState extends ChangeNotifier {
     final j = {
       'theme': theme.name, 'textScale': textScale, 'bold': bold, 'language': language, 'hidden': showHidden,
       'grid': grid, 'preview': preview, 'previewPart': previewPart, 'sidebar': sidebar, 'sort': sort.name, 'desc': sortDesc,
-      'share': {'folder': shareFolder, 'downloadOnly': shareReadOnly, 'port': sharePort}, 'markForeign': markForeign, 'searchServers': searchServers, 'openWith': openers,
+      'share': {'folder': shareFolder, 'downloadOnly': shareReadOnly, 'port': sharePort}, 'markForeign': markForeign, 'searchServers': searchServers, 'openWith': openers, 'textEditor': editor,
       'lanNames': lanNames.toJson(),
       'cloudShare': {'on': share.on, 'seen': shareSeen},
       'connections': [
@@ -678,6 +692,7 @@ class AppState extends ChangeNotifier {
       markForeign = j['markForeign'] as bool? ?? true;
       searchServers = j['searchServers'] as bool? ?? true;
       sharePort = sh['port'] as int;
+      editor = j['textEditor'] as bool? ?? false;
       openers.addAll((j['openWith'] as Map<String, dynamic>? ?? const {}).cast<String, String>());
       lanNames.read(j['lanNames']);
       final near = j['cloudShare'] as Map<String, dynamic>? ?? const {};
@@ -1200,6 +1215,28 @@ class AppState extends ChangeNotifier {
       await at.refresh(quiet: true, select: path);
     } catch (e) {
       say(describeError(e));
+    }
+  }
+
+  /// Makes an empty file on this device and returns its path, or null after
+  /// telling the person why not.
+  Future<String?> newFile(Pane at, String name) async {
+    final path = at.vfs.join(at.path, name);
+    Future<void> make() => File(longPath(path)).create(exclusive: true);
+    try {
+      if (await at.vfs.stat(path) != null) throw VfsException('Already exists: $name');
+      await make();
+      search.touched(path, '');
+      _record(Undoable('${tx('newFile')} $name', () async {
+        // What was written in it since must not vanish.
+        if (await File(longPath(path)).length() > 0) throw VfsException('File is no longer empty');
+        await File(longPath(path)).delete();
+      }, make));
+      await at.refresh(quiet: true, select: path);
+      return path;
+    } catch (e) {
+      say(describeError(e));
+      return null;
     }
   }
 
