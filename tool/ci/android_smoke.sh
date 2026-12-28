@@ -126,13 +126,23 @@ adb shell input keyevent BACK; sleep 1
 tap เพิ่มเติม; tap 'สแกนเครือข่าย'; shot 9-scan-ready
 tap 10.0.2.1-254; adb shell input keyevent ENTER; shot 9-scan 25; tap --see 'พบ '
 adb shell input keyevent BACK; sleep 1
-# A folder another app asks for, before and after switching that on.
-FOLDER="am start -W -p $P -a android.intent.action.VIEW -d content://com.android.externalstorage.documents/document/primary%3ADownload%2FBox -t vnd.android.document/directory"
-! adb shell "$FOLDER" | grep -q 'Status: ok'
+# Folders and the downloads that other apps ask for: offered from the start, until the settings switch it off.
+FOLDER="-a android.intent.action.VIEW -d content://com.android.externalstorage.documents/document/primary%3ADownload%2FBox -t vnd.android.document/directory"
+DOWNLOADS="-a android.intent.action.VIEW_DOWNLOADS"
+offered() { adb shell "cmd package query-activities --brief $1" | tee /dev/stderr | grep -q "$P/.OpenFolder"; }
+offered "$FOLDER"; offered "$DOWNLOADS"
+adb shell input keyevent HOME; sleep 1
+adb shell "am start $DOWNLOADS"; shot 12-downloads-chooser 4
+adb shell input keyevent BACK; adb shell input keyevent HOME; sleep 1
+adb shell "am start -W -p $P $FOLDER"; sleep 4; shot 12-default-folder; tap --see 'Report 2.pdf'
+adb shell input keyevent HOME; sleep 1
+adb shell "am start -W -p $P $DOWNLOADS"; sleep 4; shot 12-downloads; tap --see notes.md
 tap เพิ่มเติม; tap ตั้งค่า; adb shell input swipe 540 1700 540 700 300; sleep 2
+tap 'ใช้ IngUn Explorer เปิด'; shot 12-default-off
+if offered "$FOLDER" || offered "$DOWNLOADS"; then exit 1; fi
 tap 'ใช้ IngUn Explorer เปิด'; shot 12-default
-adb shell input keyevent BACK; sleep 1; adb shell input keyevent HOME; sleep 1
-adb shell "$FOLDER"; sleep 4; shot 12-default-folder; tap --see 'Report 2.pdf'
+offered "$FOLDER"; offered "$DOWNLOADS"
+adb shell input keyevent BACK; sleep 1
 # A pretend memory card: the button beside it leads to the system's own page.
 adb shell sm set-virtual-disk true; sleep 5
 adb shell sm partition "$(adb shell sm list-disks | tr -d '\r' | head -1)" public; sleep 8
