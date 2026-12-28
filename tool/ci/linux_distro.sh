@@ -16,7 +16,9 @@ if command -v apt-get > /dev/null; then
 elif command -v dnf > /dev/null; then
   dnf install -yq xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon mesa-dri-drivers procps-ng which > /dev/null; GTK='gtk3 libglvnd-egl libglvnd-gles'; INSTALL="dnf install -yq --nogpgcheck"
 elif command -v zypper > /dev/null; then
-  zypper -nq install xvfb-run xorg-x11-server-Xvfb xauth /usr/bin/dbus-run-session /usr/bin/dbus-daemon Mesa-dri procps gawk findutils > /dev/null; GTK='libgtk-3-0 libEGL1 libGLESv2-2'; INSTALL="zypper -nq --no-gpg-checks install --allow-unsigned-rpm"
+  # Leap has not split D-Bus into packages.
+  zypper -nq install dbus-1-daemon > /dev/null 2>&1 || zypper -nq install /usr/bin/dbus-run-session > /dev/null
+  zypper -nq install xvfb-run xorg-x11-server-Xvfb xauth Mesa-dri procps gawk findutils > /dev/null; GTK='libgtk-3-0 libEGL1 libGLESv2-2'; INSTALL="zypper -nq --no-gpg-checks install --allow-unsigned-rpm"
 elif command -v pacman > /dev/null; then
   pacman -Syu --noconfirm --quiet xorg-server-xvfb xorg-xauth dbus mesa procps-ng which > /dev/null; GTK=gtk3; INSTALL="pacman -S --noconfirm --quiet"
 fi
