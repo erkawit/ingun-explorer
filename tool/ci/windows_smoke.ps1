@@ -37,8 +37,8 @@ Keys '^f'; Keys 'cover' 4; Shot '3-search'; Keys '{ESC}'
 foreach ($e in 'pdf', 'docx', 'xlsx', 'pptx') { Keys $e 1; Keys ' ' 4; Shot "5-$e"; Keys '{ESC}' 1 }
 # The menu of cover.jpg: its first line opens the file, the second asks which program.
 [Ui]::RightClick(320, 254); Shot '6-open-menu'
-[Ui]::Click(416, 129); Start-Sleep 4; Shot '6-open-chooser'; Keys '{ESC}'
-[Ui]::RightClick(320, 254); [Ui]::Click(416, 95); Start-Sleep 8; Shot '6-open-usual'
+[Ui]::Click(416, 90); Start-Sleep 4; Shot '6-open-chooser'; Keys '{ESC}'
+[Ui]::RightClick(320, 254); [Ui]::Click(416, 56); Start-Sleep 8; Shot '6-open-usual'
 "Opened cover.jpg, now in front: $([Ui]::Front())"
 if ([Ui]::Front() -notmatch 'cover') { throw 'The first line of the menu did not open the picture' }
 [Ui]::CloseFront(); Start-Sleep 2
