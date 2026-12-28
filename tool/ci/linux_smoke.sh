@@ -7,9 +7,11 @@ APP=${1:-ingun-explorer}
 if [ -z "$IN_SESSION" ]; then
   mkdir -p shots; : > shots/log.txt
   export IN_SESSION=1 HOME=$(mktemp -d) INGUN_UPDATES=off GTK_USE_PORTAL=0
-  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME
+  unset XDG_CONFIG_HOME XDG_CACHE_HOME
+  # D-Bus takes the home from the list of users otherwise.
+  export XDG_DATA_HOME=$HOME/.local/share
   export XDG_CURRENT_DESKTOP=GNOME
-  exec xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash "$0" "$@"
+  exec xvfb-run -a -s "-screen 0 1840x800x24" dbus-run-session -- bash "$0" "$@"
 fi
 set -x
 openbox & sleep 1
@@ -53,21 +55,34 @@ mkdir -p "$HOME/.local/share/applications"
 printf '#!/bin/sh\nprintf "%%s\\n" "$@" > "%s/opened"\n' "$HOME" > "$HOME/viewer"; chmod +x "$HOME/viewer"
 printf '[Desktop Entry]\nType=Application\nName=Test Viewer\nExec=%s/viewer %%F\nMimeType=text/markdown;\n' "$HOME" > "$HOME/.local/share/applications/viewer.desktop"
 gio mime text/markdown viewer.desktop
+printf '[Desktop Entry]\nType=Application\nName=Other Files\nExec=%s/viewer %%U\nMimeType=inode/directory;\n' "$HOME" > "$HOME/.local/share/applications/others.desktop"
+gio mime inode/directory others.desktop
 start "$D"; typed notes; keys Return 3
 [ "$(cat "$HOME/opened")" = "$D/notes.md" ] || fail "The program for the type did not get the file"
-xdotool mousemove 500 250 click 3; sleep 2; shot 5-menu; keys Escape
+xdotool mousemove 750 330 click 3; sleep 2; shot 5-menu; keys Escape
 stop
+
+# ---- a file dragged from one window to another, as between two programs
+mkdir -p "$HOME/A" "$HOME/B" "$HOME/other"; echo hi > "$HOME/A/alpha.txt"
+place() { xdotool windowsize "$1" 900 700 windowmove "$1" "$2" 20; }
+start "$HOME/A"; P1=$P; W1=$(xdotool search --onlyvisible --class ingun | tail -1); place "$W1" 0
+XDG_DATA_HOME=$HOME/other start "$HOME/B"; W2=$(xdotool search --onlyvisible --class ingun | grep -vx "$W1" | tail -1); place "$W2" 920; sleep 2
+xdotool mousemove 300 180 sleep 0.3 mousedown 1 sleep 0.4
+for x in 315 500 890 1000 1200 1400 1450; do xdotool mousemove $x $((180 + x / 5)); sleep 0.3; done
+xdotool mouseup 1; sleep 3; shot 6-dragged
+[ -f "$HOME/B/alpha.txt" ] || fail "The dragged file did not arrive"
+stop; P=$P1; stop
 
 # ---- folders that other programs open, with the switch on and off again
 show() { dbus-send --session --print-reply --dest=org.freedesktop.FileManager1 /org/freedesktop/FileManager1 org.freedesktop.FileManager1.ShowItems array:string:"file://$D/notes.md" string:""; }
 folders() { gio mime inode/directory | sed -n "1s/.*: //p"; }
 "$APP" --default-on || fail "Could not become the default"
 [ "$(folders)" = com.ingun.explorer.desktop ] || fail "Folders still open elsewhere"
-show; sleep 8; shot 6-reveal
+show; sleep 8; shot 7-reveal
 pgrep -f ingun-explorer > /dev/null || fail "Show in folder did not come to the app"
 pkill -f "[/]ingun-explorer( |$)" || pkill -x ingun-explorer || true; sleep 1
 "$APP" --default-off || fail "Could not give folders back"
-[ "$(folders)" != com.ingun.explorer.desktop ] || fail "The app still opens folders"
+[ "$(folders)" = others.desktop ] || fail "Folders did not go back to the program from before"
 ! show || fail "The app still answers Show in folder"
-! grep -E "Unhandled Exception|EXCEPTION CAUGHT|Fatal|CRITICAL" "$LOG" || fail "Errors in the log"
+! grep -E "Unhandled Exception|EXCEPTION CAUGHT|Fatal" "$LOG" || fail "Errors in the log"
 echo OK

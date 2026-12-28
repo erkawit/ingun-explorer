@@ -75,7 +75,7 @@ Homepage: https://github.com/erkawit/ingun-explorer
 Section: utils
 Priority: optional
 Installed-Size: $(du -sk "$P/usr" | cut -f1)
-Depends: libc6 (>= 2.28), libstdc++6, libgtk-3-0 (>= 3.24) | libgtk-3-0t64
+Depends: libc6 (>= 2.28), libstdc++6, libgtk-3-0 (>= 3.24) | libgtk-3-0t64, libegl1, libgles2
 Recommends: udisks2, poppler-utils, xdg-utils, pkexec | policykit-1
 Suggests: xorriso, network-manager, bluez, gnome-keyring
 Description: $ABOUT
@@ -97,6 +97,9 @@ AutoReqProv: no
 # By what they hold, since every distribution names its packages differently.
 Requires: libgtk-3.so.0()(64bit)
 Requires: libstdc++.so.6()(64bit)
+# Only looked for once it draws.
+Requires: libEGL.so.1()(64bit)
+Requires: libGLESv2.so.2()(64bit)
 Recommends: udisks2
 Recommends: /usr/bin/pdftoppm
 Recommends: /usr/bin/xdg-email

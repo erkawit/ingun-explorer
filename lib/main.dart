@@ -31,18 +31,16 @@ Future<void> main(List<String> args) async {
     if (Platform.isAndroid || Platform.isLinux) yield LicenseEntryWithLineBreaks(['7-Zip'], await rootBundle.loadString('assets/7zip.LICENSE'));
     yield LicenseEntryWithLineBreaks(['Anuphan'], await rootBundle.loadString('assets/fonts/OFL.txt'));
   });
-  if (Linux.on) {
-    // Another program's "Show in folder" started the app; what to show follows.
-    final first = args.firstOrNull == '--show-items' ? LinuxDesktop.asked.stream.first : null;
-    await LinuxDesktop.listen();
-    if (first != null) args = await first.timeout(const Duration(seconds: 5), onTimeout: () => const []);
-  }
+  // Another program's "Show in folder" started the app; what to show follows.
+  final showing = args.firstOrNull == '--show-items';
+  if (showing) args = const [];
+  if (Linux.on) await LinuxDesktop.listen();
   await AppState.load();
   if (args.isNotEmpty) app.openPath(args.first == '--home' ? '' : args.first);
   app.refreshVisible();
   await app.updates.start(app.dataDir, appBuild, () => app.lang);
   app.updates.addListener(app.notice);
-  runApp(IngUnApp(quiet: args.isNotEmpty && args.first != '--home'));
+  runApp(IngUnApp(quiet: showing || (args.isNotEmpty && args.first != '--home')));
 }
 
 class IngUnApp extends StatefulWidget {

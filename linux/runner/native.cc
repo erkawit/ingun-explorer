@@ -193,12 +193,14 @@ void OnReceived(GtkWidget*, GdkDragContext* c, gint, gint, GtkSelectionData* dat
 // The last press of the mouse, which GTK wants to see to begin a drag.
 GdkEvent* g_press = nullptr;
 
-gboolean OnEvent(GtkWidget*, GdkEvent* e, gpointer) {
+// Part of the Flutter view takes these before the view itself hears of them.
+gboolean OnPress(GSignalInvocationHint*, guint, const GValue* values, gpointer) {
+  const auto* e = static_cast<const GdkEvent*>(g_value_get_boxed(&values[1]));
   if (e->type == GDK_BUTTON_PRESS && e->button.button == 1) {
     if (g_press) gdk_event_free(g_press);
     g_press = gdk_event_copy(e);
   }
-  return FALSE;
+  return TRUE;
 }
 
 void StartDrag(const std::vector<std::string>& paths) {
@@ -450,5 +452,5 @@ void native_attach(GtkWindow* window, FlView* view) {
   g_signal_connect(g_view, "drag-data-get", G_CALLBACK(OnDragData), nullptr);
   g_signal_connect(g_view, "drag-end", G_CALLBACK(OnDragEnd), nullptr);
   // The window sees every event before the view does.
-  g_signal_connect(window, "event", G_CALLBACK(OnEvent), nullptr);
+  g_signal_add_emission_hook(g_signal_lookup("button-press-event", GTK_TYPE_WIDGET), 0, OnPress, nullptr, nullptr);
 }
