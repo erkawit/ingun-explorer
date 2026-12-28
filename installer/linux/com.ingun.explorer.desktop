@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=IngUn Explorer
+GenericName=File Manager
+GenericName[th]=ตัวจัดการไฟล์
+Comment=Two panes, fast search, and transfers to servers and devices
+Comment[th]=จัดการไฟล์แบบสองแผง ค้นหาเร็ว และโอนไฟล์ได้ทุกช่องทาง
+Exec=ingun-explorer %f
+TryExec=ingun-explorer
+Icon=com.ingun.explorer
+Terminal=false
+Categories=System;FileTools;FileManager;Utility;
+Keywords=files;folders;explorer;ftp;smb;ไฟล์;โฟลเดอร์;
+MimeType=inode/directory;
+StartupNotify=true
+StartupWMClass=com.ingun.explorer

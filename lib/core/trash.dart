@@ -7,6 +7,8 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
+import 'linux/system.dart';
+import 'linux/trash.dart';
 import 'native.dart';
 
 /// Something in the bin that can be put back.
@@ -18,7 +20,7 @@ class Trashed {
   final int when;
 }
 
-/// Windows and Mac use the system's own bin. Android has none for plain files, so
+/// Windows, Mac and Linux use the system's own bin. Android has none for plain files, so
 /// deleted items wait in a hidden folder on the same storage.
 class Trash {
   static const folder = '.IngUnTrash';
@@ -38,6 +40,7 @@ class Trash {
   /// Whether [path] is somewhere with a bin. Windows keeps none on network
   /// drives and memory sticks: "recycling" there destroys the file.
   static bool has(String path) {
+    if (Linux.on) return LinuxTrash().has(path);
     if (!Platform.isWindows) return true;
     final type = DynamicLibrary.open('kernel32.dll').lookupFunction<Uint32 Function(Pointer<Utf16>), int Function(Pointer<Utf16>)>('GetDriveTypeW');
     final root = p.rootPrefix(path);
@@ -50,6 +53,7 @@ class Trash {
   }
 
   static Future<List<Trashed>> put(List<String> paths) async {
+    if (Linux.on) return LinuxTrash().put(paths);
     if (Platform.isMacOS) {
       final now = DateTime.now().millisecondsSinceEpoch;
       final where = await Native.macTrash(paths);
@@ -88,6 +92,7 @@ class Trash {
   }
 
   static void _move(String a, String b) {
+    if (Platform.isLinux) return moveItem(a, b);
     if (FileSystemEntity.isDirectorySync(a)) {
       Directory(a).renameSync(b);
     } else {
@@ -116,6 +121,7 @@ class Trash {
   }
 
   static Future<List<Trashed>> list() async {
+    if (Linux.on) return LinuxTrash().list();
     if (Platform.isWindows || Platform.isMacOS) return [];
     final out = <Trashed>[];
     for (final v in volumes) {
@@ -133,7 +139,9 @@ class Trash {
   }
 
   static Future<void> purge(Trashed t) => Isolate.run(() {
-        if (FileSystemEntity.isDirectorySync(t.stored)) {
+        if (FileSystemEntity.isLinkSync(t.stored)) {
+          Link(t.stored).deleteSync();
+        } else if (FileSystemEntity.isDirectorySync(t.stored)) {
           Directory(t.stored).deleteSync(recursive: true);
         } else if (File(t.stored).existsSync()) {
           File(t.stored).deleteSync();

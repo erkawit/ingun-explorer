@@ -24,7 +24,8 @@ const _lineGreen = Color(0xFF06A94D), _telegramBlue = Color(0xFF2495D3), _mailRe
 
 /// Everything one can do with the chosen files to pass them on, in the order shown.
 List<(String, IconData, Color?, void Function(BuildContext, Pane))> get shareActions => [
-      (ts('line'), Icons.chat_bubble, _lineGreen, shareLine),
+      // LINE has no app there.
+      if (!Platform.isLinux) (ts('line'), Icons.chat_bubble, _lineGreen, shareLine),
       (ts('telegram'), Icons.telegram, _telegramBlue, shareTelegram),
       (ts('email'), Icons.mail, _mailRed, shareEmail),
       if (!Platform.isLinux) (ts('otherApps'), Icons.ios_share, null, shareOther),

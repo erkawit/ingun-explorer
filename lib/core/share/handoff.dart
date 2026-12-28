@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../linux/system.dart';
 import '../native.dart';
 import '../vfs.dart';
 
@@ -73,6 +74,7 @@ class Handoff {
     await Native.setClipboardFiles(paths, false);
     if (Platform.isMacOS) return await _call<bool>('openApp', {'app': app.name}) ?? false ? Handed.paste : Handed.missing;
     if (Platform.isWindows) return _windows(app, paths);
+    if (Linux.on) return _linux(app, paths);
     return Handed.missing;
   }
 
@@ -96,20 +98,49 @@ class Handoff {
         // Removed without its uninstaller, for example.
       }
     }
+    if (Linux.on) {
+      final exe = Linux.which('ingun-compress');
+      if (exe == null) return CompressAnswer.missing;
+      await Process.start(exe, [if (task == CompressTask.compress) '--compress', ...paths], mode: ProcessStartMode.detached);
+      ok = true;
+    }
     return ok ? CompressAnswer.ok : CompressAnswer.missing;
   }
 
-  /// Whether IngUn Text Editor is asked through the system half. Windows needs
-  /// none for it; tests that stand in for that half say yes.
-  static bool editorByChannel = !Platform.isWindows;
+  /// Telegram as a package, from Flathub or from the Snap Store.
+  static Future<Handed> _linux(ShareApp app, List<String> paths) async {
+    if (app != ShareApp.telegram) return Handed.missing;
+    final direct = paths.length == 1 ? ['-sendpath', paths.first] : const <String>[];
+    for (final name in ['telegram-desktop', 'Telegram', 'telegram', 'org.telegram.desktop']) {
+      final exe = Linux.which(name) ?? (name.contains('.') ? _flatpak(name) : null);
+      if (exe == null) continue;
+      await Process.start(exe, direct, mode: ProcessStartMode.detached);
+      return direct.isEmpty ? Handed.paste : Handed.chooser;
+    }
+    return Handed.missing;
+  }
 
-  /// Its installer puts it in the right-click menu of every file.
+  static String? _flatpak(String id) =>
+      [p.join(Linux.dataHome, 'flatpak'), '/var/lib/flatpak'].map((d) => p.join(d, 'exports', 'bin', id)).where((f) => File(f).existsSync()).firstOrNull;
+
+  /// Whether IngUn Text Editor is asked through the system half. Windows and
+  /// Linux need none for it; tests that stand in for that half say yes.
+  static bool editorByChannel = !Platform.isWindows && !Linux.on;
+
+  /// Its installer puts it in the right-click menu of every file (Windows), its
+  /// packages among the system's commands (Linux).
   static String? _editorProgram() {
+    if (Linux.on) return Linux.which('ingun-text-editor');
     final exe = _programBehind(r'Software\Classes\*\shell\IngUnTextEditor\command');
     return exe != null && File(exe).existsSync() ? exe : null;
   }
 
-  static Future<bool> hasEditor() async => editorByChannel ? await _call<bool>('hasApp', {'app': 'editor'}) ?? false : _editorProgram() != null;
+  static Future<bool> hasEditor() async => editorByChannel
+      ? await _call<bool>('hasApp', {'app': 'editor'}) ?? false
+      : _editorProgram() != null || Linux.on && await Native.appFor('', _editorEntry) != null;
+
+  /// How the menu of a Linux desktop knows it, such as an AppImage put there.
+  static const _editorEntry = 'ingun-text-editor.desktop';
 
   /// Opens a file of this device in IngUn Text Editor; false if that is not installed.
   static Future<bool> edit(String path) async {
@@ -122,9 +153,9 @@ class Handoff {
       }
     }
     final exe = _editorProgram();
-    if (exe == null) return false;
+    if (exe == null) return Linux.on && await Native.openIn(path, _editorEntry);
     try {
-      await Process.start(exe, [path], mode: ProcessStartMode.detached, workingDirectory: p.dirname(exe));
+      await Process.start(exe, [path], mode: ProcessStartMode.detached, workingDirectory: Linux.on ? null : p.dirname(exe));
       return true;
     } on ProcessException {
       return false;
@@ -196,7 +227,17 @@ class Handoff {
   /// Opens a new message, with the files attached, in the mail app that is already signed in.
   static Future<bool> mailApp(List<String> paths, {List<String> to = const [], String subject = '', String text = ''}) async =>
       // New Outlook has no other door for files than the share window.
-      Platform.isWindows ? system(paths) : await _call<bool>('mailTo', {'paths': paths, 'to': to, 'subject': subject, 'text': text}) ?? false;
+      Linux.on ? _linuxMail(paths, to, subject, text) : Platform.isWindows ? system(paths) : await _call<bool>('mailTo', {'paths': paths, 'to': to, 'subject': subject, 'text': text}) ?? false;
+
+  static Future<bool> _linuxMail(List<String> paths, List<String> to, String subject, String text) async {
+    if (Linux.which('xdg-email') == null) return false;
+    final r = await Process.run('xdg-email', [
+      '--utf8', if (subject.isNotEmpty) ...['--subject', subject], if (text.isNotEmpty) ...['--body', text], //
+      for (final f in paths) ...['--attach', f],
+      ...to,
+    ]);
+    return r.exitCode == 0;
+  }
 
   static Future<void> openUrl(String url) async {
     if (Platform.isWindows || Platform.isLinux) {

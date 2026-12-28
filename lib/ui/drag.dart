@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/linux/system.dart';
 import '../core/local_fs.dart';
 import '../core/native.dart';
 import '../core/vfs.dart';
@@ -163,6 +164,7 @@ Future<void> dropFiles(BuildContext context, DragFiles d, ConnSpec? to, String d
 }
 
 String _drive(String path) {
+  if (Platform.isLinux) return Mount.of(path).path;
   if (!Platform.isMacOS) return p.rootPrefix(path).toLowerCase();
   final s = p.split(path);
   return s.length > 2 && s[1] == 'Volumes' ? s[2] : '';
@@ -305,7 +307,6 @@ class _FileDragState extends State<FileDrag> {
       onDragCompleted: _over,
       onDraggableCanceled: (_, _) => _over(),
       onDragUpdate: (d) {
-        if (!Platform.isWindows && !Platform.isMacOS) return;
         final s = MediaQuery.sizeOf(context);
         final o = d.globalPosition;
         if (o.dx < 0 || o.dy < 0 || o.dx >= s.width || o.dy >= s.height) _system();

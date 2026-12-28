@@ -9,6 +9,12 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import 'apps.dart';
+import 'linux/burn.dart';
+import 'linux/desktop.dart';
+import 'linux/drives.dart';
+import 'linux/package_kind.dart';
+import 'linux/secrets.dart';
+import 'linux/system.dart';
 
 class Volume {
   Volume(this.path, this.label, this.free, this.total, {this.removable = false, this.network = false, this.disk = '', this.remote = ''});
@@ -68,7 +74,8 @@ class DropEvent {
 
 /// Doorway to the parts only the operating system can do. The other half is
 /// windows/runner/native.cpp, macos/Runner/Native.swift and
-/// android/.../MainActivity.kt.
+/// android/.../MainActivity.kt. On Linux it is lib/core/linux, and
+/// linux/runner/native.cc for what needs GTK.
 class Native {
   static const _ch = MethodChannel('ingun/native');
   static final _drops = StreamController<DropEvent>.broadcast();
@@ -89,10 +96,17 @@ class Native {
   static Stream<Map<dynamic, dynamic>> get burnProgress => _burnProgress.stream;
 
   /// Whether this system has such a half. Tests that stand in for it say yes.
-  static bool supported = Platform.isWindows || Platform.isAndroid || Platform.isMacOS;
+  static bool supported = Platform.isWindows || Platform.isAndroid || Platform.isMacOS || Linux.on;
 
   static void init() {
     if (!supported) return;
+    if (Linux.on) {
+      LinuxDrives.watch(() => _volumesChanged.add(null));
+      LinuxDesktop.asked.stream.listen((paths) {
+        paths.forEach(openRequests.add);
+        unawaited(_call('present'));
+      });
+    }
     _ch.setMethodCallHandler((c) async {
       final a = (c.arguments as Map?) ?? {};
       if (c.method == 'openPath') {
@@ -160,26 +174,47 @@ class Native {
               remote: v['remote'] as String? ?? '')
       ];
     }
-    return [Volume('/', 'System', 0, 0)];
+    return Linux.on ? LinuxDrives.volumes() : [Volume('/', 'System', 0, 0)];
   }
 
   /// Unplugs a drive safely, with everything else on the same disk, or
   /// disconnects a network drive. [force] cuts off files that are open on a
   /// network drive (Windows).
   static Future<EjectResult> eject(Volume v, {bool force = false}) async {
+    if (Linux.on) return LinuxDrives.eject(v);
     final m = await _call<Map<dynamic, dynamic>>(v.network && Platform.isWindows ? 'disconnect' : 'eject', {'path': v.path, 'force': force});
     if (m == null) return const EjectResult(EjectState.failed);
     return EjectResult(EjectState.values.byName(m['state'] as String), by: m['by'] as String? ?? '', why: m['why'] as String? ?? '');
   }
 
-  static Future<List<Map<dynamic, dynamic>>> list(String method) async => (await _call<List<dynamic>>(method) ?? []).cast<Map<dynamic, dynamic>>();
-  static Future<Map<dynamic, dynamic>?> burn(String method, Map<String, Object?> args) => _call<Map<dynamic, dynamic>>(method, args);
+  static Future<List<Map<dynamic, dynamic>>> list(String method) async => Linux.on
+      ? await (method == 'burners' ? LinuxBurn.burners() : LinuxBurn.targets())
+      : (await _call<List<dynamic>>(method) ?? []).cast<Map<dynamic, dynamic>>();
+  static Future<Map<dynamic, dynamic>?> burn(String method, Map<String, Object?> args) =>
+      Linux.on ? _linuxBurn(method, args) : _call<Map<dynamic, dynamic>>(method, args);
+  static Future<Map<dynamic, dynamic>?> _linuxBurn(String method, Map<String, Object?> a) async {
+    void report(String phase, double part) => _burnProgress.add({'phase': phase, 'part': part});
+    final path = a['path'] as String? ?? '', id = a['id'] as String? ?? '';
+    final erase = a['erase'] == true, check = a['check'] == true;
+    switch (method) {
+      case 'burnCancel':
+        LinuxBurn.cancel();
+        return null;
+      case 'burnFiles':
+        return LinuxBurn.answer(await LinuxBurn.burnFiles((a['paths']! as List).cast<String>(), a['name']! as String, id, erase: erase, check: check, report: report));
+      case 'burnImage':
+        return LinuxBurn.answer(await LinuxBurn.burnImage(path, id, erase: erase, check: check, report: report));
+      default:
+        return LinuxBurn.answer(await LinuxBurn.writeImage(path, a['layout'] as String? ?? '', a['device']! as String, id, check: check, report: report));
+    }
+  }
+
   static Future<int?> burnSize(String device, String id) => _call<int>('burnSize', {'device': device, 'id': id});
   static Future<bool> burnAllow(String device) async => await _call<bool>('burnAllow', {'device': device}) ?? false;
 
   static Future<bool> openFile(String path) async {
     if (Platform.isWindows) return _shellOpen(path);
-    if (Platform.isAndroid || Platform.isMacOS) return await _call<bool>('open', {'path': path}) ?? false;
+    if (Platform.isAndroid || Platform.isMacOS || Linux.on) return await _call<bool>('open', {'path': path}) ?? false;
     await Process.start('xdg-open', [path], mode: ProcessStartMode.detached);
     return true;
   }
@@ -197,8 +232,8 @@ class Native {
         for (final m in await _call<List<dynamic>>('appsFor', {'path': path, 'all': all}) ?? const []) AppInfo.of(m as Map<dynamic, dynamic>)
       ];
 
-  /// Where Android put the 7-Zip that came with the app.
-  static Future<String?> sevenZip() async => Platform.isAndroid ? await _call<String>('sevenZip') : null;
+  /// Where the 7-Zip is that came with the app (Android and Linux).
+  static Future<String?> sevenZip() async => Linux.on ? PackageKind.sevenZip : (Platform.isAndroid ? await _call<String>('sevenZip') : null);
 
   /// Names from an old archive as text, read in the code page usual for [language].
   static Future<List<String>?> decodeNames(List<List<int>> names, String language) async =>
@@ -206,7 +241,7 @@ class Native {
 
   static Future<bool> openIn(String path, String id) async => await _call<bool>('openIn', {'path': path, 'app': id}) ?? false;
 
-  /// Asks for a program that is not in the list (Windows and Mac).
+  /// Asks for a program that is not in the list (not on Android).
   static Future<AppInfo?> pickApp() async {
     final m = await _call<Map<dynamic, dynamic>>('pickApp');
     return m == null ? null : AppInfo.of(m);
@@ -224,6 +259,8 @@ class Native {
   static Future<void> secondWindow() async {
     if (Platform.isWindows) {
       await Process.start(Platform.resolvedExecutable, [], mode: ProcessStartMode.detached);
+    } else if (Linux.on) {
+      await Process.start(LinuxDesktop.program, [], mode: ProcessStartMode.detached);
     } else if (Platform.isMacOS) {
       // …/IngUn Explorer.app/Contents/MacOS/IngUn Explorer
       await Process.start('open', ['-n', p.dirname(p.dirname(p.dirname(Platform.resolvedExecutable)))]);
@@ -234,8 +271,34 @@ class Native {
 
   /// Whether folders open in this app instead of the system's file manager;
   /// null where that can't be chosen, such as in a portable copy.
-  static Future<bool?> isDefault() => _call<bool>('isDefault');
-  static Future<bool> setDefault(bool on) async => await _call<bool>('setDefault', {'on': on}) ?? false;
+  static Future<bool?> isDefault() async => Linux.on ? await _call<String>('folderApp') == LinuxDesktop.file : await _call<bool>('isDefault');
+  static Future<bool> setDefault(bool on) async => Linux.on ? _linuxDefault(on) : await _call<bool>('setDefault', {'on': on}) ?? false;
+
+  /// Remembers which program it was before, to give folders back to it.
+  static Future<bool> _linuxDefault(bool on) async {
+    final before = File(p.join(Linux.dataHome, Linux.id, 'folders-before'));
+    try {
+      if (on) {
+        // The system knows programs by their entry in the menu.
+        if (LinuxDesktop.inMenu == false && !await LinuxDesktop.setInMenu(true)) return false;
+        final now = await _call<String>('folderApp') ?? '';
+        if (now != LinuxDesktop.file) {
+          await before.parent.create(recursive: true);
+          await before.writeAsString(now);
+        }
+        if (!(await _call<bool>('setFolderApp', {'app': LinuxDesktop.file}) ?? false)) return false;
+      } else {
+        final to = before.existsSync() ? await before.readAsString() : '';
+        if (!(await _call<bool>('setFolderApp', {'app': to}) ?? false)) return false;
+        if (before.existsSync()) await before.delete();
+      }
+      await LinuxDesktop.setAnswers(on);
+      return true;
+    } on FileSystemException catch (e) {
+      debugPrint('default: $e');
+      return false;
+    }
+  }
 
   /// The same for the window in which other programs choose files (Windows).
   static Future<bool?> isDialog() => _call<bool>('isDialog');
@@ -251,6 +314,8 @@ class Native {
   static Future<void> vpnSettings() async {
     if (Platform.isWindows) {
       _shellOpen('ms-settings:network-vpn');
+    } else if (Linux.on) {
+      await LinuxDesktop.vpnSettings();
     } else {
       await _call('vpnSettings');
     }
@@ -270,7 +335,9 @@ class Native {
 
 
   /// Picture of a file (video frame, PDF page, whatever the system can draw).
-  static Future<Uint8List?> thumbnail(String path, int size) => _call<Uint8List>('thumb', {'path': path, 'size': size});
+  static Future<Uint8List?> thumbnail(String path, int size) async => Linux.on
+      ? LinuxDesktop.thumbnail(path, size, await _call<String>('typeOf', {'path': path}) ?? '')
+      : await _call<Uint8List>('thumb', {'path': path, 'size': size});
 
   /// The size of each page of a PDF in points; null if it cannot be read.
   static Future<List<Size>?> pdfPages(String path) async {
@@ -288,9 +355,15 @@ class Native {
     return _call<Uint8List>('pdfPage', {'path': path, 'page': index, 'width': width});
   }
 
-  /// Development runs on Linux, which has no PDF reader of its own.
+  /// Linux reads PDFs with the tools of Poppler. Our packages ask for them, and
+  /// desktops bring them along for printing.
   static Future<List<num>?> _linuxPdf(String path) async {
-    final r = await Process.run('pdfinfo', ['-l', '9999', path]);
+    final ProcessResult r;
+    try {
+      r = await Process.run('pdfinfo', ['-l', '9999', path], environment: {'LC_ALL': 'C'});
+    } on ProcessException {
+      return null;
+    }
     final sizes = RegExp(r'^Page\s+\d+ size:\s+([\d.]+) x ([\d.]+)', multiLine: true).allMatches('${r.stdout}');
     return [for (final m in sizes) ...[num.parse(m[1]!), num.parse(m[2]!)]];
   }
@@ -304,13 +377,13 @@ class Native {
       (await _call<List<dynamic>>('saveDrop', {'token': token, 'dir': dir}) ?? []).cast<String>();
 
   static Future<List<String>> clipboardFiles() async =>
-      Platform.isWindows || Platform.isMacOS ? (await _call<List<dynamic>>('getClipboard') ?? []).cast<String>() : const [];
+      Platform.isWindows || Platform.isMacOS || Linux.on ? (await _call<List<dynamic>>('getClipboard') ?? []).cast<String>() : const [];
   static Future<void> setClipboardFiles(List<String> paths, bool cut) async {
-    if (Platform.isWindows || Platform.isMacOS) await _call('setClipboard', {'paths': paths, 'cut': cut});
+    if (Platform.isWindows || Platform.isMacOS || Linux.on) await _call('setClipboard', {'paths': paths, 'cut': cut});
   }
 
   static Future<void> titleBar(bool dark) async {
-    if (Platform.isWindows || Platform.isMacOS) await _call('titleBar', {'dark': dark});
+    if (Platform.isWindows || Platform.isMacOS || Linux.on) await _call('titleBar', {'dark': dark});
   }
 
   /// Keeps Android from suspending the app during transfers.
@@ -319,20 +392,22 @@ class Native {
   }
 
   static Future<String> deviceName() async =>
-      await _call<String>('deviceName') ?? Platform.localHostname;
+      Linux.on ? LinuxDesktop.deviceName() : await _call<String>('deviceName') ?? Platform.localHostname;
+
+  static final _secrets = LinuxSecrets();
 
   /// Encrypts with a key tied to this user account (Windows DPAPI, Mac
-  /// Keychain) or this phone (Android Keystore).
+  /// Keychain, Linux keyring) or this phone (Android Keystore).
   static Future<String> protect(String s) async {
     if (s.isEmpty) return '';
-    final b = await _call<Uint8List>('protect', {'data': utf8.encode(s)});
+    final b = Linux.on ? await _secrets.seal(utf8.encode(s)) : await _call<Uint8List>('protect', {'data': utf8.encode(s)});
     // Without system protection the password is not kept at all.
     return b == null ? '' : base64.encode(b);
   }
 
   static Future<String> unprotect(String s) async {
     if (s.isEmpty) return '';
-    final b = await _call<Uint8List>('unprotect', {'data': base64.decode(s)});
+    final b = Linux.on ? await _secrets.open(base64.decode(s)) : await _call<Uint8List>('unprotect', {'data': base64.decode(s)});
     return b == null ? '' : utf8.decode(b);
   }
 
@@ -356,6 +431,8 @@ class Native {
         final path = _knownFolder(e.value);
         if (path != null) add(e.key, path);
       }
+    } else if (Linux.on) {
+      Linux.folders().forEach(add);
     } else if (Platform.isLinux || Platform.isMacOS) {
       final h = Platform.environment['HOME'] ?? '/';
       add('home', h);
