@@ -3,7 +3,7 @@
 # --release` left: an AppImage, a .deb, an .rpm and a .tar.gz in dist/.
 #
 # Programs run on the glibc they were built with or a newer one, so releases are
-# built on an old system: see installer/linux/in_container.sh.
+# built for an old system: see installer/linux/in_container.sh.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 HERE=installer/linux ID=com.ingun.explorer

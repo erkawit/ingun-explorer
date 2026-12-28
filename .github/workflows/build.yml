@@ -260,7 +260,8 @@ jobs:
         if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         env: { BRANCH: '${{ github.head_ref || github.ref_name }}' }
         run: |
-          mkdir -p shots && cd shots && git init -q -b pictures && git add .
+          [ -d shots ] || exit 0   # It did not get that far.
+          cd shots && git init -q -b pictures && git add .
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/$BRANCH/linux-${{ matrix.arch }}" || echo "::warning::Another build was saving its pictures."
 
