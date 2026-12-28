@@ -38,7 +38,7 @@ cp -R "/tmp/editor/IngUn Text Editor.app" /Applications/
 hdiutil detach /tmp/editor
 xattr -dr com.apple.quarantine "/Applications/IngUn Text Editor.app" || true
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/IngUn Text Editor.app"
-start; front; ./mouse 300 218; sleep 3; shot 1-file-menu
+start; front; ./mouse 300 198; sleep 3; shot 1-file-menu
 key 125; key 36; sleep 15; shot 2-opened
 pgrep -f "/Applications/IngUn Text Editor.app" || fail "The editor did not open"
 # The third line of the folder's menu, after paste and new folder, creates a file; Python is the eighth kind.

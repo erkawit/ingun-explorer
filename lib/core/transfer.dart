@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show protected;
 import 'package:path/path.dart' as p;
 
 import 'local_fs.dart';
+import 'linux/copy.dart';
 import 'mac_copy.dart';
 import 'mark.dart';
 import 'rename.dart';
@@ -513,7 +514,7 @@ class CopyEngine {
           final before = counted;
           final ok = await winCopy(longPath(f.src.path), longPath(tmp), cancelFlag, (done) => count(before + done - counted));
           if (!ok) throw _Cancelled();
-        } else if (Platform.isMacOS && macClone(f.src.path, tmp)) {
+        } else if (Platform.isMacOS && macClone(f.src.path, tmp) || Platform.isLinux && linuxClone(f.src.path, tmp)) {
           count(f.src.size);
         } else if (f.src.size < 8 * 1024 * 1024) {
           // The system copies small files without passing them through us.
@@ -522,6 +523,7 @@ class CopyEngine {
         } else {
           await dst.write(tmp, _metered(src.read(f.src.path), count));
           if (Platform.isMacOS) macCopyAttributes(f.src.path, tmp);
+          if (Platform.isLinux) linuxCopyMode(f.src.path, tmp);
         }
       } else {
         await _stream(src, dst, f, tmp, count, () {

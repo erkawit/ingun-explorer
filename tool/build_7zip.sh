@@ -1,8 +1,8 @@
 #!/bin/bash
-# Builds 7-Zip, which unpacks archives in the Android app, from its source.
+# Builds 7-Zip, which unpacks archives in the Android and Linux apps, from its source.
 #
 #   tool/build_7zip.sh android OUT_DIR   (needs ANDROID_NDK; makes OUT_DIR/<abi>/lib7zz.so)
-#   tool/build_7zip.sh host OUT_DIR      (makes OUT_DIR/7zz, for the tests)
+#   tool/build_7zip.sh host OUT_DIR      (makes OUT_DIR/7zz, for Linux and the tests)
 #
 # It is a program, not a library. Android only unpacks and runs files that are
 # named like libraries, hence lib7zz.so.

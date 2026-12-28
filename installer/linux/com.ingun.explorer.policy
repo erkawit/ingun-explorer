@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN" "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
+<policyconfig>
+  <vendor>IngUn Explorer</vendor>
+  <icon_name>com.ingun.explorer</icon_name>
+  <action id="com.ingun.explorer.update">
+    <description>Update IngUn Explorer</description>
+    <description xml:lang="th">อัปเดต IngUn Explorer</description>
+    <message>Enter your password to install the new version of IngUn Explorer</message>
+    <message xml:lang="th">ใส่รหัสผ่านเพื่อติดตั้ง IngUn Explorer รุ่นใหม่</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/ingun-explorer/install-update</annotate>
+  </action>
+</policyconfig>

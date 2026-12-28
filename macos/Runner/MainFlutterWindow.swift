@@ -5,10 +5,9 @@ class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     self.contentViewController = flutterViewController
-    let size = NSSize(width: 1280, height: 800)
-    let desk = NSScreen.main?.visibleFrame ?? NSRect(origin: .zero, size: size)
-    let frame = NSSize(width: min(size.width, desk.width - 40), height: min(size.height, desk.height - 40))
-    self.setFrame(NSRect(x: desk.midX - frame.width / 2, y: desk.midY - frame.height / 2, width: frame.width, height: frame.height), display: true)
+    // macOS would bring back the size from before a restart.
+    self.isRestorable = false
+    fill(NSScreen.main)
     self.minSize = NSSize(width: 380, height: 420)
     self.title = "IngUn Explorer"
     if Native.isSetup { becomeInstaller(NSSize(width: 920, height: 580)) }
@@ -20,13 +19,24 @@ class MainFlutterWindow: NSWindow {
     super.awakeFromNib()
   }
 
+  /// All of the screen between the menu bar and the Dock.
+  func fill(_ screen: NSScreen?) {
+    setFrame(screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800), display: true)
+  }
+
+  /// For a folder that another program opens.
+  func comeForward() {
+    if Native.isSetup { return }
+    if isMiniaturized { deminiaturize(nil) }
+    if !styleMask.contains(.fullScreen) { fill(screen ?? NSScreen.main) }
+  }
+
   /// The installer's look: fixed size, with the content under the title bar.
   private func becomeInstaller(_ size: NSSize) {
     styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
     titlebarAppearsTransparent = true
     titleVisibility = .hidden
     minSize = size
-    isRestorable = false
     setContentSize(size)
     center()
   }

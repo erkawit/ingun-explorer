@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import 'core/device_id.dart';
+import 'core/linux/radio.dart';
+import 'core/linux/system.dart';
 import 'core/native.dart';
 import 'core/nearby.dart';
 import 'core/radio.dart';
@@ -58,7 +60,7 @@ class CloudShare extends ChangeNotifier {
           mark: () => app.markForeign,
           system: Platform.operatingSystem,
           folder: () => dir,
-          radio: NativeRadio.supported ? NativeRadio() : null);
+          radio: NativeRadio.supported ? NativeRadio() : (Linux.on ? LinuxRadio() : null));
       s
         ..onChange = notifyListeners
         ..onOffer = _asked

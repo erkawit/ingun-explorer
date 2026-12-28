@@ -51,9 +51,9 @@ Start-Sleep 12
 (New-Object -ComObject WScript.Shell).AppActivate($p.Id) | Out-Null
 Shot '8-drives'
 function Gone($path) { -not [IO.Directory]::Exists($path) }
-[Ui]::Click(222, 595); Start-Sleep 5; Shot '8-ejected'
+[Ui]::Click(204, 577); Start-Sleep 5; Shot '8-ejected'
 if (-not (Gone "${x}:\")) { throw 'The button did not eject the disc' }
-[Ui]::Click(222, 595); Start-Sleep 2; Shot '8-disconnect-ask'
+[Ui]::Click(204, 577); Start-Sleep 2; Shot '8-disconnect-ask'
 if (Gone 'Z:\') { throw 'The network drive went without a question' }
 Keys '{ENTER}' 4; Shot '8-disconnected'
 if (-not (Gone 'Z:\')) { throw 'The button did not disconnect the network drive' }

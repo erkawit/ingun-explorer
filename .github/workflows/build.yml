@@ -28,6 +28,13 @@ jobs:
       - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/lan_ui_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart test/compress_test.dart test/editor_test.dart test/pick_test.dart test/search_test.dart test/search_ui_test.dart
       - name: A drive that starts, made from an installation image
         run: bash tool/ci/usb_layout.sh
+      - name: Linux's own formats, and its services
+        run: |
+          flutter test test/linux_test.dart
+          sudo apt-get update -q
+          sudo apt-get install -yq udisks2 xorriso gnome-keyring dbus libsecret-tools
+          sudo env "PATH=$PATH" "PUB_CACHE=${PUB_CACHE:-$HOME/.pub-cache}" bash tool/ci/linux_services.sh
+          sudo chown -R "$USER" . "${PUB_CACHE:-$HOME/.pub-cache}" "$FLUTTER_ROOT"
       - name: Unpack archives with the 7-Zip of the Android app
         run: |
           bash tool/build_7zip.sh host "$RUNNER_TEMP/7zip"
@@ -218,11 +225,81 @@ jobs:
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/$BRANCH/macos" || echo "::warning::Another build was saving its pictures."
 
-  # Publishing a release on GitHub builds it and attaches the files. Windows
-  # and Android don't wait for a Mac, which can take GitHub long to find.
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # Flutter has no ready download for ARM; its source fetches what it needs.
+      - run: |
+          git clone -q --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build and package
+        run: bash installer/linux/in_container.sh --dart-define=RELEASE=${{ github.event_name == 'release' && !github.event.release.prerelease }}
+      - name: Use the installed app and take pictures
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb openbox xdotool xclip imagemagick dbus-x11 poppler-utils libglib2.0-bin python3
+          sudo apt-get install -yq ./dist/IngUn-Explorer-${{ matrix.arch }}.deb
+          bash tool/ci/linux_smoke.sh
+      - name: Let every kind update itself
+        run: bash tool/ci/linux_update_all.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: 'linux-${{ matrix.arch }}', path: dist/ }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: 'linux-${{ matrix.arch }}-pictures', path: shots/ }
+      - name: Keep the latest pictures, away from the branches that Vercel builds
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        env: { BRANCH: '${{ github.head_ref || github.ref_name }}' }
+        run: |
+          [ -d shots ] || exit 0   # It did not get that far.
+          cd shots && git init -q -b pictures && git add .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Pictures of ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "HEAD:refs/pictures/$BRANCH/linux-${{ matrix.arch }}" || echo "::warning::Another build was saving its pictures."
+
+  # The same files on other distributions, old and new.
+  linux-distributions:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'debian:12', kind: deb }
+          - { image: 'debian:13', kind: deb }
+          - { image: 'ubuntu:20.04', kind: deb }
+          - { image: 'ubuntu:26.04', kind: deb }
+          - { image: 'fedora:latest', kind: rpm }
+          - { image: 'opensuse/tumbleweed', kind: rpm }
+          - { image: 'opensuse/leap:15.6', kind: rpm }
+          - { image: 'almalinux:9', kind: rpm }
+          - { image: 'archlinux:latest', kind: AppImage }
+          - { image: 'fedora:latest', kind: AppImage }
+          - { image: 'debian:13', kind: deb, arch: aarch64, runner: ubuntu-24.04-arm }
+          - { image: 'fedora:latest', kind: rpm, arch: aarch64, runner: ubuntu-24.04-arm }
+          - { image: 'ubuntu:20.04', kind: AppImage, arch: aarch64, runner: ubuntu-24.04-arm }
+    name: linux on ${{ matrix.image }} (${{ matrix.kind }}, ${{ matrix.arch || 'x86_64' }})
+    runs-on: ${{ matrix.runner || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: "linux-${{ matrix.arch || 'x86_64' }}", path: dist }
+      - run: |
+          chmod +x dist/*.AppImage
+          bash tool/ci/linux_distro.sh ${{ matrix.image }} dist/IngUn-Explorer-${{ matrix.arch || 'x86_64' }}.${{ matrix.kind }}
+
+  # Publishing a release on GitHub builds it and attaches the files. Windows,
+  # Android and Linux don't wait for a Mac, which can take GitHub long to find.
   release:
     if: github.event_name == 'release'
-    needs: [test, windows, sign]
+    needs: [test, windows, sign, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -232,7 +309,7 @@ jobs:
       - name: Attach the files
         env:
           GH_TOKEN: ${{ github.token }}
-          SYSTEMS: ${{ github.job == 'release' && 'windows android' || 'windows android macos' }}
+          SYSTEMS: ${{ github.job == 'release' && 'windows android linux-x86_64 linux-aarch64' || 'windows android linux-x86_64 linux-aarch64 macos' }}
         run: |
           mkdir out && for s in $SYSTEMS; do cp in/$s/* out/; done
           test -f out/IngUn-Explorer.apk || { echo "::error::Add the INGUN_SIGNING_KEY secret, then run this again."; exit 1; }

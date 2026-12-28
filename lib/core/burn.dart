@@ -5,6 +5,8 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import 'linux/burn.dart';
+import 'linux/system.dart';
 import 'native.dart';
 import 'usb_layout.dart';
 
@@ -129,10 +131,10 @@ class DiscImage {
 }
 
 /// Doorway to the system's half: windows/runner/burn.cpp and write_image.cpp,
-/// macos/Runner/Disc.m and Burn.swift, android/.../Burn.kt.
+/// macos/Runner/Disc.m and Burn.swift, linux/burn.dart, android/.../Burn.kt.
 class Burn {
   /// Android has nothing that writes CDs and DVDs. Tests say yes.
-  static bool discs = Platform.isWindows || Platform.isMacOS;
+  static bool discs = Platform.isWindows || Platform.isMacOS || Linux.on && LinuxBurn.discs;
   static bool get drives => Native.supported;
 
   static Future<List<Burner>> burners() async => [

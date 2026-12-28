@@ -1,0 +1,12 @@
+#!/bin/sh
+# Starts the app inside the AppImage.
+here=${APPDIR:-$(dirname "$(readlink -f "$0")")}
+# Set by the AppImage itself; programs opened from here would mistake it for theirs.
+unset ARGV0
+if ldd "$here/app/ingun-explorer" 2>/dev/null | grep -q 'libgtk-3.*not found'; then
+  text='IngUn Explorer needs GTK 3. Install the package gtk3 (Arch, Fedora, openSUSE) or libgtk-3-0 (Debian, Ubuntu).'
+  echo "$text" >&2
+  kdialog --error "$text" 2>/dev/null || xmessage "$text" 2>/dev/null
+  exit 1
+fi
+exec "$here/app/ingun-explorer" "$@"

@@ -35,7 +35,7 @@ bool FlutterWindow::OnCreate() {
   RegisterNative(flutter_controller_->engine(), GetHandle(), flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+    this->Show(!FramelessWindow());
     if (PickOn()) {
       PickReady(GetHandle());
     } else if (!wcsstr(::GetCommandLineW(), L"--setup")) {
@@ -96,7 +96,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       const auto* data = reinterpret_cast<const COPYDATASTRUCT*>(lparam);
       if (data->dwData != kOpenPath || data->cbData > 200000) return FALSE;
       OpenPath(std::string(static_cast<const char*>(data->lpData), data->cbData));
-      if (::IsIconic(hwnd)) ::ShowWindow(hwnd, SW_RESTORE);
+      ::ShowWindow(hwnd, SW_SHOWMAXIMIZED);
       ::SetForegroundWindow(hwnd);
       return TRUE;
     }

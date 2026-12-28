@@ -66,7 +66,7 @@ Future<void> showItemMenu(BuildContext context, Pane pane, Offset at) async {
   final tab = app.tab;
   final one = s.length == 1 ? s.first : null;
   final bin = s.isNotEmpty && canTrash(pane);
-  final canPaste = !pane.isHome && (app.clip != null || Platform.isWindows || Platform.isMacOS);
+  final canPaste = !pane.isHome && (app.clip != null || !Platform.isAndroid);
   final faint = Theme.of(context).colorScheme.onSurfaceVariant;
   Widget row(String label, Widget icon, String? keys) => Row(children: [
         icon,

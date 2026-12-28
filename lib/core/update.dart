@@ -7,6 +7,9 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import 'linux/package_kind.dart';
+import 'linux/system.dart';
+
 /// A version such as 1.4.0, or 1.4.0 · Test 5, which comes before the 1.4.0
 /// that is released.
 class Version implements Comparable<Version> {
@@ -251,7 +254,9 @@ String? get updateFile => Platform.isAndroid
         ? 'IngUn-Explorer.dmg'
         : Platform.isWindows
             ? (installWay == InstallWay.portable ? 'IngUn-Explorer-Portable.zip' : 'IngUn-Explorer-Setup.exe')
-            : null;
+            : Linux.on
+                ? PackageKind.updateFile
+                : null;
 
 // The setup program leaves its uninstaller beside the app.
 InstallWay get installWay => Platform.isWindows && !File(p.join(p.dirname(Platform.resolvedExecutable), 'unins000.exe')).existsSync()

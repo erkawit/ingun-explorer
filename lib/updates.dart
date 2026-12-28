@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import 'core/linux/package_kind.dart';
+import 'core/linux/system.dart';
 import 'core/native.dart';
 import 'core/update.dart';
 
@@ -250,6 +252,7 @@ class Updates extends ChangeNotifier {
         final o = await Process.run('/usr/bin/open', ['-n', p.join(at, 'IngUn Explorer.app'), '--args', '--auto']);
         return o.exitCode == 0;
       }
+      if (Linux.on) return await PackageKind.replaceWith(readyPath, u.sha256);
       return await Native.openFile(readyPath);
     } on ProcessException catch (e) {
       debugPrint('updates: $e');
