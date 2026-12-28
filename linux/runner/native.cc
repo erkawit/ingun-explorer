@@ -427,6 +427,7 @@ void OnCall(FlMethodChannel*, FlMethodCall* call, gpointer) {
   } else if (m == "windowTitle") {
     gtk_window_set_title(g_window, Text(a, "text"));
   } else if (m == "present") {
+    gtk_window_maximize(g_window);
     gtk_window_present_with_time(g_window, static_cast<guint32>(g_get_monotonic_time() / 1000));
   } else {
     fl_method_call_respond_not_implemented(call, nullptr);

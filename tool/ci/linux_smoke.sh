@@ -22,6 +22,10 @@ fail() { shot error; cat "$LOG"; echo "::error::$1"; exit 1; }
 keys() { xdotool key --clearmodifiers "$1"; sleep "${2:-1}"; }
 typed() { xdotool type --delay 40 "$1"; sleep 1; }
 start() { "$APP" "$@" >> "$LOG" 2>&1 & P=$!; for _ in $(seq 20); do sleep 1; xdotool search --onlyvisible --class ingun > /dev/null 2>&1 && break; done; sleep 4; kill -0 $P || fail "The app closed"; }
+window() { xdotool search --onlyvisible --class ingun | tail -1; }
+filled() { xdotool getwindowgeometry "$(window)" | grep -q "Geometry: 1840x7[5-9]"; }
+# A double click on the title bar makes a window that fills the screen smaller, and the other way round.
+toggle() { xdotool mousemove 920 8 click --repeat 2 --delay 100 1; sleep 1; }
 stop() { kill -0 $P || fail "The app closed"; kill $P; wait $P 2> /dev/null || true; sleep 1; }
 for i in 1 2 3; do head -c $((i * 300000)) /dev/urandom > "$D/Report $i.pdf"; done
 cp assets/icon.png "$D/cover.png"
@@ -30,6 +34,7 @@ for e in pdf docx pptx; do cp test/data/a.$e "$D/$e-sample.$e"; done
 ln -s notes.md "$D/link.md"
 
 start "$D"; shot 1-folder
+filled || fail "The window does not fill the screen"
 
 # ---- copy, paste, undo, and the clipboard shared with other file managers
 typed cover; keys ctrl+c
@@ -59,7 +64,7 @@ printf '[Desktop Entry]\nType=Application\nName=Other Files\nExec=%s/viewer %%U\
 gio mime inode/directory others.desktop
 start "$D"; typed notes; keys Return 3
 [ "$(cat "$HOME/opened")" = "$D/notes.md" ] || fail "The program for the type did not get the file"
-xdotool mousemove 750 330 click 3; sleep 2; shot 5-menu; keys Escape
+xdotool mousemove 750 315 click 3; sleep 2; shot 5-menu; keys Escape
 stop
 # Switched on in the settings, IngUn Text Editor comes first for text.
 printf '#!/bin/sh\necho "editor $*" > "%s/opened"\n' "$HOME" > "$HOME/ingun-text-editor"; chmod +x "$HOME/ingun-text-editor"
@@ -69,7 +74,7 @@ PATH=$HOME:$PATH start "$D"; typed notes; keys Return 3; stop
 
 # ---- a file dragged from one window to another, as between two programs
 mkdir -p "$HOME/A" "$HOME/B" "$HOME/other"; echo hi > "$HOME/A/alpha.txt"
-place() { xdotool windowsize "$1" 900 700 windowmove "$1" "$2" 20; }
+place() { toggle; ! filled || fail "The window cannot be made smaller"; xdotool windowsize "$1" 900 700 windowmove "$1" "$2" 20; }
 start "$HOME/A"; P1=$P; W1=$(xdotool search --onlyvisible --class ingun | tail -1); place "$W1" 0
 XDG_DATA_HOME=$HOME/other start "$HOME/B"; W2=$(xdotool search --onlyvisible --class ingun | grep -vx "$W1" | tail -1); place "$W2" 920; sleep 2
 xdotool mousemove 300 180 sleep 0.3 mousedown 1 sleep 0.4
@@ -85,6 +90,10 @@ folders() { gio mime inode/directory | sed -n "1s/.*: //p"; }
 [ "$(folders)" = com.ingun.explorer.desktop ] || fail "Folders still open elsewhere"
 show; sleep 8; shot 7-reveal
 pgrep -x ingun-explorer > /dev/null || fail "Show in folder did not come to the app"
+filled || fail "The folder does not fill the screen"
+toggle; ! filled || fail "The window cannot be made smaller"
+show; sleep 4; shot 7-reveal-again
+filled || fail "The second folder does not fill the screen"
 pkill -x ingun-explorer; sleep 1
 "$APP" --default-off || fail "Could not give folders back"
 [ "$(folders)" = others.desktop ] || fail "Folders did not go back to the program from before"
