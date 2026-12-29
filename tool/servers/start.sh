@@ -1,6 +1,6 @@
 #!/bin/bash
 # Starts the servers that test/network_test.dart talks to. Linux only, needs
-# samba, vsftpd, proftpd-core, proftpd-mod-crypto and
+# samba, vsftpd, proftpd-core, proftpd-mod-crypto, apache2 and
 # `pip install pyftpdlib pyopenssl`. Debian's vsftpd and proftpd packages
 # conflict, so set VSFTPD to an unpacked vsftpd binary.
 set -e
@@ -115,3 +115,37 @@ TimeoutLinger 2
 TimesGMT on
 C
 proftpd -c "$D/proftpd.conf"
+
+# WebDAV as Nextcloud has it, below a website that knows nothing of it:
+# encrypted on 8443, plain on 8081.
+A=/usr/lib/apache2/modules
+mkdir -p "$D"/{dav,web,davrun}
+htpasswd -bc "$D/dav.users" ingun secret 2>/dev/null
+chown -R www-data "$D"/{dav,davrun}
+cat > "$D/apache.conf" <<C
+ServerName localhost
+Listen 127.0.0.1:8443
+Listen 127.0.0.1:8081
+PidFile $D/davrun/pid
+ErrorLog $D/dav.log
+DefaultRuntimeDir $D/davrun
+User www-data
+Group www-data
+$(for m in mpm_event authn_core authn_file authz_core authz_user auth_basic alias dir socache_shmcb ssl dav dav_fs dav_lock; do echo "LoadModule ${m}_module $A/mod_$m.so"; done)
+DavLockDB $D/davrun/locks
+DocumentRoot $D/web
+Alias /remote.php/webdav $D/dav
+<Directory $D/dav>
+  Dav On
+  AuthType Basic
+  AuthName test
+  AuthUserFile $D/dav.users
+  Require valid-user
+</Directory>
+<VirtualHost *:8443>
+  SSLEngine on
+  SSLCertificateFile $D/crt.pem
+  SSLCertificateKeyFile $D/key.pem
+</VirtualHost>
+C
+apache2 -f "$D/apache.conf"
