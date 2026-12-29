@@ -196,22 +196,24 @@ class Handoff {
     return m?.group(1) ?? m?.group(2);
   }
 
-  /// The default text of a key, for this person or else for the whole machine.
-  static String? registryText(String key) {
+  /// The default text of a key or its [value], for this person or else for the
+  /// whole machine.
+  static String? registryText(String key, [String? value]) {
     final get = DynamicLibrary.open('advapi32.dll').lookupFunction<
         Int32 Function(IntPtr, Pointer<Utf16>, Pointer<Utf16>, Uint32, Pointer<Uint32>, Pointer<Void>, Pointer<Uint32>),
         int Function(int, Pointer<Utf16>, Pointer<Utf16>, int, Pointer<Uint32>, Pointer<Void>, Pointer<Uint32>)>('RegGetValueW');
     const chars = 2048, text = 0x2;
-    final k = key.toNativeUtf16(), out = calloc<Uint16>(chars), size = calloc<Uint32>();
+    final k = key.toNativeUtf16(), v = value?.toNativeUtf16() ?? nullptr, out = calloc<Uint16>(chars), size = calloc<Uint32>();
     try {
       // HKEY_CURRENT_USER and HKEY_LOCAL_MACHINE.
       for (final root in [0x80000001, 0x80000002]) {
         size.value = chars * 2;
-        if (get(root.toSigned(32), k, nullptr, text, nullptr, out.cast(), size) == 0) return out.cast<Utf16>().toDartString();
+        if (get(root.toSigned(32), k, v, text, nullptr, out.cast(), size) == 0) return out.cast<Utf16>().toDartString();
       }
       return null;
     } finally {
       malloc.free(k);
+      if (v != nullptr) malloc.free(v);
       calloc.free(out);
       calloc.free(size);
     }

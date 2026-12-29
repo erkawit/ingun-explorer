@@ -1,8 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'dav.dart';
+import 'dropbox.dart';
 import 'ftp.dart';
+import 'gdrive.dart';
 import 'local_fs.dart';
+import 'onedrive.dart';
 import 'peer.dart';
 import 'smb.dart';
 
@@ -52,6 +56,9 @@ abstract class Vfs {
 
   bool get canResume => true;
 
+  /// How many bytes [read] gives; null where nobody knows before the end.
+  Future<int?> sizeOf(Entry e) async => e.size;
+
   String join(String dir, String name) => dir.endsWith('/') ? '$dir$name' : '$dir/$name';
   String parent(String path) {
     final i = path.lastIndexOf('/');
@@ -64,11 +71,28 @@ abstract class Vfs {
       ConnKind.ftp => FtpVfs(spec),
       ConnKind.smb => SmbVfs(spec),
       ConnKind.peer => PeerVfs(spec),
+      ConnKind.dav => DavVfs(spec),
+      ConnKind.google => GoogleVfs(spec),
+      ConnKind.onedrive => OneDriveVfs(spec),
+      ConnKind.dropbox => DropboxVfs(spec),
     };
   }
 }
 
-enum ConnKind { ftp, smb, peer }
+enum ConnKind {
+  ftp,
+  smb,
+  peer,
+  dav,
+  google,
+  onedrive,
+  dropbox;
+
+  /// People sign in at the website of the service. The password of the
+  /// connection is then the key that the service gave to the app.
+  bool get signsIn => this == google || this == onedrive || this == dropbox;
+  bool get cloud => this == dav || signsIn;
+}
 
 enum ProxyKind { none, socks5, http }
 
@@ -86,6 +110,7 @@ class ConnSpec {
     this.password = '',
     this.domain = '',
     this.startPath = '/',
+    this.base = '',
     this.tls = TlsMode.none,
     this.allowBadCert = false,
     this.oldServer = false,
@@ -101,6 +126,10 @@ class ConnSpec {
   final String id;
   ConnKind kind;
   String name, host, user, password, domain, startPath;
+
+  /// WebDAV: the folder on the server that all paths start from, such as
+  /// /remote.php/webdav.
+  String base;
   int port;
   TlsMode tls;
   bool allowBadCert;
@@ -120,12 +149,12 @@ class ConnSpec {
   String get label => name.isNotEmpty ? name : host;
 
   static int defaultPort(ConnKind k) =>
-      switch (k) { ConnKind.ftp => 21, ConnKind.smb => 445, ConnKind.peer => 42042 };
+      switch (k) { ConnKind.ftp => 21, ConnKind.smb => 445, ConnKind.peer => 42042, _ => 443 };
 
   /// Secrets are left out; the caller stores them encrypted.
   Map<String, Object?> toJson() => {
         'id': id, 'kind': kind.name, 'name': name, 'host': host, 'port': port, 'user': user,
-        'domain': domain, 'startPath': startPath, 'tls': tls.name, 'allowBadCert': allowBadCert, 'oldServer': oldServer,
+        'domain': domain, 'startPath': startPath, 'base': base, 'tls': tls.name, 'allowBadCert': allowBadCert, 'oldServer': oldServer,
         'proxy': proxy.name, 'proxyHost': proxyHost, 'proxyPort': proxyPort, 'proxyUser': proxyUser,
         'interface': interfaceName,
       };
@@ -139,6 +168,7 @@ class ConnSpec {
         user: j['user'] as String? ?? '',
         domain: j['domain'] as String? ?? '',
         startPath: j['startPath'] as String? ?? '/',
+        base: j['base'] as String? ?? '',
         tls: TlsMode.values.byName(j['tls'] as String? ?? 'none'),
         allowBadCert: j['allowBadCert'] as bool? ?? false,
         oldServer: j['oldServer'] as bool? ?? false,

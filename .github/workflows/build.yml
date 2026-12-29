@@ -25,7 +25,7 @@ jobs:
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
       - run: flutter analyze lib test
-      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/lan_ui_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart test/compress_test.dart test/editor_test.dart test/pick_test.dart test/search_test.dart test/search_ui_test.dart
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/lan_ui_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart test/compress_test.dart test/editor_test.dart test/pick_test.dart test/search_test.dart test/search_ui_test.dart test/dav_test.dart test/cloud_test.dart
       - name: A drive that starts, made from an installation image
         run: bash tool/ci/usb_layout.sh
       - name: Linux's own formats, and its services
@@ -39,11 +39,11 @@ jobs:
         run: |
           bash tool/build_7zip.sh host "$RUNNER_TEMP/7zip"
           SEVENZIP="$RUNNER_TEMP/7zip/7zz" flutter test test/unpack_test.dart
-      - name: Transfers against real FTP, FTPS and SMB servers
+      - name: Transfers against real FTP, FTPS, SMB and WebDAV servers
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq samba proftpd-core proftpd-mod-crypto
-          sudo systemctl stop smbd proftpd || true
+          sudo apt-get install -yq samba proftpd-core proftpd-mod-crypto apache2
+          sudo systemctl stop smbd proftpd apache2 || true
           (cd /tmp && apt-get download vsftpd && dpkg -x vsftpd_*.deb vsftpd)
           sudo pip install --break-system-packages pyftpdlib pyopenssl
           sudo VSFTPD=/tmp/vsftpd/usr/sbin/vsftpd bash tool/servers/start.sh
@@ -59,8 +59,18 @@ jobs:
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/lan_ui_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart test/compress_test.dart test/editor_test.dart test/pick_test.dart test/search_test.dart test/search_ui_test.dart
-      - run: flutter build windows --release --dart-define=RELEASE=${{ github.event_name == 'release' && !github.event.release.prerelease }}
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/lan_ui_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart test/compress_test.dart test/editor_test.dart test/pick_test.dart test/search_test.dart test/search_ui_test.dart test/dav_test.dart test/cloud_test.dart
+      # Where people sign in to their cloud drives, the app has to be known there.
+      # Without these, the buttons for it stay away.
+      - name: What the app is registered under with the cloud drives
+        shell: bash
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+        run: bash tool/ci/clouds.sh
+      - run: flutter build windows --release --dart-define=RELEASE=${{ github.event_name == 'release' && !github.event.release.prerelease }} --dart-define-from-file=clouds.json
       - name: Add the Visual C++ runtime
         shell: pwsh
         run: |
@@ -131,7 +141,17 @@ jobs:
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter build apk --release --dart-define=RELEASE=${{ github.event_name == 'release' && !github.event.release.prerelease }}
+      # Where people sign in to their cloud drives, the app has to be known there.
+      # Without these, the buttons for it stay away.
+      - name: What the app is registered under with the cloud drives
+        shell: bash
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+        run: bash tool/ci/clouds.sh
+      - run: flutter build apk --release --dart-define=RELEASE=${{ github.event_name == 'release' && !github.event.release.prerelease }} --dart-define-from-file=clouds.json
       - name: Images on a pretended USB stick
         run: cd android && ./gradlew -q :app:testDebugUnitTest
       - name: Sign a throwaway copy for the emulator
@@ -198,8 +218,18 @@ jobs:
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
-      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/lan_ui_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart test/compress_test.dart test/editor_test.dart test/pick_test.dart test/search_test.dart test/search_ui_test.dart
-      - run: flutter build macos --release --dart-define=RELEASE=${{ github.event_name == 'release' && !github.event.release.prerelease }}
+      - run: flutter test test/core_test.dart test/setup_test.dart test/office_test.dart test/band_test.dart test/nearby_test.dart test/share_test.dart test/peer_test.dart test/open_with_test.dart test/lan_test.dart test/lan_ui_test.dart test/delete_test.dart test/sidebar_test.dart test/watch_test.dart test/eject_test.dart test/burn_test.dart test/usb_layout_test.dart test/pin_test.dart test/drives_test.dart test/type_filter_test.dart test/update_test.dart test/compress_test.dart test/editor_test.dart test/pick_test.dart test/search_test.dart test/search_ui_test.dart test/dav_test.dart test/cloud_test.dart
+      # Where people sign in to their cloud drives, the app has to be known there.
+      # Without these, the buttons for it stay away.
+      - name: What the app is registered under with the cloud drives
+        shell: bash
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+        run: bash tool/ci/clouds.sh
+      - run: flutter build macos --release --dart-define=RELEASE=${{ github.event_name == 'release' && !github.event.release.prerelease }} --dart-define-from-file=clouds.json
       - name: Disc contents, and an image over a whole disk
         run: bash tool/ci/mac_burn.sh
       - name: Package
@@ -241,8 +271,18 @@ jobs:
       - run: |
           git clone -q --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      # Where people sign in to their cloud drives, the app has to be known there.
+      # Without these, the buttons for it stay away.
+      - name: What the app is registered under with the cloud drives
+        shell: bash
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+        run: bash tool/ci/clouds.sh
       - name: Build and package
-        run: bash installer/linux/in_container.sh --dart-define=RELEASE=${{ github.event_name == 'release' && !github.event.release.prerelease }}
+        run: bash installer/linux/in_container.sh --dart-define=RELEASE=${{ github.event_name == 'release' && !github.event.release.prerelease }} --dart-define-from-file=clouds.json
       - name: Use the installed app and take pictures
         run: |
           sudo apt-get update -q
