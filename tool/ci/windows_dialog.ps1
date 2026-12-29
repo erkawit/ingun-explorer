@@ -26,7 +26,7 @@ try {
   Set-ItemProperty $k ToastEnabled 0 -Type DWord
   Get-Service WpnUserService* | Restart-Service -Force
 } catch { "Windows' messages stay on: $_" }
-function Tidy { if ([Ui]::Front() -eq 'New notification') { 'A message of Windows is in front'; Shot "dialog-message-$n"; [Ui]::Click(120, 744) }; Pickers | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 1; Remove-Item $out -ErrorAction SilentlyContinue }
+function Tidy { if ([Ui]::Front() -eq 'New notification') { 'A message of Windows is in front'; Shot "dialog-message-$n"; [Ui]::Click(120, 744) }; Pickers | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep 1; ClearScreen; Remove-Item $out -ErrorAction SilentlyContinue }
 
 "UAC: $((Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System).EnableLUA)"
 "Portable copy: $((Start-Process build\windows\x64\runner\Release\IngUnExplorer.exe '--dialog-on' -Wait -PassThru).ExitCode) (must refuse)"
