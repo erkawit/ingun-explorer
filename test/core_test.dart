@@ -210,6 +210,20 @@ void main() {
     expect(Directory(at('e')).listSync(), isEmpty);
   });
 
+  test('cancelling after the last piece of work changes nothing any more', () async {
+    for (final n in [1, 2]) {
+      final l = [for (var i = 0; i < n; i++) (await LocalVfs().stat((await make('late$n/$i')).path))!];
+      await Directory(at('into$n')).create();
+      late final CopyEngine e;
+      // Moves on one drive are renames, and the first one is told at once.
+      e = CopyEngine(JobSpec(sources: l, from: null, to: null, destDir: at('into$n'), move: true), (m) {
+        if (m is Progress && m.files == 1 && m.scanning) e.control('cancel');
+      });
+      final r = await e.run();
+      expect((r.pairs.length, r.cancelled, r.clean), (1, n == 2, n == 1));
+    }
+  });
+
   test('search answers while the first scan runs, and lists new files once', () async {
     await make('top.txt');
     // Enough folders for the scan to pause and answer in between.

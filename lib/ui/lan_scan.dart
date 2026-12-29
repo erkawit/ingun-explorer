@@ -34,12 +34,13 @@ IconData lanIcon(LanDevice d) => switch (d.kind) {
 
 enum LanSort { name, ip, mac, maker, ping }
 
-/// Empty texts go last, whichever way the table is sorted.
+/// This device comes first and empty texts last, whichever way the table is sorted.
 List<LanDevice> sortLan(List<LanDevice> l, LanSort by, bool desc, [String Function(LanDevice)? shown]) {
   shown ??= (d) => d.name;
   int text(String a, String b) => a.isEmpty == b.isEmpty ? (desc ? naturalCompare(b, a) : naturalCompare(a, b)) : (a.isEmpty ? 1 : -1);
   return l
     ..sort((a, b) {
+      if (a.self != b.self) return a.self ? -1 : 1;
       final c = switch (by) {
         LanSort.name => text(shown!(a), shown(b)),
         LanSort.mac => text(a.mac, b.mac),
@@ -53,7 +54,7 @@ List<LanDevice> sortLan(List<LanDevice> l, LanSort by, bool desc, [String Functi
 
 /// The person's own name for the device, or else the one it gives itself.
 String lanName(LanDevice d) {
-  final n = app.lanNames.of(d);
+  final n = d.self ? '' : app.lanNames.of(d);
   return n.isEmpty ? d.name : n;
 }
 
@@ -138,10 +139,13 @@ class _LanScanDialogState extends State<LanScanDialog> {
   void initState() {
     super.initState();
     _receivers;
-    unawaited(_networks());
+    unawaited(_networks(opening: true));
   }
 
-  Future<void> _networks() async {
+  /// Finds this device's address and fills in its whole network, 1 to 254. A
+  /// range typed since the window opened stays.
+  Future<void> _networks({bool opening = false}) async {
+    final before = _nets;
     final l = await ownRanges();
     final own = await localAddresses();
     if (!mounted) return;
@@ -149,8 +153,9 @@ class _LanScanDialogState extends State<LanScanDialog> {
       _ready = true;
       _nets = l;
       _own = own;
-      // Another Wi-Fi since the last time: its range replaces ours.
-      if (!lan.running && l.isNotEmpty && parseRange(_range.text, own)?.any(own.contains) != true) _range.text = l.first;
+      if (!lan.running && l.isNotEmpty && (opening ? !l.contains(_range.text) : _range.text.trim().isEmpty || (before.contains(_range.text) && !l.contains(_range.text)))) {
+        _range.text = l.first;
+      }
     });
   }
 
@@ -162,8 +167,17 @@ class _LanScanDialogState extends State<LanScanDialog> {
     super.dispose();
   }
 
+  /// This device's own addresses in the chosen range.
+  String get _here {
+    final ips = parseRange(_range.text, _own)?.toSet() ?? {};
+    return _own.where(ips.contains).join(', ');
+  }
+
   Future<void> _scan() async {
     if (lan.running) return lan.stop();
+    // Perhaps another Wi-Fi by now.
+    await _networks();
+    if (!mounted || lan.running) return;
     final ips = parseRange(_range.text, _own);
     setState(() => _error = ips == null ? tl(_nets.isEmpty && _range.text.trim().isEmpty ? 'noNetwork' : 'badRange') : null);
     if (ips == null) return;
@@ -194,6 +208,7 @@ class _LanScanDialogState extends State<LanScanDialog> {
 
   /// Things to press, the most useful first.
   List<(IconData, String, VoidCallback)> _actions(LanDevice d) {
+    // Nothing is sent to this device itself.
     if (d.self) return const [];
     final to = _receivers.at(d.ip);
     final web = [for (final p in const [80, 443, 8080]) if (d.ports.contains(p)) p].firstOrNull;
@@ -205,6 +220,16 @@ class _LanScanDialogState extends State<LanScanDialog> {
       if (web != null)
         (Icons.language, tl('web'), () => unawaited(Handoff.openUrl('${web == 443 ? 'https' : 'http'}://${d.ip}${web == 8080 ? ':8080' : ''}/'))),
     ];
+  }
+
+  /// Marks this device in the list.
+  Widget _me() {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(6)),
+      child: Text(tl('me'), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: cs.onPrimary)),
+    );
   }
 
   /// Services that this app has no button for.
@@ -280,7 +305,7 @@ class _LanScanDialogState extends State<LanScanDialog> {
             ].where((r) => r.$2.isNotEmpty);
             return AlertDialog(
               title: Row(children: [Icon(lanIcon(d), color: cs.primary), const SizedBox(width: 10), Expanded(child: Text(lanName(d).isEmpty ? d.ip : lanName(d))),
-                if (!d.self) IconButton(tooltip: tl('nameIt'), onPressed: () => nameLanDevice(c, d), icon: const Icon(Icons.edit_outlined, size: 20)),
+                if (d.self) _me() else IconButton(tooltip: tl('nameIt'), onPressed: () => nameLanDevice(c, d), icon: const Icon(Icons.edit_outlined, size: 20)),
               ]),
               content: SizedBox(
                 width: 420,
@@ -376,12 +401,12 @@ class _LanScanDialogState extends State<LanScanDialog> {
             child: Row(children: [
               Flexible(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(d.self ? '${lanName(d)} (${tr('thisDevice')})' : (lanName(d).isEmpty ? '–' : lanName(d)),
+                  Text(lanName(d).isEmpty ? '–' : lanName(d),
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                   if (app.lanNames.of(d).isNotEmpty && d.name.isNotEmpty) Text(d.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: soft.copyWith(fontSize: 12)),
                 ]),
               ),
-              if (!d.self) _pencil(d),
+              d.self ? Padding(padding: const EdgeInsets.only(left: 8), child: _me()) : _pencil(d),
               const SizedBox(width: 6),
             ]),
           ),
@@ -404,7 +429,7 @@ class _LanScanDialogState extends State<LanScanDialog> {
   Widget _card(LanDevice d) {
     final cs = Theme.of(context).colorScheme;
     final acts = _actions(d), rest = _rest(d);
-    final about = [if (lanName(d) != d.name && d.name.isNotEmpty) d.name, if (lanName(d).isNotEmpty) d.ip, if (_makerText(d).isNotEmpty) _makerText(d), if (d.ms != null) formatMs(d.ms!), if (d.self) tr('thisDevice')].join('  ·  ');
+    final about = [if (lanName(d) != d.name && d.name.isNotEmpty) d.name, if (lanName(d).isNotEmpty) d.ip, if (_makerText(d).isNotEmpty) _makerText(d), if (d.ms != null) formatMs(d.ms!)].join('  ·  ');
     return InkWell(
       onTap: () => _details(d),
       child: Container(
@@ -429,7 +454,7 @@ class _LanScanDialogState extends State<LanScanDialog> {
                 ),
             ]),
           ),
-          if (!d.self) IconButton(tooltip: tl('nameIt'), iconSize: 19, color: cs.onSurfaceVariant, onPressed: () => nameLanDevice(context, d), icon: const Icon(Icons.edit_outlined)),
+          if (d.self) _me() else IconButton(tooltip: tl('nameIt'), iconSize: 19, color: cs.onSurfaceVariant, onPressed: () => nameLanDevice(context, d), icon: const Icon(Icons.edit_outlined)),
         ]),
       ),
     );
@@ -482,6 +507,7 @@ class _LanScanDialogState extends State<LanScanDialog> {
                       decoration: InputDecoration(
                         labelText: tl('range'),
                         hintText: '192.168.1.1-254',
+                        helperText: _here.isEmpty ? null : '${tl('me')}: $_here',
                         errorText: _error,
                         errorMaxLines: 3,
                         suffixIcon: _nets.length < 2
@@ -490,9 +516,10 @@ class _LanScanDialogState extends State<LanScanDialog> {
                                 tooltip: tr('adapter'),
                                 icon: const Icon(Icons.expand_more),
                                 itemBuilder: (_) => [for (final n in _nets) PopupMenuItem(value: n, child: Text(n))],
-                                onSelected: (v) => _range.text = v,
+                                onSelected: (v) => setState(() => _range.text = v),
                               ),
                       ),
+                      onChanged: (_) => setState(() {}),
                       onSubmitted: (_) => _scan(),
                     ),
                   ),
