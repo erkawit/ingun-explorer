@@ -1,3 +1,13 @@
+# IngUn Explorer 1.6.0
+
+- **IngUn Explorer for Linux:** with almost everything the other systems have, for Intel/AMD and ARM. Choose `.deb` for Debian, Ubuntu and Linux Mint, `.rpm` for Fedora and openSUSE, `.AppImage` for any other, or `.tar.gz` for a folder to unpack anywhere. It updates inside the app too. Two things differ: Line is not in the share list, and other programs keep the desktop's own window for choosing files.
+- **Work with IngUn Text Editor:** a switch in the settings, off at first. While it is on, text and code files open in that editor, and the menu of a folder creates new files, such as text, Markdown or Python, and opens them there. A program you chose for a file type still comes first, and files that run, web pages and tables open as before. IngUn Text Editor has to be installed; if it is not, the app shows where to get it.
+- **Network scan (IP):** the window shows this device's own address at once and fills in the range by itself. In the results this device comes first, marked "This device", without buttons to send to it or connect to it.
+- **Fills the screen:** the app opens as large as the screen on Windows, Mac and Linux, also when another program shows a folder in it. You can still make the window smaller.
+- **Open downloads and folders with IngUn Explorer (Android):** when a browser or another app asks what should open them, IngUn Explorer is in the list. Android asks which app to use, and a switch in the settings takes it off the list.
+- **New colours:** blue and navy, like the logo, in the light and the dark theme.
+- **Fixed:** a transfer cancelled just after its last file arrived now counts as done, so it can be undone. On Windows, a deletion can be undone also when one record in the Recycle Bin cannot be read.
+
 # IngUn Explorer 1.5.0
 
 - **Find any file at once:** the search knows the names of all files on every drive, network drives included, and lists the matches while you type. A list of a million names answers in less than a tenth of a second on our test machine. The first time, the app reads all names in the background; after that it keeps up with new, renamed and deleted files by itself.

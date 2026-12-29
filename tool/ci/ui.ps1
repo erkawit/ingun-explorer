@@ -35,11 +35,29 @@ public static class Ui {
   public static uint FrontProcess() { uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; }
   [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
+  delegate bool Each(IntPtr h, IntPtr x);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr x);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  // Minimizes the windows with this in the title, without bringing another to the front.
+  public static int Minimize(string title) {
+    var n = 0;
+    EnumWindows((h, x) => {
+      var s = new StringBuilder(300); GetWindowText(h, s, 300);
+      if (IsWindowVisible(h) && !IsIconic(h) && s.ToString().Contains(title)) { ShowWindow(h, 7); n++; }
+      return true;
+    }, IntPtr.Zero);
+    return n;
+  }
   public static bool Maximized() { return IsZoomed(GetForegroundWindow()); }
   public static void Restore() { ShowWindow(GetForegroundWindow(), 9); }
   public static string Front() { var s = new StringBuilder(200); GetWindowText(GetForegroundWindow(), s, 200); return s.ToString(); }
 }
 '@
+# GitHub's own console lies on the screen of some build machines. A program that opens
+# behind it does not get the clicks meant for it.
+function ClearScreen { if ([Ui]::Minimize('hosted-compute-agent')) { "Minimized GitHub's console" } }
+ClearScreen
 # '^d' is Ctrl+D, '%p' is Alt+P, '{ESC}' is Escape, '{ENTER}' is Enter, '{DOWN}' is the arrow, anything else is typed.
 function Keys($k, $wait = 2) {
   if ($k -eq '{ESC}') { [Ui]::Press(0, 27) }

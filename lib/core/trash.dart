@@ -64,11 +64,17 @@ class Trash {
       final code = await Isolate.run(() => _recycle(paths));
       if (code != 0) throw FileSystemException('Windows could not delete the files (code $code)');
       final wanted = {for (final x in paths) x.toLowerCase()};
-      final seen = <String>{};
-      return [
-        for (final t in await _windowsBin(paths.map((x) => p.rootPrefix(x)).toSet()))
-          if (t.when >= before && wanted.contains(t.original.toLowerCase()) && seen.add(t.original.toLowerCase())) t
-      ];
+      final roots = paths.map((x) => p.rootPrefix(x)).toSet();
+      // Another program, such as a virus scanner, can hold a new record for a moment.
+      for (var tries = 1;; tries++) {
+        final seen = <String>{};
+        final found = [
+          for (final t in await _windowsBin(roots))
+            if (t.when >= before && wanted.contains(t.original.toLowerCase()) && seen.add(t.original.toLowerCase())) t
+        ];
+        if (found.length >= wanted.length || tries == 5) return found;
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
     }
     final out = <Trashed>[];
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -165,8 +171,12 @@ class Trash {
               for (final f in u.listSync().whereType<File>()) {
                 final n = p.basename(f.path);
                 if (!n.startsWith(r'$I')) continue;
-                final t = parseInfo(f.readAsBytesSync(), f.path);
-                if (t != null) out.add(t);
+                try {
+                  final t = parseInfo(f.readAsBytesSync(), f.path);
+                  if (t != null) out.add(t);
+                } catch (_) {
+                  // One record that cannot be read hides no others.
+                }
               }
             } catch (_) {
               // Another user's bin.
