@@ -1,0 +1,40 @@
+libEGL warning: DRI3 error: Could not get DRI3 device
+libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering
+[IMPORTANT:flutter/shell/platform/embedder/embedder_surface_gl_impeller.cc(127)] Using the Impeller rendering backend (OpenGLESSDF).
+
+** (com.ingun.explorer:14253): WARNING **: 06:25:36.316: Timed out waiting for OpenGL frame of size 1280x781 (have 1280x720)
+libEGL warning: DRI3 error: Could not get DRI3 device
+libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering
+[IMPORTANT:flutter/shell/platform/embedder/embedder_surface_gl_impeller.cc(127)] Using the Impeller rendering backend (OpenGLESSDF).
+
+** (com.ingun.explorer:14382): WARNING **: 06:26:00.794: Timed out waiting for OpenGL frame of size 1280x781 (have 1280x720)
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Suggested packages:
+  xorriso network-manager bluez gnome-keyring
+The following packages will be upgraded:
+  ingun-explorer
+1 upgraded, 0 newly installed, 0 to remove and 117 not upgraded.
+Need to get 0 B/10.4 MB of archives.
+After this operation, 0 B of additional disk space will be used.
+Get:1 /tmp/tmp.4YnjbT5OiZ/ingun-explorer.deb ingun-explorer arm64 1.6.0 [10.4 MB]
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 224115 files and directories currently installed.)
+Preparing to unpack .../ingun-explorer.deb ...
+Unpacking ingun-explorer (1.6.0) over (0.0.1) ...
+Setting up ingun-explorer (1.6.0) ...
+Processing triggers for hicolor-icon-theme (0.17-2) ...
+
+Running kernel seems to be up-to-date.
+
+Restarting services...
+
+Service restarts being deferred:
+ systemctl restart hosted-compute-agent.service
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+
