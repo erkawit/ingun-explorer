@@ -151,11 +151,11 @@ class Sidebar extends StatelessWidget {
               child: _Row(icon: Icons.cloud_done_outlined, label: x.label, onTap: () => _go(null, x.path), drop: () => (null, x.path), trailing: _pinButton(context, null, x.path)),
             ),
           for (final c in app.connections)
-            if (c.kind == ConnKind.dav) _connection(context, c),
+            if (c.kind.cloud) _connection(context, c),
           _title(context, tr('connections'), Icons.add, tr('addConnection'),
               () => showDialog<void>(context: context, builder: (_) => const ConnectionDialog())),
           for (final c in app.connections)
-            if (c.kind != ConnKind.dav) _connection(context, c),
+            if (!c.kind.cloud) _connection(context, c),
           _title(context, 'CloudShare'),
           ListenableBuilder(
             listenable: app.share,
@@ -221,7 +221,7 @@ class Sidebar extends StatelessWidget {
         onTap: () => _go(c, c.startPath),
         drop: () => (c, c.startPath),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (c.kind == ConnKind.dav) _pinButton(context, c, c.startPath),
+          if (c.kind.cloud) _pinButton(context, c, c.startPath),
           if (app.connected(c)) DisconnectButton(c),
           PopupMenuButton<int>(
           tooltip: tr('more'),

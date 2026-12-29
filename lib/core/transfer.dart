@@ -556,13 +556,14 @@ class CopyEngine {
 
   /// Network copies retry, continuing where the last attempt stopped.
   Future<void> _stream(Vfs src, Vfs dst, _File f, String tmp, void Function(int) count, void Function() reset) async {
+    final size = await src.sizeOf(f.src);
     for (var attempt = 1;; attempt++) {
       var start = 0;
       if (attempt > 1) {
         reset();
         if (dst.canResume) {
           final t = await dst.stat(tmp);
-          if (t != null && t.size <= f.src.size) start = t.size;
+          if (t != null && size != null && t.size <= size) start = t.size;
         }
         count(start);
       }
@@ -575,8 +576,8 @@ class CopyEngine {
               count(n);
             }),
             start: start,
-            length: f.src.size - start);
-        if (got != f.src.size) throw VfsException('Got $got of ${f.src.size} bytes');
+            length: size == null ? null : size - start);
+        if (size != null && got != size) throw VfsException('Got $got of $size bytes');
         return;
       } on _Cancelled {
         rethrow;

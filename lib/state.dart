@@ -14,6 +14,7 @@ import 'core/editor.dart';
 import 'core/local_fs.dart';
 import 'core/native.dart';
 import 'core/natural.dart';
+import 'core/oauth.dart';
 import 'core/peer.dart';
 import 'core/rename.dart';
 import 'core/search.dart';
@@ -482,6 +483,7 @@ class AppState extends ChangeNotifier {
     final dir = (await getApplicationSupportDirectory()).path;
     final a = AppState(dir);
     app = a;
+    CloudKeys.onNew = (id, key) => unawaited(a._newKey(id, key));
     await a._read();
     await a.loadPlaces();
     Unpack.program = await Native.sevenZip();
@@ -537,7 +539,7 @@ class AppState extends ChangeNotifier {
     _searching = true;
     final (roots, slow) = _searchDrives();
     unawaited(search.start(roots, p.join(dataDir, 'names'), slow: slow));
-    if (searchServers) connections.forEach(search.server);
+    if (searchServers) connections.where(_searches).forEach(search.server);
     // The list of versions before 1.5.
     unawaited(File(p.join(dataDir, 'names.idx')).delete().then((_) {}, onError: (Object _) {}));
   }
@@ -551,13 +553,17 @@ class AppState extends ChangeNotifier {
   void setSearchServers(bool on) {
     change(() => searchServers = on);
     for (final c in connections) {
-      on ? search.server(c, visit: connected(c)) : search.leave(c.id, forget: true);
+      on && _searches(c) ? search.server(c, visit: connected(c)) : search.leave(c.id, forget: true);
     }
   }
 
+  /// Google, Microsoft and Dropbox limit how often an app may ask, too low to
+  /// read a whole drive just for its names.
+  static bool _searches(ConnSpec c) => !c.kind.signsIn;
+
   /// A folder on a server was opened.
   void visited(ConnSpec c) {
-    if (searchServers && connections.any((x) => x.id == c.id)) search.server(c, visit: true);
+    if (searchServers && _searches(c) && connections.any((x) => x.id == c.id)) search.server(c, visit: true);
   }
 
   /// The drives to search, and those among them that may be slow to answer.
@@ -688,6 +694,16 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       debugPrint('save: $e');
     }
+  }
+
+  /// A cloud drive replaced the key that opens it.
+  Future<void> _newKey(String id, String key) async {
+    for (final c in [...connections, for (final x in pins) ?x.conn, for (final x in _panes) ?x.conn]) {
+      if (c.id == id) c.password = key;
+    }
+    if (!connections.any((c) => c.id == id)) return;
+    _secrets[id] = (await Native.protect(key), _secrets[id]?.$2 ?? '');
+    saveSoon();
   }
 
   Future<void> _read() async {
@@ -884,7 +900,7 @@ class AppState extends ChangeNotifier {
     }
     _secrets[c.id] = (await Native.protect(c.password), await Native.protect(c.proxyPassword));
     unawaited(_vfs.remove(c.id)?.close());
-    if (searchServers) search.server(c);
+    if (searchServers && _searches(c)) search.server(c);
     saveSoon();
     notifyListeners();
   }
@@ -1122,6 +1138,10 @@ class AppState extends ChangeNotifier {
   /// Drops what was kept for a connection that will not come back.
   void forget(ConnSpec c) => _vfs.remove(c.id)?.close();
 
+  /// Someone is signing in with the browser. Android soon stops apps that are
+  /// out of sight unless they show a notice.
+  String? signingIn;
+
   int _lastNotice = 0;
   void notice() {
     if (!Platform.isAndroid) return;
@@ -1137,7 +1157,7 @@ class AppState extends ChangeNotifier {
     } else if (act.isEmpty && updates.downloading) {
       unawaited(Native.transferNotice(tn('downloading', ['${updates.found?.version}']), (updates.part * 100).floor()));
     } else if (act.isEmpty) {
-      unawaited(Native.transferNotice(server == null ? null : tr('ipTransfer')));
+      unawaited(Native.transferNotice(signingIn ?? (server == null ? null : tr('ipTransfer'))));
     } else {
       final pr = act.first.progress;
       unawaited(Native.transferNotice(act.first.title, pr.totalBytes == 0 ? 0 : pr.bytes * 100 ~/ pr.totalBytes));

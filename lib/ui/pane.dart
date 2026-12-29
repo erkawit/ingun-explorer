@@ -712,6 +712,7 @@ class PathBarState extends State<PathBar> {
 
 String _where(ConnSpec c) => switch (c.kind) {
       ConnKind.dav => c.host,
+      _ when c.kind.signsIn => c.user,
       ConnKind.peer => 'IP  ${c.host}:${c.port}',
       _ => '${c.kind.name.toUpperCase()}  ${c.host}:${c.port}',
     };
@@ -787,7 +788,7 @@ class HomeView extends StatelessWidget {
           for (final x in app.clouds) card(Icons.cloud_done_outlined, x.label, tcl('here'), () => pane.go(null, x.path), drop: (null, x.path)),
           if (pane.picking == null) ...[
             for (final c in app.connections)
-              if (c.kind == ConnKind.dav)
+              if (c.kind.cloud)
                 card(connIcon(c), c.label, _where(c), () => pane.go(c, c.startPath), drop: (c, c.startPath), trailing: app.connected(c) ? DisconnectButton(c) : null),
             card(Icons.add, tcl('add'), null, () => showDialog<void>(context: context, builder: (_) => const ConnectionDialog(kind: ConnKind.dav))),
           ],
@@ -796,7 +797,7 @@ class HomeView extends StatelessWidget {
       if (pane.picking == null) ...[head(tr('connections')),
       wrap([
         for (final c in app.connections)
-          if (c.kind != ConnKind.dav) card(connIcon(c), c.label, _where(c), () => pane.go(c, c.startPath), trailing: app.connected(c) ? DisconnectButton(c) : null),
+          if (!c.kind.cloud) card(connIcon(c), c.label, _where(c), () => pane.go(c, c.startPath), trailing: app.connected(c) ? DisconnectButton(c) : null),
         card(Icons.add, tr('addConnection'), null, () => showDialog<void>(context: context, builder: (_) => const ConnectionDialog())),
       ])],
     ]);
@@ -807,7 +808,7 @@ IconData connIcon(ConnSpec c) => switch (c.kind) {
       ConnKind.smb => Icons.lan_outlined,
       ConnKind.ftp => Icons.dns_outlined,
       ConnKind.peer => Icons.devices_outlined,
-      ConnKind.dav => Icons.cloud_outlined,
+      _ => Icons.cloud_outlined,
     };
 
 IconData pinIcon(Pin x) => x.conn != null ? connIcon(x.conn!) : (app.clouds.any((c) => c.path == x.path) ? Icons.cloud_done_outlined : Icons.folder_outlined);

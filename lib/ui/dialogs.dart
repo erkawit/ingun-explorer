@@ -7,8 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import '../core/clouds.dart';
 import '../core/dav.dart';
 import '../core/drives.dart';
+import '../core/cloud_vfs.dart';
 import '../core/native.dart';
+import '../core/oauth.dart';
 import '../core/rename.dart';
+import '../core/share/handoff.dart';
 import '../core/transfer.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
@@ -248,6 +251,9 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
   String? _error;
   int _kindTick = 0;
 
+  /// Ends the wait for the browser.
+  Completer<void>? _signing;
+
   /// WebDAV: the address as it is typed, and whether to pin the drive.
   late String _address;
   late bool _pin;
@@ -289,6 +295,64 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
         _kindTick++;
       });
 
+  /// Has the person sign in to [l] with the browser and connects.
+  Future<void> _signIn(CloudLogin l) async {
+    final stop = _signing = Completer<void>();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final kind = c.kind, host = c.host, before = c.password;
+    c.kind = l.kind;
+    // Its own checks of the certificate must not be off from another kind.
+    c.allowBadCert = false;
+    app.signingIn = tcl('waiting');
+    app.notice();
+    String? wrong;
+    try {
+      await CloudKeys.signIn(c, open: Handoff.openUrl, cancelled: stop.future, page: tcl('signedIn'));
+      final v = Vfs.open(c) as CloudVfs;
+      try {
+        c.user = await v.account();
+      } finally {
+        unawaited(v.close());
+      }
+      c.host = Uri.parse(l.authorize).host;
+      if (c.name.isEmpty || cloudServices.any((s) => s.name == c.name)) {
+        // Two accounts of one service need telling apart.
+        final twin = app.connections.any((x) => x.kind == l.kind && x.id != c.id);
+        c.name = twin && c.user.isNotEmpty ? '${l.name} (${c.user})' : l.name;
+      }
+    } on SignInCancelled {
+      wrong = '';
+    } catch (e) {
+      wrong = describeError(e);
+    } finally {
+      app.signingIn = null;
+      app.notice();
+      _signing = null;
+    }
+    if (!mounted) return;
+    if (wrong != null) {
+      c
+        ..kind = kind
+        ..host = host
+        ..password = before;
+      setState(() {
+        _busy = false;
+        _error = wrong!.isEmpty ? null : wrong;
+      });
+      return;
+    }
+    await _save(true);
+  }
+
+  @override
+  void dispose() {
+    _signing?.complete();
+    super.dispose();
+  }
+
   void _tidyHost() {
     c.host = c.host.trim();
     // People paste addresses like ftp://host:2121/ or 192.168.1.5:42042.
@@ -322,8 +386,10 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
       _busy = true;
       _error = null;
     });
-    final dav = c.kind == ConnKind.dav;
-    if (!dav) {
+    final dav = c.kind == ConnKind.dav, cloud = c.kind.cloud;
+    if (c.kind.signsIn) {
+      // Its address is known.
+    } else if (!dav) {
       _tidyHost();
     } else if (!readAddress(c, _address)) {
       setState(() {
@@ -364,8 +430,8 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
     }
     await app.saveConnection(c);
     final old = widget.edit;
-    if (dav && old != null && old.startPath != c.startPath) app.unpin(c, old.startPath);
-    if (dav) _pin ? app.pin(c, [c.startPath]) : app.unpin(c, c.startPath);
+    if (cloud && old != null && old.startPath != c.startPath) app.unpin(c, old.startPath);
+    if (cloud) _pin ? app.pin(c, [c.startPath]) : app.unpin(c, c.startPath);
     if (open) unawaited(app.pane.go(c, c.startPath));
     if (mounted) Navigator.pop(context);
   }
@@ -396,17 +462,18 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
             onChanged: (x) => setState(() => f(x as T)),
           ),
         );
-    final peer = c.kind == ConnKind.peer, dav = c.kind == ConnKind.dav;
+    final peer = c.kind == ConnKind.peer, dav = c.kind == ConnKind.dav, signs = c.kind.signsIn;
+    final logins = [for (final l in CloudLogin.all) if (l.ready) l];
     const other = CloudService('', '');
     final nics = {'': tr('automatic'), for (final n in _nics) n.name: '${n.name} (${n.addresses.first.address})'};
     if (!nics.containsKey(c.interfaceName)) nics[c.interfaceName] = c.interfaceName;
     return AlertDialog(
-      title: Text(widget.edit != null ? tr('edit') : dav ? tcl('add') : tr('addConnection')),
+      title: Text(widget.edit != null ? tr('edit') : c.kind.cloud ? tcl('add') : tr('addConnection')),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-            SegmentedButton<ConnKind>(
+            if (!signs) SegmentedButton<ConnKind>(
               showSelectedIcon: false,
               segments: const [
                 ButtonSegment(value: ConnKind.smb, label: Text('SMB')),
@@ -415,9 +482,40 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
                 ButtonSegment(value: ConnKind.dav, label: Text('Cloud')),
               ],
               selected: {c.kind},
-              onSelectionChanged: (s) => _kind(s.first),
+              onSelectionChanged: _busy ? null : (s) => _kind(s.first),
             ),
-            const SizedBox(height: 14),
+            if (!signs) const SizedBox(height: 14),
+            if (_signing != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Row(children: [
+                  const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(tcl('waiting'))),
+                ]),
+              )
+            else if (dav && widget.edit == null && logins.isNotEmpty) ...[
+              Text(tcl('signIn'), style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+              const SizedBox(height: 8),
+              for (final l in logins)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: FilledButton.tonalIcon(onPressed: _busy ? null : () => _signIn(l), icon: const Icon(Icons.cloud_outlined, size: 20), label: Text(l.name)),
+                ),
+              Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 14),
+                child: Text(tcl('orOther'), style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+              ),
+            ] else if (signs) ...[
+              Text('${CloudLogin.of(c.kind).name}  ${c.user}', style: TextStyle(color: cs.onSurfaceVariant)),
+              const SizedBox(height: 10),
+              if (CloudLogin.of(c.kind).ready)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FilledButton.tonalIcon(onPressed: _busy ? null : () => _signIn(CloudLogin.of(c.kind)), icon: const Icon(Icons.login, size: 20), label: Text(tcl('again'))),
+                ),
+              const SizedBox(height: 16),
+            ],
             if (dav)
               Padding(
                 padding: const EdgeInsets.only(bottom: 14),
@@ -441,7 +539,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
                   padding: const EdgeInsets.only(bottom: 14),
                   child: Text(tcl('plain'), style: TextStyle(fontSize: 12, color: cs.error)),
                 ),
-            ] else Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ] else if (!signs) Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(child: text(tr('host'), c.host, (v) => setState(() => c.host = v), type: TextInputType.url, hint: '192.168.1.10')),
               const SizedBox(width: 8),
               SizedBox(
@@ -454,8 +552,8 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
                     onChanged: (v) => c.port = int.tryParse(v) ?? c.port),
               ),
             ]),
-            if (!peer) text(tr('user'), c.user, (v) => c.user = v),
-            text(tr(peer ? 'pairingCode' : 'password'), c.password, (v) => c.password = v, secret: !peer),
+            if (!peer && !signs) text(tr('user'), c.user, (v) => c.user = v),
+            if (!signs) text(tr(peer ? 'pairingCode' : 'password'), c.password, (v) => c.password = v, secret: !peer),
             if (dav)
               Padding(
                 padding: const EdgeInsets.only(bottom: 14),
@@ -474,14 +572,14 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
                   controlAffinity: ListTileControlAffinity.leading,
                   title: Text(tr('allowBadCert')),
                   onChanged: (v) => setState(() => c.allowBadCert = v!)),
-            if (dav)
+            if (dav || signs)
               CheckboxListTile(
                   value: _pin,
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
                   title: Text(tcl('pin')),
                   onChanged: (v) => setState(() => _pin = v!)),
-            if (dav) const SizedBox(height: 14),
+            if (dav || signs) const SizedBox(height: 14),
             if (c.kind == ConnKind.smb)
               CheckboxListTile(
                   value: c.oldServer,
@@ -489,7 +587,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
                   controlAffinity: ListTileControlAffinity.leading,
                   title: Text(tr('oldServer')),
                   onChanged: (v) => setState(() => c.oldServer = v!)),
-            if (!dav) Padding(
+            if (!dav && !signs) Padding(
               padding: const EdgeInsets.only(top: 2, bottom: 16),
               child: FilledButton.tonalIcon(
                   onPressed: _busy || c.host.trim().isEmpty ? null : _find, icon: const Icon(Icons.manage_search, size: 20), label: Text(td('find'))),

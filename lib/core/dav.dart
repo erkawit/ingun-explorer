@@ -12,31 +12,10 @@ import 'vfs.dart';
 /// Cloud drives and NAS boxes that speak WebDAV (RFC 4918). Paths start at the
 /// folder that the address of the connection leads to.
 class DavVfs extends Vfs {
-  DavVfs(this.spec) : _dialer = Dialer(spec) {
-    _http.connectionTimeout = const Duration(seconds: 15);
-    _http.autoUncompress = false;
-    // The dialer decides on proxies; environment variables must not.
-    _http.findProxy = (_) => 'DIRECT';
-    _http.connectionFactory = (uri, _, _) async {
-      final f = _socket();
-      return ConnectionTask.fromSocket(f, () => f.then((s) => s.destroy(), onError: (_) {}));
-    };
-  }
-
+  DavVfs(this.spec) : _dialer = Dialer(spec);
   final ConnSpec spec;
   final Dialer _dialer;
-  final _http = HttpClient();
-
-  Future<Socket> _socket() async {
-    final s = await _dialer.connect(spec.host, spec.port);
-    if (spec.tls == TlsMode.none) return s;
-    try {
-      return await SecureSocket.secure(s, host: spec.host, onBadCertificate: (_) => spec.allowBadCert).timeout(const Duration(seconds: 15));
-    } catch (_) {
-      s.destroy();
-      rethrow;
-    }
-  }
+  late final _http = dialedClient(spec, _dialer);
 
   /// Where Nextcloud, ownCloud and their relatives keep the files, below the
   /// address that people know.

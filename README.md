@@ -42,7 +42,7 @@ The approach was inspired by [Arke](https://github.com/Koimsurai/Arke). No Arke 
 
 ## Good to know
 
-- Google Drive, OneDrive and Dropbox have no WebDAV. They open through the folder that their own program keeps on a computer, so not on Android.
+- Google Drive, OneDrive and Dropbox ask for the sign-in in the browser; the app keeps only the key they give it, encrypted. What others shared with you shows in Google Drive once a shortcut to it is in "My Drive". The search does not cover these three. Deleted files go to the service's own trash.
 - SMB works up to version 2.1. Servers that demand SMB 3 encryption are not reachable through a connection; on Windows, type `\\server\share` in the path bar instead, which uses Windows' own SMB.
 - Local files go to the Recycle Bin (Windows), the Trash (Mac and Linux) or the app's own trash (Android), after a question. Deleting permanently is a separate command. Servers, and on Windows network drives and memory sticks, have no bin, so deleting there is always permanent.
 - A permanent delete warns in detail, waits five seconds, needs a tick, and is recorded on the device only (Settings > Permanent deletion history).
@@ -87,6 +87,8 @@ sudo bash tool/servers/start.sh && flutter test test/network_test.dart   # Linux
 The app is its own installer: `lib/setup` holds the screens. On Windows, Inno Setup unpacks the app and starts it with `--setup`; on a Mac, the app shows them when it is opened from the disk image. For unattended installs use `IngUn-Explorer-Setup.exe /VERYSILENT` or the `.pkg`.
 
 The build leaves the APK unsigned; `tool/sign_apk.sh` signs it with the key in `INGUN_SIGNING_KEY`, which CI reads from the Actions secret of that name. Publishing a release on GitHub, tagged like `v1.0.0`, builds, tests and attaches the files to it.
+
+Signing in to Google Drive, OneDrive and Dropbox needs the app registered with each. CI reads `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID` and `DROPBOX_APP_KEY` from the Actions secrets and passes them on as `--dart-define`; without them the buttons stay away. The addresses to register for the way back are `http://localhost` (Microsoft, public client) and `http://localhost:47821/` (Dropbox); Google needs a client of the kind "Desktop app".
 
 Installed apps look for the newest release and offer it once its files and `SHA256SUMS.txt` are attached. What they show as new comes from `CHANGELOG.<language>.md` at the release's tag, or `CHANGELOG.md`, under the heading `# IngUn Explorer 1.0.0`. The version code in `pubspec.yaml` must rise with every release. A pre-release tagged like `v1.0.0-test.2` is offered only to test builds; set `testBuild` in `lib/ui/sheets.dart` to the same number.
 

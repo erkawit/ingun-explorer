@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'dav.dart';
+import 'dropbox.dart';
 import 'ftp.dart';
+import 'gdrive.dart';
 import 'local_fs.dart';
+import 'onedrive.dart';
 import 'peer.dart';
 import 'smb.dart';
 
@@ -53,6 +56,9 @@ abstract class Vfs {
 
   bool get canResume => true;
 
+  /// How many bytes [read] gives; null where nobody knows before the end.
+  Future<int?> sizeOf(Entry e) async => e.size;
+
   String join(String dir, String name) => dir.endsWith('/') ? '$dir$name' : '$dir/$name';
   String parent(String path) {
     final i = path.lastIndexOf('/');
@@ -66,11 +72,27 @@ abstract class Vfs {
       ConnKind.smb => SmbVfs(spec),
       ConnKind.peer => PeerVfs(spec),
       ConnKind.dav => DavVfs(spec),
+      ConnKind.google => GoogleVfs(spec),
+      ConnKind.onedrive => OneDriveVfs(spec),
+      ConnKind.dropbox => DropboxVfs(spec),
     };
   }
 }
 
-enum ConnKind { ftp, smb, peer, dav }
+enum ConnKind {
+  ftp,
+  smb,
+  peer,
+  dav,
+  google,
+  onedrive,
+  dropbox;
+
+  /// People sign in at the website of the service. The password of the
+  /// connection is then the key that the service gave to the app.
+  bool get signsIn => this == google || this == onedrive || this == dropbox;
+  bool get cloud => this == dav || signsIn;
+}
 
 enum ProxyKind { none, socks5, http }
 
@@ -127,7 +149,7 @@ class ConnSpec {
   String get label => name.isNotEmpty ? name : host;
 
   static int defaultPort(ConnKind k) =>
-      switch (k) { ConnKind.ftp => 21, ConnKind.smb => 445, ConnKind.peer => 42042, ConnKind.dav => 443 };
+      switch (k) { ConnKind.ftp => 21, ConnKind.smb => 445, ConnKind.peer => 42042, _ => 443 };
 
   /// Secrets are left out; the caller stores them encrypted.
   Map<String, Object?> toJson() => {

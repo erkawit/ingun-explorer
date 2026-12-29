@@ -18,6 +18,28 @@ Future<InternetAddress?> sourceAddress(ConnSpec s) async {
   throw VfsException('Network adapter "${s.interfaceName}" is not connected', permanent: true);
 }
 
+/// An HTTP client that goes the way that [spec] asks for.
+HttpClient dialedClient(ConnSpec spec, Dialer dialer) => HttpClient()
+  ..connectionTimeout = const Duration(seconds: 15)
+  ..autoUncompress = false
+  // The dialer decides on proxies; environment variables must not.
+  ..findProxy = ((_) => 'DIRECT')
+  ..connectionFactory = (uri, _, _) async {
+    Future<Socket> open() async {
+      final s = await dialer.connect(uri.host, uri.port);
+      if (uri.scheme != 'https') return s;
+      try {
+        return await SecureSocket.secure(s, host: uri.host, onBadCertificate: (_) => spec.allowBadCert).timeout(_timeout);
+      } catch (_) {
+        s.destroy();
+        rethrow;
+      }
+    }
+
+    final f = open();
+    return ConnectionTask.fromSocket(f, () => f.then((s) => s.destroy(), onError: (_) {}));
+  };
+
 /// Opens sockets for one connection, honouring its adapter and proxy.
 ///
 /// With a proxy, traffic runs through a relay on the loopback interface, so
