@@ -6,6 +6,7 @@ Static site, no build step. Vercel serves this folder.
 - `index.html`: Thai text. English text is in `EN` in `app.js`, matched by `data-i`.
 - `manual.html`, `manual.css`, `manual.js`: the user guide at `/manual`. Its words, Thai and English, are in `manual-text.js`; describe only what the published version does. It shares the `theme` and `lang` settings, the fonts and the `img/tour/` pictures with the main page.
 - `board.html`, `board.css`, `board.js`: the community board at `/board`. Posts live in Supabase; the tables, limits and moderation are in `../supabase/migrations/`, with tests in `../supabase/tests/`. If the inline theme script changes, update its hash in the page's Content-Security-Policy. `.github/workflows/board-keepalive.yml` reads the board daily, because free Supabase projects pause after a quiet week.
+- `privacy.html`: the privacy policy at `/privacy`, Thai and English. Google requires it for signing in to Google Drive; keep it true when the app starts to use other data.
 - `style.css`: the colour tokens match the app's `lib/ui/theme.dart`. Both follow the logo: its blue `#0052f5` and its navy `#071045`.
 
 Font: Anuphan, SIL Open Font License (`fonts/OFL.txt`).
