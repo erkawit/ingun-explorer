@@ -17,6 +17,7 @@ import '../state.dart';
 import 'band.dart';
 import '../pick/menu.dart';
 import 'burn.dart';
+import 'cloud_text.dart';
 import 'compress.dart';
 import 'delete.dart';
 import 'dialogs.dart';
@@ -709,6 +710,12 @@ class PathBarState extends State<PathBar> {
   }
 }
 
+String _where(ConnSpec c) => switch (c.kind) {
+      ConnKind.dav => c.host,
+      ConnKind.peer => 'IP  ${c.host}:${c.port}',
+      _ => '${c.kind.name.toUpperCase()}  ${c.host}:${c.port}',
+    };
+
 /// Start page: drives, folders and saved connections.
 class HomeView extends StatelessWidget {
   const HomeView({super.key, required this.pane});
@@ -756,6 +763,11 @@ class HomeView extends StatelessWidget {
           return Wrap(spacing: 8, runSpacing: 8, children: [for (final c in cards) SizedBox(width: (b.maxWidth - 8 * (n - 1)) / n - 0.01, child: c)]);
         });
     return ListView(padding: const EdgeInsets.fromLTRB(14, 0, 14, 20), children: [
+      // Another program that chooses files takes them from this device only.
+      if ([for (final x in app.pins) if (x.conn == null || pane.picking == null) x] case final pins when pins.isNotEmpty) ...[
+        head(tp('pinned')),
+        wrap([for (final x in pins) card(pinIcon(x), app.folderName(x.conn, x.path), x.conn == null ? x.path : _where(x.conn!), () => pane.go(x.conn, x.path), drop: (x.conn, x.path))]),
+      ],
       if (app.volumes.isNotEmpty) ...[
         head(tr('thisDevice')),
         wrap([
@@ -769,9 +781,22 @@ class HomeView extends StatelessWidget {
         head(tr('places')),
         wrap([for (final e in app.places.entries) card(placeIcon(e.key), tr(e.key), null, () => pane.go(null, e.value), drop: (null, e.value))]),
       ],
+      if (pane.picking == null || app.clouds.isNotEmpty) ...[
+        head(tcl('clouds')),
+        wrap([
+          for (final x in app.clouds) card(Icons.cloud_done_outlined, x.label, tcl('here'), () => pane.go(null, x.path), drop: (null, x.path)),
+          if (pane.picking == null) ...[
+            for (final c in app.connections)
+              if (c.kind == ConnKind.dav)
+                card(connIcon(c), c.label, _where(c), () => pane.go(c, c.startPath), drop: (c, c.startPath), trailing: app.connected(c) ? DisconnectButton(c) : null),
+            card(Icons.add, tcl('add'), null, () => showDialog<void>(context: context, builder: (_) => const ConnectionDialog(kind: ConnKind.dav))),
+          ],
+        ]),
+      ],
       if (pane.picking == null) ...[head(tr('connections')),
       wrap([
-        for (final c in app.connections) card(connIcon(c), c.label, '${c.kind == ConnKind.peer ? 'IP' : c.kind.name.toUpperCase()}  ${c.host}:${c.port}', () => pane.go(c, c.startPath), trailing: app.connected(c) ? DisconnectButton(c) : null),
+        for (final c in app.connections)
+          if (c.kind != ConnKind.dav) card(connIcon(c), c.label, _where(c), () => pane.go(c, c.startPath), trailing: app.connected(c) ? DisconnectButton(c) : null),
         card(Icons.add, tr('addConnection'), null, () => showDialog<void>(context: context, builder: (_) => const ConnectionDialog())),
       ])],
     ]);
@@ -782,7 +807,10 @@ IconData connIcon(ConnSpec c) => switch (c.kind) {
       ConnKind.smb => Icons.lan_outlined,
       ConnKind.ftp => Icons.dns_outlined,
       ConnKind.peer => Icons.devices_outlined,
+      ConnKind.dav => Icons.cloud_outlined,
     };
+
+IconData pinIcon(Pin x) => x.conn != null ? connIcon(x.conn!) : (app.clouds.any((c) => c.path == x.path) ? Icons.cloud_done_outlined : Icons.folder_outlined);
 
 IconData placeIcon(String k) => switch (k) {
       'home' => Icons.home_outlined,

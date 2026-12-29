@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ingun_explorer/core/dav.dart';
 import 'package:ingun_explorer/core/drives.dart';
 import 'package:ingun_explorer/core/local_fs.dart';
 import 'package:ingun_explorer/core/peer.dart';
@@ -56,6 +57,11 @@ ConnSpec ftp({TlsMode tls = TlsMode.none}) => ConnSpec(
     user: tls == TlsMode.none ? 'ingun' : 'ftpu', password: 'secret', tls: tls, allowBadCert: true);
 ConnSpec smb() =>
     ConnSpec(id: 's', kind: ConnKind.smb, host: '127.0.0.1', port: 4445, user: 'ingun', password: 'secret');
+
+/// Apache, encrypted on 8443 and plain on 8081.
+ConnSpec dav({bool plain = false}) => ConnSpec(
+    id: 'd$plain', kind: ConnKind.dav, host: '127.0.0.1', port: plain ? 8081 : 8443, base: '/remote.php/webdav', user: 'ingun', password: 'secret',
+    tls: plain ? TlsMode.none : TlsMode.implicit, allowBadCert: true);
 
 Future<Digest> hash(String f) => sha256.bind(File(f).openRead()).first;
 
@@ -137,6 +143,19 @@ void main() {
   test('FTPS refuses an unknown certificate', () async {
     final v = Vfs.open(ftp(tls: TlsMode.explicit)..allowBadCert = false);
     await expectLater(v.list('/'), throwsA(isA<HandshakeException>()));
+  });
+  for (final plain in [false, true]) {
+    test('WebDAV${plain ? ' without encryption' : ''}', () => roundTrip(dav(plain: plain), '/'), timeout: const Timeout(Duration(minutes: 2)));
+  }
+  test('WebDAV refuses an unknown certificate and a wrong password', () async {
+    final v = Vfs.open(dav()..allowBadCert = false);
+    await expectLater(v.list('/'), throwsA(isA<HandshakeException>()));
+    await expectLater(Vfs.open(dav()..password = 'no').list('/'), throwsA(isA<DavException>().having((e) => e.status, 'status', 401)));
+  });
+  test('WebDAV is found from the address of the website', () async {
+    final c = dav()..base = '';
+    await DavVfs.locate(c);
+    expect(c.base, '/remote.php/webdav');
   });
   test('SMB', () async {
     final v = Vfs.open(smb());

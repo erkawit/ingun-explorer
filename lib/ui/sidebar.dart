@@ -7,6 +7,7 @@ import '../core/native.dart';
 import '../core/vfs.dart';
 import '../i18n.dart';
 import '../state.dart';
+import 'cloud_text.dart';
 import 'dialogs.dart';
 import 'drag.dart';
 import 'eject.dart';
@@ -109,7 +110,7 @@ class Sidebar extends StatelessWidget {
               final row = Tooltip(
                 message: touchUi ? '' : '${x.conn == null ? '' : '${x.conn!.label}  '}${x.path}',
                 child: _Row(
-                  icon: x.conn == null ? Icons.folder_outlined : connIcon(x.conn!),
+                  icon: pinIcon(x),
                   label: app.folderName(x.conn, x.path),
                   selected: app.pane.path == x.path && app.pane.conn?.id == x.conn?.id,
                   onTap: () => _go(x.conn, x.path),
@@ -142,27 +143,19 @@ class Sidebar extends StatelessWidget {
                 onPick?.call();
                 Platform.isWindows || Platform.isMacOS ? Native.openRecycleBin() : showTrash(context);
               }),
+          _title(context, tcl('clouds'), Icons.add, tcl('add'),
+              () => showDialog<void>(context: context, builder: (_) => const ConnectionDialog(kind: ConnKind.dav))),
+          for (final x in app.clouds)
+            Tooltip(
+              message: touchUi ? '' : x.path,
+              child: _Row(icon: Icons.cloud_done_outlined, label: x.label, onTap: () => _go(null, x.path), drop: () => (null, x.path), trailing: _pinButton(context, null, x.path)),
+            ),
+          for (final c in app.connections)
+            if (c.kind == ConnKind.dav) _connection(context, c),
           _title(context, tr('connections'), Icons.add, tr('addConnection'),
               () => showDialog<void>(context: context, builder: (_) => const ConnectionDialog())),
           for (final c in app.connections)
-            _Row(
-              icon: connIcon(c),
-              label: c.label,
-              onTap: () => _go(c, c.startPath),
-              drop: () => (c, c.startPath),
-              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (app.connected(c)) DisconnectButton(c),
-                PopupMenuButton<int>(
-                tooltip: tr('more'),
-                iconSize: 16,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 140),
-                itemBuilder: (_) => [PopupMenuItem(value: 0, child: Text(tr('edit'))), PopupMenuItem(value: 1, child: Text(tr('remove')))],
-                onSelected: (v) => v == 0 ? showDialog<void>(context: context, builder: (_) => ConnectionDialog(edit: c)) : app.removeConnection(c),
-                child: Icon(Icons.more_horiz, size: 16, color: cs.onSurfaceVariant),
-                ),
-              ]),
-            ),
+            if (c.kind != ConnKind.dav) _connection(context, c),
           _title(context, 'CloudShare'),
           ListenableBuilder(
             listenable: app.share,
@@ -218,6 +211,42 @@ class Sidebar extends StatelessWidget {
             }),
       ),
     ]);
+  }
+
+  Widget _connection(BuildContext context, ConnSpec c) {
+    final cs = Theme.of(context).colorScheme;
+    return _Row(
+        icon: connIcon(c),
+        label: c.label,
+        onTap: () => _go(c, c.startPath),
+        drop: () => (c, c.startPath),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (c.kind == ConnKind.dav) _pinButton(context, c, c.startPath),
+          if (app.connected(c)) DisconnectButton(c),
+          PopupMenuButton<int>(
+          tooltip: tr('more'),
+          iconSize: 16,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 140),
+          itemBuilder: (_) => [PopupMenuItem(value: 0, child: Text(tr('edit'))), PopupMenuItem(value: 1, child: Text(tr('remove')))],
+          onSelected: (v) => v == 0 ? showDialog<void>(context: context, builder: (_) => ConnectionDialog(edit: c)) : app.removeConnection(c),
+          child: Icon(Icons.more_horiz, size: 16, color: cs.onSurfaceVariant),
+          ),
+        ]),
+      );
+  }
+
+  /// Pins a cloud drive or takes the pin off again.
+  Widget _pinButton(BuildContext context, ConnSpec? c, String path) {
+    final on = app.isPinned(c, path);
+    return IconButton(
+        tooltip: tp(on ? 'unpin' : 'pin'),
+        visualDensity: VisualDensity.compact,
+        constraints: BoxConstraints.tightFor(width: touchUi ? 40 : 24, height: touchUi ? 40 : 24),
+        padding: EdgeInsets.zero,
+        iconSize: 15,
+        onPressed: () => on ? app.unpin(c, path) : app.pin(c, [path]),
+        icon: Icon(on ? Icons.push_pin : Icons.push_pin_outlined, color: Theme.of(context).colorScheme.onSurfaceVariant));
   }
 
   Widget _workspace(BuildContext context) {

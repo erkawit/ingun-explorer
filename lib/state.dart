@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'core/burn.dart';
+import 'core/clouds.dart';
 import 'core/editor.dart';
 import 'core/local_fs.dart';
 import 'core/native.dart';
@@ -410,6 +411,9 @@ class AppState extends ChangeNotifier {
 
   List<Volume> volumes = [];
   Map<String, String> places = {};
+
+  /// Cloud drives whose own programs keep a folder on this device.
+  List<CloudFolder> clouds = [];
   final search = SearchService();
   FileClip? clip;
   final pins = <Pin>[];
@@ -500,12 +504,32 @@ class AppState extends ChangeNotifier {
       }
     }
     Trash.volumes = [for (final v in volumes) v.path];
+    unawaited(_loadClouds());
     if (_searching) {
       final (roots, slow) = _searchDrives();
       search.drives(roots, slow: slow);
     }
     notifyListeners();
   }
+
+  bool _lookingForClouds = false;
+
+  /// Apart from the rest: a cloud drive may take its time to answer.
+  Future<void> _loadClouds() async {
+    if (_lookingForClouds || Platform.isAndroid || Platform.environment.containsKey('FLUTTER_TEST')) return;
+    _lookingForClouds = true;
+    try {
+      clouds = await compute(_findClouds, [for (final v in volumes) if (!v.network) (v.path, v.label)]);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('cloud drives: $e');
+    } finally {
+      _lookingForClouds = false;
+    }
+  }
+
+  static List<CloudFolder> _findClouds(List<(String, String)> drives) =>
+      findClouds(system: Platform.operatingSystem, env: Platform.environment, drives: drives, registry: Platform.isWindows ? Handoff.registryText : null);
 
   void startServices() {
     if (share.on && volumes.isNotEmpty) unawaited(share.start());
@@ -549,6 +573,8 @@ class AppState extends ChangeNotifier {
   /// What a folder is called where only its name is shown.
   String folderName(ConnSpec? conn, String path) {
     if (conn != null && (path == '/' || path.isEmpty)) return conn.label;
+    final cloud = conn == null ? clouds.where((c) => c.path == path).firstOrNull : null;
+    if (cloud != null) return cloud.label;
     final v = volumes.where((v) => v.path == path && conn == null).firstOrNull;
     if (v != null) return v.label;
     final b = conn == null ? p.basename(path) : path.split('/').where((s) => s.isNotEmpty).last;
@@ -849,6 +875,13 @@ class AppState extends ChangeNotifier {
   Future<void> saveConnection(ConnSpec c) async {
     final i = connections.indexWhere((x) => x.id == c.id);
     i < 0 ? connections.add(c) : connections[i] = c;
+    // Pins and open folders must not go on with the old address or password.
+    for (var k = 0; k < pins.length; k++) {
+      if (pins[k].conn?.id == c.id) pins[k] = Pin(c, pins[k].path);
+    }
+    for (final x in _panes) {
+      if (x.conn?.id == c.id) x.conn = c;
+    }
     _secrets[c.id] = (await Native.protect(c.password), await Native.protect(c.proxyPassword));
     unawaited(_vfs.remove(c.id)?.close());
     if (searchServers) search.server(c);
