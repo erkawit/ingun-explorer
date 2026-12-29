@@ -1,0 +1,48 @@
+
+(com.ingun.explorer:14406): dbind-WARNING **: 03:48:45.990: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+libEGL warning: DRI3 error: Could not get DRI3 device
+libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering
+
+(com.ingun.explorer:14406): Atk-CRITICAL **: 03:48:46.055: atk_socket_embed: assertion 'plug_id != NULL' failed
+[IMPORTANT:flutter/shell/platform/embedder/embedder_surface_gl_impeller.cc(127)] Using the Impeller rendering backend (OpenGLESSDF).
+
+** (com.ingun.explorer:14406): WARNING **: 03:48:47.827: Timed out waiting for OpenGL frame of size 1280x781 (have 1280x720)
+
+(com.ingun.explorer:14528): dbind-WARNING **: 03:49:11.317: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+libEGL warning: DRI3 error: Could not get DRI3 device
+libEGL warning: Ensure your X server supports DRI3 to get accelerated rendering
+
+(com.ingun.explorer:14528): Atk-CRITICAL **: 03:49:11.391: atk_socket_embed: assertion 'plug_id != NULL' failed
+[IMPORTANT:flutter/shell/platform/embedder/embedder_surface_gl_impeller.cc(127)] Using the Impeller rendering backend (OpenGLESSDF).
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Suggested packages:
+  xorriso network-manager bluez gnome-keyring
+The following packages will be upgraded:
+  ingun-explorer
+1 upgraded, 0 newly installed, 0 to remove and 243 not upgraded.
+Need to get 0 B/11.3 MB of archives.
+After this operation, 0 B of additional disk space will be used.
+Get:1 /tmp/tmp.4diYqlTDRG/ingun-explorer.deb ingun-explorer amd64 1.5.0 [11.3 MB]
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 219938 files and directories currently installed.)
+Preparing to unpack .../ingun-explorer.deb ...
+Unpacking ingun-explorer (1.5.0) over (0.0.1) ...
+Setting up ingun-explorer (1.5.0) ...
+Processing triggers for hicolor-icon-theme (0.17-2) ...
+
+Running kernel seems to be up-to-date.
+
+Restarting services...
+
+Service restarts being deferred:
+ /etc/needrestart/restart.d/dbus.service
+ systemctl restart hosted-compute-agent.service
+ systemctl restart networkd-dispatcher.service
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+
