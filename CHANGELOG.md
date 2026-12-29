@@ -1,6 +1,10 @@
 # IngUn Explorer 1.6.0
 
 - **IngUn Explorer for Linux:** with almost everything the other systems have, for Intel/AMD and ARM. Choose `.deb` for Debian, Ubuntu and Linux Mint, `.rpm` for Fedora and openSUSE, `.AppImage` for any other, or `.tar.gz` for a folder to unpack anywhere. It updates inside the app too. Two things differ: Line is not in the share list, and other programs keep the desktop's own window for choosing files.
+- **Cloud drives:** open them from the sidebar and the start page, and pin them there with one press.
+  - **Already on this computer:** the folders that Google Drive, OneDrive, Dropbox, iCloud, Box or Nextcloud keep on Windows and Mac appear by themselves, without signing in. On Linux, those of Dropbox and Nextcloud.
+  - **Google Drive on every system, Android too:** sign in with your browser. Google may warn that it has not verified the app yet. The app shows "My Drive"; for a shared file, add a shortcut to it there first.
+  - **Nextcloud, ownCloud, Koofr, pCloud and others with WebDAV:** choose the service under "Add cloud drive". Many want an app password, and some offer WebDAV only with a paid plan.
 - **Work with IngUn Text Editor:** a switch in the settings, off at first. While it is on, text and code files open in that editor, and the menu of a folder creates new files, such as text, Markdown or Python, and opens them there. A program you chose for a file type still comes first, and files that run, web pages and tables open as before. IngUn Text Editor has to be installed; if it is not, the app shows where to get it.
 - **Network scan (IP):** the window shows this device's own address at once and fills in the range by itself. In the results this device comes first, marked "This device", without buttons to send to it or connect to it.
 - **Fills the screen:** the app opens as large as the screen on Windows, Mac and Linux, also when another program shows a folder in it. You can still make the window smaller.
