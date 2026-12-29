@@ -10,6 +10,7 @@ import '../core/drives.dart';
 import '../core/cloud_vfs.dart';
 import '../core/native.dart';
 import '../core/oauth.dart';
+import '../core/peer.dart';
 import '../core/rename.dart';
 import '../core/share/handoff.dart';
 import '../core/transfer.dart';
@@ -363,6 +364,18 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
     }
   }
 
+  /// Sending files to this device itself makes no sense.
+  Future<bool> _isSelf() async {
+    if (c.kind != ConnKind.peer || c.proxy != ProxyKind.none || !await isThisDevice(c.host, c.port, sharedPort: app.server?.port)) return false;
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _error = tr('ownAddress');
+      });
+    }
+    return true;
+  }
+
   /// Looks up what the server offers and connects straight to the choice.
   Future<void> _find() async {
     setState(() {
@@ -371,6 +384,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
       _error = null;
       _kindTick++;
     });
+    if (await _isSelf() || !mounted) return;
     final path = await pickDrive(context, c);
     if (path == null || !mounted) return;
     setState(() {
@@ -398,6 +412,7 @@ class _ConnectionDialogState extends State<ConnectionDialog> {
       });
       return;
     }
+    if (await _isSelf()) return;
     if (open) {
       if (dav) {
         try {

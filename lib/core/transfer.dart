@@ -204,6 +204,9 @@ class CopyEngine {
   int _errorCount = 0;
   bool _scanDone = false;
   bool _cancel = false;
+
+  /// Whether cancelling left something undone; it can come too late for that.
+  bool _cut = false;
   bool _clean = true;
   Completer<void>? _pause;
   Completer<void>? _changed;
@@ -278,12 +281,14 @@ class CopyEngine {
         await _scan(src, dst, pairs, dirsToRemove);
       } on _Cancelled {
         // Workers notice on their own.
+        _cut = true;
       } catch (e) {
         _error(-1, spec.destDir, e);
       }
       _scanDone = true;
       _notify();
       await Future.wait(workers);
+      if (_cancel && (_queue.isNotEmpty || (spec.move && dirsToRemove.isNotEmpty))) _cut = true;
       if (spec.move && !_cancel) {
         // Deepest first; a folder that still holds a failed file stays.
         for (final (root, d) in dirsToRemove.reversed) {
@@ -303,7 +308,7 @@ class CopyEngine {
     _report(true);
     if (_errorCount > _errors.length) _errors.add('… +${_errorCount - _errors.length}');
     return JobResult([for (final (i, a, b) in pairs) if (!_failedRoots.contains(i)) (a, b)], _errors,
-        _clean && _errorCount == 0 && !_cancel, _cancel);
+        _clean && _errorCount == 0 && !_cut, _cut);
   }
 
   Future<void> _scan(Vfs src, Vfs dst, List<(int, String, String)> pairs, List<(int, Entry)> dirs) async {
@@ -476,9 +481,13 @@ class CopyEngine {
           src ??= Vfs.open(spec.from);
           dst ??= Vfs.open(spec.to);
           await _copy(src, dst, f);
-          if (spec.move && !_cancel) await src.delete(f.src);
+          if (spec.move) {
+            await _gate();
+            await src.delete(f.src);
+          }
           _files++;
         } on _Cancelled {
+          _cut = true;
           return;
         } catch (e) {
           _error(f.root, f.src.path, e);

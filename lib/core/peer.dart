@@ -461,6 +461,14 @@ class PeerVfs extends Vfs {
   }
 }
 
+/// Whether [host] leads back to this device. A loopback address may also be a
+/// tunnel to another one, so it counts only with the port shared here.
+Future<bool> isThisDevice(String host, int port, {int? sharedPort}) async {
+  final h = host.trim().toLowerCase();
+  if (h == 'localhost' || (InternetAddress.tryParse(h)?.isLoopback ?? false)) return port == sharedPort;
+  return h == Platform.localHostname.toLowerCase() || (await localAddresses()).contains(h);
+}
+
 /// Addresses other devices can use to reach this one.
 Future<List<String>> localAddresses() async => [
       for (final i in await NetworkInterface.list(type: InternetAddressType.IPv4))

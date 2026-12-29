@@ -51,10 +51,14 @@ void main() {
   test('ranges', () {
     expect(parseRange('192.168.1.1-254')!.length, 254);
     expect(parseRange('192.168.1.0/24'), parseRange(' 192.168.1.1 - 192.168.1.254 '));
+    // Three numbers are enough.
+    for (final short in ['192.168.1', '192.168.1.', '192.168.1.*']) {
+      expect(parseRange(short), parseRange('192.168.1.1-254'), reason: short);
+    }
     expect(parseRange('10.0.0.250-10.0.1.3'), ['10.0.0.250', '10.0.0.251', '10.0.0.252', '10.0.0.253', '10.0.0.254', '10.0.1.1', '10.0.1.2', '10.0.1.3']);
     expect(parseRange('192.168.1.9, 192.168.1.2-3, 192.168.1.3'), ['192.168.1.2', '192.168.1.3', '192.168.1.9']);
     expect(parseRange('172.16.4.0/22')!.length, 1016);
-    for (final bad in ['', 'x', '192.168.1', '192.168.1.300', '192.168.1.9-2', '192.168.1.1-999', '10.0.0.0/8', '10.0.0.1-10.0.9.1', '172.32.0.1', '8.8.8.8', '192.168.0.0/16']) {
+    for (final bad in ['', 'x', '192.168', '8.8.8', '192.168.300', '192.168.1.300', '192.168.1.9-2', '192.168.1.1-999', '10.0.0.0/8', '10.0.0.1-10.0.9.1', '172.32.0.1', '8.8.8.8', '192.168.0.0/16']) {
       expect(parseRange(bad), null, reason: bad);
     }
     // Some offices use public addresses inside.
@@ -106,6 +110,10 @@ void main() {
     expect(by(LanSort.ip, false), ['10.0.0.2', '10.0.0.9', '10.0.0.10']);
     expect(by(LanSort.name, false), ['10.0.0.2', '10.0.0.10', '10.0.0.9']);
     expect(by(LanSort.name, true), ['10.0.0.10', '10.0.0.2', '10.0.0.9']);
+    // This device stays on top.
+    for (final desc in [false, true]) {
+      expect(sortLan([d('10.0.0.2', 'a'), d('10.0.0.9', '')..self = true, d('10.0.0.10', 'b')], LanSort.name, desc).first.ip, '10.0.0.9');
+    }
   });
 
   test('names of the person\'s own follow the machine', () {
