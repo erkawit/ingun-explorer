@@ -24,9 +24,9 @@ class Scene extends StatelessWidget {
 double _part(double t, double a, double b) => Curves.easeInOutCubic.transform(((t - a) / (b - a)).clamp(0.0, 1.0));
 
 const _folder = (Icons.folder_rounded, Color(0xFFE5A93C));
-const _photo = (Icons.image_outlined, Color(0xFF3B9E6E));
+const _photo = (Icons.image_outlined, Color(0xFF1A97A8));
 const _pdf = (Icons.picture_as_pdf_outlined, Color(0xFFD64545));
-const _doc = (Icons.article_outlined, Color(0xFF3F7FD1));
+const _doc = (Icons.article_outlined, Color(0xFF2F6FDB));
 const _film = (Icons.movie_outlined, Color(0xFFB45BC4));
 
 class _File extends StatelessWidget {
