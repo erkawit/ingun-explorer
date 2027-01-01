@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ingun_explorer/core/vfs.dart';
 import 'package:ingun_explorer/i18n.dart';
 import 'package:ingun_explorer/state.dart';
 import 'package:ingun_explorer/ui/pane.dart';
@@ -161,6 +162,36 @@ void main() {
         }
       }
       await end(t);
+    });
+  });
+
+  group('icons', () {
+    final cs = ColorScheme.fromSeed(seedColor: brandBlue);
+    (IconData, Color) of(String name) => iconFor(Entry('', name, false, 0, 0), cs);
+
+    test('a document, a table and slides each look their own', () {
+      final doc = of('Plan.docx'), sheet = of('Budget.xlsx'), slides = of('Talk.pptx');
+      expect({doc.$1, sheet.$1, slides.$1}, hasLength(3));
+      expect({doc.$2, sheet.$2, slides.$2}, hasLength(3));
+      expect(of('Plan.odt'), doc);
+      expect(of('Plan.DOC'), doc);
+      expect(of('Budget.ods'), sheet);
+      expect(of('Budget.csv'), sheet);
+      expect(of('Talk.odp'), slides);
+      expect(of('Talk.ppt'), slides);
+    });
+
+    test('no two kinds share both shape and colour', () {
+      final kinds = ['a.docx', 'a.xlsx', 'a.pptx', 'a.pdf', 'a.jpg', 'a.mp4', 'a.mp3', 'a.zip', 'a.epub', 'a.dart', 'a.txt', 'a.exe', 'a.apk'];
+      final looks = {for (final k in kinds) of(k)};
+      expect(looks, hasLength(kinds.length));
+      expect({for (final k in kinds) of(k).$1}, hasLength(kinds.length), reason: 'a shape for each kind, for colour-blind eyes');
+    });
+
+    test('folders and unknown files stay as they were', () {
+      expect(iconFor(const Entry('', 'Box', true, 0, 0), cs).$1, Icons.folder_rounded);
+      expect(of('README').$1, Icons.insert_drive_file_outlined);
+      expect(of('notes.txt').$1, Icons.description_outlined);
     });
   });
 }
